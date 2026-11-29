@@ -57,7 +57,7 @@ put_file($EasyNAS::Controller::Lxc::IMAGES, join '', map { "$_\n" }
   'ubuntu;noble;amd64;default;20260101_05:24;/images/ubuntu/noble/amd64/default/20260101_05:24/');
 
 $PIPE{'uname -m'} = 'aarch64';
-$PIPE{'lxc-ls'} = join "\n",
+$PIPE{'lxc-helper.sh list'} = join "\n",
   'NAME  STATE   AUTOSTART IPV4',
   'web   RUNNING 1         10.0.3.17, 172.17.0.1 ',
   'db    STOPPED 0         -';
@@ -114,15 +114,14 @@ is scalar(@SYS), 0, 'not a volume: nothing ran';
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/data' })
   ->content_like(qr/Container storage was not changed/, 'the volume could not be set up: says so');
 is_deeply $helper->(), [['storage', '/mnt/pool/data']];
-ok !grep({ $_->[1] eq '/usr/bin/systemd-run' } @SYS), '...and creates nothing';
+ok !grep({ ($_->[2] // '') eq 'create-bg' } @SYS), '...and creates nothing';
 @SYS = ();
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', network => 'lan', autostart => 1, vol => 'pool/data' })
   ->status_is(200)->content_like(qr/Downloading the image/);
 is_deeply [map { [@$_[1..$#$_]] } @SYS],
   [['/easynas/startup/lxc-helper.sh', 'storage', '/mnt/pool/data'],
-   ['/usr/bin/systemd-run', '--collect', '--quiet', '--unit=easynas-lxc-create-box',
-    '/easynas/startup/lxc-helper.sh', 'create', 'box', 'debian', 'trixie', 'arm64', 'lan', 1]],
-  'puts containers on the volume, then runs the helper in its own unit, as list arguments';
+   ['/easynas/startup/lxc-helper.sh', 'create-bg', 'box', 'debian', 'trixie', 'arm64', 'lan', 1]],
+  'puts containers on the volume, then has the helper create it in its own unit, as list arguments';
 
 # ---- after that, every container goes to that volume
 put_file($fstab, "LABEL=pool /mnt/pool btrfs rw 0 0\n/mnt/pool/data/lxc /var/lib/lxc none bind,x-systemd.requires-mounts-for=/mnt/pool 0 0 # easynas-lxc-storage\n");
@@ -132,8 +131,7 @@ $t->get_ok('/lxc?action=createlxcmenu')
 $t->get_ok('/lxc')->content_like(qr/Containers are kept on.*pool\/data/s)->content_unlike(qr/system disk, which a firmware update wipes/);
 @SYS = ();
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box9', image => 'debian:trixie', vol => 'pool/media' });
-is_deeply [map { $_->[1] } @SYS], ['/usr/bin/systemd-run'], 'the volume is set: only the create runs...';
-is_deeply $helper->(), [], '...with no storage change, whatever the form says';
+is_deeply $helper->(), [['create-bg', 'box9', 'debian', 'trixie', 'arm64', 'nat', 0]], 'the volume is set: only the create runs, with no storage change, whatever the form says';
 put_file($fstab, "LABEL=pool /mnt/pool btrfs rw 0 0\n");
 @SYS = ();
 $t->post_ok('/lxc' => form => { action => 'create', name => 'x;reboot', image => 'debian:trixie' })->content_like(qr/A name has letters/);

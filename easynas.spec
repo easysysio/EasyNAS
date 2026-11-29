@@ -35,7 +35,9 @@ Requires:       dmidecode
 Obsoletes:      easynas-mm-plex < 1.99-5
 # The NAS-user frame, templates/layouts/user.html.ep (needed by fs-files).
 Provides:       easynas(user-layout)
-Provides:       easynas(lxc-helper) = 6
+# lxc-helper.sh: 7 adds list, stop and create-bg (the page no longer runs lxc-ls,
+# lxc-stop or systemd-run itself) and a volume that only root can change
+Provides:       easynas(lxc-helper) = 7
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -383,11 +385,11 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(lxc-helper) >= 6
+Requires:       easynas(lxc-helper) >= 7
 Requires:       lxc
 # the web terminal's pseudo-terminal
 Requires:       perl(IO::Pty)
@@ -1097,6 +1099,18 @@ Polish Language for EasyNAS
     the web port, no longer use sudo date/hwclock/snapper/systemd-run. The
     helper also refuses any argument with a line break in it (a check like
     /^\d+$/ let "5\n" through). 16 sudo calls left outside the helpers
+  - LXC through its helper only (srv-lxc 15, easynas(lxc-helper) 7): listing
+    the containers, stopping one and creating one in its own unit are
+    lxc-helper.sh commands, so the page runs no lxc-ls, lxc-stop or
+    systemd-run of its own. The helper checks the volume the containers are
+    kept on: it, its filesystem and <volume>/lxc must belong to root and be
+    writable by no one else, when it is chosen and before every start and
+    create. Whoever could replace <volume>/lxc would decide which containers
+    root starts (a container's config can run commands as root). A volume
+    owned by a user or writable by a group must be set back to root, mode
+    755, on the Volumes page; the reason is in lxc.log. Choosing a volume no
+    longer drops the old bind line when it is refused or the copy fails.
+    13 sudo calls left outside the helpers
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

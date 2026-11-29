@@ -2,7 +2,12 @@
 #========================================================================
 # lxc-helper.sh -- the root side of the LXC add-on (lxc.pm calls it with sudo,
 # always with list arguments that lxc.pm has already validated; this script
-# checks them again).
+# checks them again). Everything lxc.pm needs root for is a command here: it
+# is the only thing sudo allows for LXC.
+#
+#   lxc-helper.sh list
+#       The containers, as lxc-ls -f prints them (name, state, autostart, IP).
+#   lxc-helper.sh stop <name>
 #
 #   lxc-helper.sh net
 #       Turn on the lxcbr0 NAT bridge (lxc-net) and container autostart (lxc).
@@ -17,6 +22,9 @@
 #       drop-in.
 #   lxc-helper.sh start <name>
 #       Start a container, with the reason in lxc.log if it won't.
+#   lxc-helper.sh create-bg <name> <dist> <release> <arch> <nat|lan> <0|1>
+#       Check the arguments, then run "create" in its own transient unit
+#       (easynas-lxc-create-<name>), so the page returns at once.
 #   lxc-helper.sh create <name> <dist> <release> <arch> <nat|lan> <0|1>
 #       Download an image from images.linuxcontainers.org and make a container
 #       of it. Slow, so lxc.pm runs it in its own transient unit; progress is
@@ -31,6 +39,11 @@
 #       (fstab, after the volume) so they survive a firmware update, which
 #       wipes the system disk. Existing containers are copied, never moved.
 #       There is no way back to the system disk; only to another volume.
+#       The volume (and the filesystem above it) must be root's and not
+#       writable by anyone else: whoever can replace <volume>/lxc decides
+#       which containers root starts, and a container's config can run
+#       commands as root. Checked here, and again before every start and
+#       create (Volumes page: owner root, mode 755).
 #   lxc-helper.sh attach <name>
 #       A root shell in a running container, on the caller's terminal: the
 #       web terminal (lxc.pm) runs it on a pseudo-terminal it relays to the
@@ -44,6 +57,7 @@ LXCPATH=${EASYNAS_LXCPATH:-/var/lib/lxc}
 STATE=${EASYNAS_LXC_STATE:-/run/easynas-lxc}
 LOG=${EASYNAS_LXC_LOG:-/var/log/easynas/lxc.log}
 FSTAB=${EASYNAS_FSTAB:-/etc/fstab}
+MNT=${EASYNAS_MNT:-/mnt}
 MARKER="# easynas-lxc-storage"
 DROPIN=${EASYNAS_LXC_DROPIN:-/etc/systemd/system/lxc.service.d/easynas-storage.conf}
 NETCONF=${EASYNAS_LXC_NETCONF:-/etc/default/lxc-net}
@@ -57,6 +71,35 @@ good_name() { echo "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; }
 need_name() { good_name "${1:-}" || die "bad container name"; }
 exists()    { [ -f "$LXCPATH/$1/config" ]; }
 running()   { [ "$(lxc-info -n "$1" -s -H 2>/dev/null)" = "RUNNING" ]; }
+
+# A real directory (never a link) that belongs to whoever runs this (root) and
+# that no one else can write in.
+safe_dir() {
+    [ -d "$1" ] && [ ! -L "$1" ] || return 1
+    st=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
+    [ "${st%% *}" = "$(id -u)" ] && [ $(( 0${st#* } & 0022 )) -eq 0 ]
+}
+# The volume the containers are kept on, if there is one: it, its filesystem
+# and the lxc directory in it must be safe_dir. (None yet: nothing to check;
+# "create" refuses that on its own.)
+storage_ok() {
+    src=$(sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" 2>/dev/null | head -1)
+    [ -n "$src" ] || return 0
+    vol=$(dirname "$src")
+    safe_dir "$src" && safe_dir "$vol" && safe_dir "$(dirname "$vol")"
+}
+storage_die() { die "the containers' volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)"; }
+
+# create's arguments: name dist release arch network autostart
+check_create() {
+    need_name "${1:-}"
+    for part in "${2:-}" "${3:-}"; do
+        echo "$part" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$' || die "bad image"
+    done
+    case "${4:-}" in amd64|arm64) ;; *) die "bad architecture" ;; esac
+    case "${5:-}" in nat|lan) ;; *) die "bad network" ;; esac
+    case "${6:-0}" in 0|1) ;; *) die "bad autostart" ;; esac
+}
 
 # The NAT bridge: lxcbr0 on 10.0.3.1/24 with dnsmasq for DHCP, as lxc-net sets
 # it up. /etc/default/lxc sources /etc/default/lxc-net after its own "false".
@@ -97,9 +140,20 @@ apparmor)
     aa_up || die "could not load LXC's AppArmor profiles"
     ;;
 
+list)
+    exec lxc-ls -f -F name,state,autostart,ipv4 2>/dev/null
+    ;;
+
+stop)
+    name="${1:-}"; need_name "$name"
+    lxc-stop -n "$name" || die "stopping $name failed"
+    log "stopped $name"
+    ;;
+
 start)
     name="${1:-}"; need_name "$name"
     exists "$name" || die "no container $name"
+    storage_ok || storage_die
     aa_up || die "could not load LXC's AppArmor profiles"
     if grep -Eqs '^[[:space:]]*lxc\.net\.[0-9]+\.link[[:space:]]*=[[:space:]]*lxcbr0' "$LXCPATH/$name/config"; then
         net_up || die "the lxcbr0 bridge did not come up (see: journalctl -u lxc-net)"
@@ -108,13 +162,17 @@ start)
     log "started $name"
     ;;
 
+create-bg)
+    [ $# -eq 6 ] || die "usage: create-bg <name> <dist> <release> <arch> <nat|lan> <0|1>"
+    check_create "$@"
+    exists "$1" && die "container $1 already exists"
+    case "$0" in /*) self="$0" ;; *) self="$(pwd)/$0" ;; esac
+    exec systemd-run --collect --quiet "--unit=easynas-lxc-create-$1" "$self" create "$@"
+    ;;
+
 create)
     name="${1:-}"; dist="${2:-}"; rel="${3:-}"; arch="${4:-}"; net="${5:-}"; auto="${6:-0}"
-    need_name "$name"
-    echo "$dist$rel" | grep -Eq '^[A-Za-z0-9._-]+$' || die "bad image"
-    case "$arch" in amd64|arm64) ;; *) die "bad architecture" ;; esac
-    case "$net"  in nat|lan) ;; *) die "bad network" ;; esac
-    case "$auto" in 0|1) ;; *) die "bad autostart" ;; esac
+    check_create "$name" "$dist" "$rel" "$arch" "$net" "$auto"
     exists "$name" && die "container $name already exists"
     # Never onto the system disk: not before a volume is set, and not while
     # it is missing (the bare mountpoint is the system disk).
@@ -125,6 +183,7 @@ create)
         mount "$LXCPATH" >> "$LOG" 2>&1
         mountpoint -q "$LXCPATH" || { echo failed > "$STATE/$name"; die "the containers' volume is not mounted on $LXCPATH"; }
     fi
+    storage_ok || { echo failed > "$STATE/$name"; storage_die; }
     echo creating > "$STATE/$name"
 
     conf=$(mktemp) || die "mktemp failed"
@@ -173,12 +232,24 @@ autostart)
 
 storage)
     target="${1:-}"
-    case "$target" in /mnt/*) ;; *) die "bad storage target (a volume, /mnt/<filesystem>/<volume>)" ;; esac
-    echo "$target" | grep -q '\.\.' && die "bad storage target"
+    case "$target" in "$MNT"/*) ;; *) die "bad storage target (a volume, $MNT/<filesystem>/<volume>)" ;; esac
+    rest=${target#"$MNT"/}
+    echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || die "bad storage target"
+    safe_dir "$MNT/${rest%%/*}" && safe_dir "$target" || storage_die
     for c in $(lxc-ls -1 2>/dev/null); do
         running "$c" && die "stop the running containers first ($c is running)"
     done
     grep -qs creating "$STATE"/* && die "a container is still being created"
+
+    # Everything that can refuse comes before anything changes: a refused or
+    # failed move must leave the bind line (and the mount) as they were.
+    dir="$target/lxc"
+    if [ -e "$dir" ] || [ -L "$dir" ]; then
+        safe_dir "$dir" || die "$dir is not a plain directory of root's"
+    else
+        mkdir "$dir" || die "cannot make $dir"
+    fi
+    chmod 755 "$dir"
 
     cur_src=$(sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" | head -1)
     if mountpoint -q "$LXCPATH"; then
@@ -189,13 +260,11 @@ storage)
     livedir="$LXCPATH"
     [ -n "$cur_src" ] && [ -d "$cur_src" ] && livedir="$cur_src"
 
-    dir="$target/lxc"
-    mkdir -p "$dir" && chmod 755 "$dir"
     if [ -z "$(ls -A "$dir" 2>/dev/null)" ] && [ -n "$(ls -A "$livedir" 2>/dev/null)" ]; then
         log "copying containers from $livedir to $dir"
         cp -a "$livedir/." "$dir/" || die "copy to $dir failed"
     fi
-    volmnt=$(echo "$target" | sed -E 's%(/mnt/[^/]+).*%\1%')
+    volmnt="$MNT/${rest%%/*}"
     printf '%s %s none bind,x-systemd.requires-mounts-for=%s 0 0 %s\n' \
         "$dir" "$LXCPATH" "$volmnt" "$MARKER" >> "$FSTAB"
     mkdir -p "$(dirname "$DROPIN")"
@@ -213,7 +282,7 @@ attach)
     ;;
 
 *)
-    echo "usage: lxc-helper.sh net|apparmor|start|create|delete|autostart|storage|attach ..." >&2
+    echo "usage: lxc-helper.sh net|apparmor|list|stop|start|create-bg|create|delete|autostart|storage|attach ..." >&2
     exit 2
     ;;
 esac

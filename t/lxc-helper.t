@@ -18,7 +18,7 @@ sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s 
 
 # Every fake logs "<tool> <args>" to calls; lxc-create copies the -f config it
 # was given and makes the container, unless told to fail.
-for my $tool (qw(systemctl lxc-destroy lxc-ls lxc-attach umount mount mountpoint systemd-run ss sleep)) {
+for my $tool (qw(systemctl lxc-destroy lxc-ls lxc-stop lxc-attach umount mount mountpoint systemd-run ss sleep)) {
   put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n" .
       ($tool eq 'mountpoint' ? "[ -e $d/mounted ]\n" : $tool eq 'lxc-ls' ? "cat $d/lxc-ls 2>/dev/null\n" : $tool eq 'ss' ? "echo LISTEN\n" : "exit 0\n"));
 }
@@ -59,6 +59,8 @@ $ENV{EASYNAS_LXCPATH} = "$d/lxc";
 $ENV{EASYNAS_LXC_STATE} = "$d/state";
 $ENV{EASYNAS_LXC_LOG} = "$d/lxc.log";
 $ENV{EASYNAS_FSTAB} = "$d/fstab";
+$ENV{EASYNAS_MNT} = "$d/mnt";
+chmod 0755, "$d/mnt", "$d/mnt/pool", "$d/mnt/pool/data";
 $ENV{EASYNAS_LXC_DROPIN} = "$d/dropin/easynas-storage.conf";
 $ENV{EASYNAS_LXC_NETCONF} = "$d/lxc-net";
 $ENV{EASYNAS_AA_SYS} = "$d/aa";
@@ -85,13 +87,33 @@ is $rc, 1, 'create: refused before containers have a volume';
 unlike $calls, qr/lxc-create/, '...nothing downloaded onto the system disk';
 is slurp("$d/state/web"), "failed\n", '...and the page is told';
 run(qw(delete web));
-put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n/mnt/pool/data/lxc $d/lxc none bind 0 0 # easynas-lxc-storage\n");
+put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n$d/mnt/pool/data/lxc $d/lxc none bind 0 0 # easynas-lxc-storage\n");
+mkdir "$d/mnt/pool/data/lxc"; chmod 0755, "$d/mnt/pool/data/lxc";
 ($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
 is $rc, 1, 'create: refused while the volume is not mounted';
 like $calls, qr/mount \Q$d\E\/lxc/, '...after trying to mount it';
 unlike $calls, qr/lxc-create/;
 run(qw(delete web));
 put("$d/mounted", '');
+
+# The containers' volume must be root's alone: whoever could change
+# <volume>/lxc would choose what root starts.
+for my $unsafe (["$d/mnt/pool/data", 0777, 'the volume'], ["$d/mnt/pool/data", 0775, 'the volume, group-writable'],
+                ["$d/mnt/pool/data/lxc", 0777, 'the lxc directory'], ["$d/mnt/pool", 0777, 'the filesystem']) {
+  my ($dir, $mode, $what) = @$unsafe;
+  chmod $mode, $dir;
+  ($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
+  is $rc, 1, "create: refused when $what is writable by others";
+  unlike $calls, qr/lxc-create/, '...nothing downloaded';
+  chmod 0755, $dir;
+}
+rename "$d/mnt/pool/data/lxc", "$d/mnt/pool/data/lxc.real";
+symlink "$d/mnt/pool/data/lxc.real", "$d/mnt/pool/data/lxc";
+($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
+is $rc, 1, 'create: refused when lxc is a link';
+unlink "$d/mnt/pool/data/lxc";
+rename "$d/mnt/pool/data/lxc.real", "$d/mnt/pool/data/lxc";
+run(qw(delete web));
 
 ($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
 is $rc, 0, 'create: ok';
@@ -118,7 +140,8 @@ like $calls, qr/lxc-destroy -n oops/, '...and cleans up';
 unlink "$d/fail-create";
 
 for my $bad (['../x', qw(debian trixie arm64 nat 0)], ['-rf', qw(debian trixie arm64 nat 0)],
-             ['ok', 'deb;ian', qw(trixie arm64 nat 0)], ['ok', qw(debian trixie i386 nat 0)],
+             ['ok', 'deb;ian', qw(trixie arm64 nat 0)], ['ok', '-t', qw(trixie arm64 nat 0)], ['ok', qw(debian -x arm64 nat 0)],
+             ['ok', '', qw(trixie arm64 nat 0)], ['ok', qw(debian trixie i386 nat 0)],
              ['ok', qw(debian trixie arm64 wifi 0)], ['ok', qw(debian trixie arm64 nat yes)]) {
   ($rc, $calls) = run('create', @$bad);
   is $rc, 1, "create refuses @$bad";
@@ -144,13 +167,16 @@ is $rc, 1, 'autostart: no such container';
 # ---- storage
 put("$d/lxc-ls", "web\n");
 put("$d/running", '');
-($rc, $calls) = run('storage', '/mnt/pool/data');
+# The containers move to another volume (the old one's lxc directory is gone here, so they are copied from the system disk).
+mkdir "$d/mnt/pool/data2"; chmod 0755, "$d/mnt/pool/data2";
+rmdir "$d/mnt/pool/data/lxc";
+($rc, $calls) = run('storage', "$d/mnt/pool/data2");
 is $rc, 1, 'storage: refused while a container runs';
 unlink "$d/running";
-($rc, $calls) = run('storage', '/mnt/pool/data');
+($rc, $calls) = run('storage', "$d/mnt/pool/data2");
 is $rc, 0, 'storage: to a volume';
-like $calls, qr{cp -a \Q$d\E/lxc/\. /mnt/pool/data/lxc/}, 'containers copied over';
-like slurp("$d/fstab"), qr{^/mnt/pool/data/lxc \Q$d\E/lxc none bind,x-systemd\.requires-mounts-for=/mnt/pool 0 0 # easynas-lxc-storage$}m,
+like $calls, qr{cp -a \Q$d\E/lxc/\. \Q$d\E/mnt/pool/data2/lxc/}, 'containers copied over';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/lxc \Q$d\E/lxc none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool 0 0 # easynas-lxc-storage$}m,
      'bind line, after the volume';
 is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/lxc\n", 'lxc.service waits for it';
 like $calls, qr/mount \Q$d\E\/lxc/, 'mounted';
@@ -159,10 +185,31 @@ like slurp("$d/fstab"), qr{^/dev/sda1 /mnt/pool}m, 'other lines kept';
 ($rc, $calls) = run('storage', 'internal');
 is $rc, 1, 'storage: no going back to the system disk';
 like slurp("$d/fstab"), qr/easynas-lxc-storage/, '...the bind line stays';
-for my $bad ('/etc', '/mnt/../etc', 'relative') {
+for my $bad ('/etc', "$d/mnt/../etc", 'relative', "$d/mnt/pool", "$d/mnt/pool/data/lxc", "$d/mnt/pool/..", "$d/mnt/pool/.",
+             "$d/mnt/pool/data extra", "$d/mnt/pool/da ta", "$d/mnt/nosuch/vol", "$d/mnt/pool/nosuch") {
   ($rc) = run('storage', $bad);
   is $rc, 1, "storage refuses $bad";
 }
+# ...a volume others can write in, or a link, or an lxc directory that is not root's
+my $before = slurp("$d/fstab");
+mkdir "$d/mnt/pool/shared"; chmod 0777, "$d/mnt/pool/shared";
+mkdir "$d/mnt/pool/group"; chmod 0775, "$d/mnt/pool/group";
+symlink "$d/mnt/pool/data", "$d/mnt/pool/link";
+mkdir "$d/mnt/pool/odd"; chmod 0755, "$d/mnt/pool/odd";
+mkdir "$d/mnt/pool/odd/lxc"; chmod 0777, "$d/mnt/pool/odd/lxc";
+mkdir "$d/mnt/pool/odd2"; chmod 0755, "$d/mnt/pool/odd2";
+symlink "$d/etc-elsewhere", "$d/mnt/pool/odd2/lxc";
+for my $bad (qw(shared group link odd odd2)) {
+  ($rc, $calls) = run('storage', "$d/mnt/pool/$bad");
+  is $rc, 1, "storage refuses a volume: $bad";
+  unlike $calls, qr/^(?:cp|mount|umount) /m, '...nothing copied or mounted';
+}
+is slurp("$d/fstab"), $before, '...and the bind line is as it was';
+ok !-e "$d/etc-elsewhere", '...nothing made through the link';
+chmod 0777, "$d/mnt/pool/data2";
+($rc) = run(qw(start web));
+is $rc, 1, 'start: refused once the volume is writable by others';
+chmod 0755, "$d/mnt/pool/data2";
 
 # ---- attach (the web terminal)
 ($rc, $calls) = run(qw(attach web));
@@ -219,5 +266,37 @@ is $rc, 1, 'start: bad name';
 
 ($rc) = run('bogus');
 is $rc, 2, 'unknown command';
+
+# ---- list, stop, create-bg (what lxc.pm used to run as root itself)
+sub out_of { unlink "$d/calls"; open(my $p, '-|', '/bin/sh', $helper, @_) or die $!; local $/; my $o = <$p>; close $p; return ($? >> 8, $o, slurp("$d/calls") // '') }
+put("$d/lxc-ls", "NAME STATE AUTOSTART IPV4\nweb RUNNING 1 10.0.3.2\n");
+my $out;
+($rc, $out, $calls) = out_of('list');
+is $rc, 0, 'list';
+is $out, "NAME STATE AUTOSTART IPV4\nweb RUNNING 1 10.0.3.2\n", '...what lxc-ls prints';
+like $calls, qr/^lxc-ls -f -F name,state,autostart,ipv4$/m, '...with the columns the page reads';
+
+($rc, $calls) = run(qw(stop web));
+is $rc, 0, 'stop';
+is $calls, "lxc-stop -n web\n", '...the container';
+for my $bad ('../x', '-rf', 'a b', '', 'a;b') {
+  ($rc, $calls) = run('stop', $bad);
+  is $rc, 1, "stop refuses '$bad'";
+  is $calls, '', '...nothing run';
+}
+($rc, $calls) = run('stop');
+is $rc, 1, 'stop: a name is needed';
+
+($rc, $calls) = run(qw(create-bg box debian trixie arm64 nat 1));
+is $rc, 0, 'create-bg';
+is $calls, "systemd-run --collect --quiet --unit=easynas-lxc-create-box $helper create box debian trixie arm64 nat 1\n",
+   '...runs create in its own unit, by the same script';
+for my $bad ([qw(web debian trixie arm64 nat 1)], ['../x', qw(debian trixie arm64 nat 1)], ['box', 'deb;ian', qw(trixie arm64 nat 1)],
+             [qw(box debian -x arm64 nat 1)], [qw(box debian trixie i386 nat 1)], [qw(box debian trixie arm64 wifi 1)],
+             [qw(box debian trixie arm64 nat 2)], [qw(box debian trixie arm64 nat)], [qw(box debian trixie arm64 nat 1 extra)], ['--unit=x']) {
+  ($rc, $calls) = run('create-bg', @$bad);
+  is $rc, 1, "create-bg refuses @$bad";
+  is $calls, '', '...nothing run';
+}
 
 done_testing;

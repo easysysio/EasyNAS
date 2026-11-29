@@ -10,8 +10,8 @@ use POSIX ();
 my $addon = get_addon_info("lxc");
 my %TEXT = get_lang_text($addon->{'name'});
 
-# Everything that needs root goes through this helper, with list arguments.
-my $HELPER = "/easynas/startup/lxc-helper.sh";
+# Everything that needs root goes through startup/lxc-helper.sh (see helper()
+# below), with list arguments.
 
 # A container name as lxc-* accepts it, kept strict: it reaches root commands.
 my $NAME_RE = qr/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -60,12 +60,13 @@ sub images {
 }
 
 ########## systems_list ##########
-# Current containers, live on every request (lxc-ls needs root): name =>
+# Current containers, live on every request (lxc-ls needs root, so the helper
+# runs it): name =>
 # [name, state, ip, autostart]. A container still being created, or whose
 # creation failed, shows with that state.
 sub systems_list {
   my %systems;
-  foreach (`/usr/bin/sudo /usr/bin/lxc-ls -f -F name,state,autostart,ipv4 2>/dev/null`) {
+  foreach (`/usr/bin/sudo /easynas/startup/lxc-helper.sh list 2>/dev/null`) {
     chomp;
     my ($name,$state,$auto,$ip) = split(" ", $_, 4);
     next if (!defined $name || $name eq "" || $name eq "NAME" || $name !~ $NAME_RE);
@@ -133,7 +134,7 @@ sub view ($self) {
     }
   }
   if ($post && $action eq "stop" && $named) {
-    system("/usr/bin/sudo","/usr/bin/lxc-stop","-n",$name);
+    helper("stop", $name);
     write_log("lxc","INFO","Container $name stopped");
   }
 
@@ -176,8 +177,7 @@ sub view ($self) {
     } elsif ($new_storage ne "" && !helper("storage", $new_storage)) {
       $result = "fail";
       $msg = $T->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
-    } elsif (system("/usr/bin/sudo","/usr/bin/systemd-run","--collect","--quiet","--unit=easynas-lxc-create-$name",
-                    $HELPER,"create",$name,$dist,$rel,lxc_arch(),$net,$auto) != 0) {
+    } elsif (!helper("create-bg", $name, $dist, $rel, lxc_arch(), $net, $auto)) {   # in its own unit
       $result = "fail"; $msg = $T->('lxc_failed', 'That did not work. See /var/log/easynas/lxc.log.');
     } else {
       write_log("lxc","INFO","Container storage set to $new_storage") if $new_storage ne "";
