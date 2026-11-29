@@ -106,6 +106,16 @@
 #       catalog directory, which is root's. enqueue/start/check hand over to
 #       addon-worker.sh and check_update.pl, in their own units.
 #
+#   easynas-root root-password status       (prints "locked" or "set")
+#   easynas-root root-password set           (the new password on stdin; when one is
+#                                             set already, the current one first)
+#       The console menu's root shell asks for the root account's password
+#       (`su -`), so that is a secret the web interface can neither read nor
+#       change: /etc/shadow. Setting it is refused for anything running in
+#       easynas.service (the web interface and what it starts). While root has
+#       no password it can be set from the console; once it has one, changing
+#       it takes the current one, so no one at the keyboard can replace it.
+#
 #   easynas-root files <uid> <op> <args>...
 #       The file manager: files-helper.pl on the volumes (/mnt) as the Linux
 #       account <uid> -- 0 for the administrator, else a NAS account (uid
@@ -1237,6 +1247,49 @@ sub files_cmd {
   run_exec(@drop, bin('perl'), bin('files-helper'), "$PREFIX$MNT", $op, @a);
 }
 
+########## the root account's password (the console shell) ##########
+
+# The caller's cgroup: the web interface, and everything it starts, runs in
+# easynas.service. sudo does not move a command out of its caller's cgroup, so
+# this tells the console (a login session) from the web interface.
+my $CGROUP_FILE = $ENV{EASYNAS_CGROUP_FILE} // '/proc/self/cgroup';
+sub from_web_service {
+  for (lines_of($CGROUP_FILE)) { return 1 if m{/easynas\.service(?:/|\s*$)} }
+  return 0;
+}
+sub root_hash {
+  for (lines_of($SHADOW)) { my @f = split /:/; return $f[1] if $f[0] eq 'root' }
+  return undef;
+}
+# No password to log in with: none, or locked ("!", "*").
+sub root_locked { my $h = root_hash(); return !defined $h || $h eq '' || $h =~ /^[!*]/ ? 1 : 0 }
+
+sub root_password_cmd {
+  my ($op) = @_;
+  refuse("usage: root-password status|set") unless defined $op && ($op eq 'status' || $op eq 'set') && @ARGV == 0;
+  if ($op eq 'status') { print root_locked() ? "locked\n" : "set\n"; exit 0 }
+  refuse("the root password is set from the console, not the web interface") if from_web_service();
+  binmode STDIN;
+  my $locked = root_locked();
+  my ($old, $new);
+  unless ($locked) { $old = <STDIN>; refuse("the current password is needed") unless defined $old; chomp $old }
+  $new = <STDIN>;
+  refuse("no new password") unless defined $new;
+  chomp $new;
+  refuse("a password has 8 to 128 characters and no control characters")
+    unless length($new) >= 8 && length($new) <= 128 && $new !~ /[\x00-\x1f\x7f]/;
+  unless ($locked) {
+    my $h = root_hash();
+    my $c = crypt($old, $h);
+    my $same_length = defined $c && length($c) == length($h);
+    my $diff = $same_length ? 0 : 1;
+    if ($same_length) { $diff |= ord(substr($c, $_, 1)) ^ ord(substr($h, $_, 1)) for 0 .. length($h) - 1 }
+    if ($diff) { select(undef, undef, undef, 1.0); print STDERR "easynas-root: wrong password\n"; exit 3 }
+  }
+  feed_prog("root:$new\n", bin('chpasswd')) or do { print STDERR "easynas-root: chpasswd failed\n"; exit 1 };
+  exit 0;
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
 
 # No argument has a line break in it: Perl's $ matches before a trailing
@@ -1280,6 +1333,7 @@ if ($cmd eq 'zypper')       { zypper_cmd(splice(@ARGV)) }
 if ($cmd eq 'addons')       { addons_cmd(splice(@ARGV)) }
 if ($cmd eq 'system')       { system_cmd(splice(@ARGV)) }
 if ($cmd eq 'files')        { files_cmd(splice(@ARGV)) }
+if ($cmd eq 'root-password') { my @a = splice(@ARGV, 0, 1); root_password_cmd(@a) }
 if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password ...");

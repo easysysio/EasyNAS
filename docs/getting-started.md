@@ -70,4 +70,5 @@ The attached display always shows the admin menu:
 | 6 | Reinstall EasyNAS (configuration and storage are kept) |
 | 7 | Restart |
 | 8 | Shutdown |
-| 9 | Shell (the console account's own: it can do what the menu can, not more -- there is no root login) |
+| 9 | Root shell (asks for the root password; set it with option 10) |
+| 10 | Set (or change) the root password |

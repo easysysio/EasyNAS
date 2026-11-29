@@ -49,6 +49,35 @@ set_admin_password() {
     echo "Admin password updated."
 }
 
+# The root account's password, for the shell (menu option 9). It is the system's
+# own (/etc/shadow), which the web interface cannot read or change, and the
+# root helper only sets it from here, not from the web interface. Root has none
+# until it is set here; once set, changing it takes the current one.
+set_root_password() {
+    local state old="" p1 p2
+    state=$($ROOT root-password status 2>/dev/null)
+    case "$state" in locked|set) ;; *) echo "Could not read the root account's state." ; return 1 ;; esac
+    if [ "$state" = set ] ; then read -r -s -p "Current root password: " old ; echo ; fi
+    while true ; do
+        read -r -s -p "New root password (8 or more characters): " p1 ; echo
+        read -r -s -p "Confirm password:                         " p2 ; echo
+        if [ "${#p1}" -lt 8 ] ; then echo "At least 8 characters." ; continue ; fi
+        if [ "$p1" != "$p2" ] ; then echo "Passwords do not match, try again." ; continue ; fi
+        break
+    done
+    local rc
+    if [ "$state" = set ] ; then printf '%s\n%s\n' "$old" "$p1" | $ROOT root-password set
+    else printf '%s\n' "$p1" | $ROOT root-password set ; fi
+    rc=$?
+    unset old p1 p2
+    case "$rc" in
+        0) echo "Root password set." ;;
+        3) echo "That is not the current root password." ;;
+        *) echo "Could not set the root password." ;;
+    esac
+    return $rc
+}
+
 # First boot: no web-admin credential yet -- require the operator to set one
 # before the console menu (and thus before the web UI can be used).
 if [ ! -f "$ADMIN_CONF" ] ; then
@@ -60,6 +89,14 @@ if [ ! -f "$ADMIN_CONF" ] ; then
     echo "Set the password for the web administrator (user: admin)."
     echo
     until set_admin_password ; do echo ; done
+    echo
+    echo "The shell on this console (menu option 9) asks for the root account's"
+    echo "password. Root has none yet."
+    read -r -p "Set it now? [y/N] " ANSWER
+    case "$ANSWER" in
+        [yY]*) set_root_password ;;
+        *) echo "Skipped. Menu option 10 sets it later." ;;
+    esac
     read -p "Press Enter key to continue ..."
 fi
 
@@ -87,9 +124,10 @@ while [[ true ]] ; do
     echo " 6. Reinstall EasyNAS"
     echo " 7. Restart"
     echo " 8. Shutdown"
-    echo " 9. Shell"
+    echo " 9. Shell (root)"
+    echo "10. Set the root password"
     echo ""
-    echo "Selection (1-9) :"
+    echo "Selection (1-10) :"
     read CHOOSE
 
     case "$CHOOSE" in
@@ -159,10 +197,20 @@ while [[ true ]] ; do
 	;;
 
 	"9" )
-	    # A shell as the console's own account: it can do what this menu can
-	    # (through the root helper), not more. There is no root login on the
-	    # appliance (root's password is locked).
-	    /bin/bash
+	    # A root shell, behind the root account's password (su asks for it).
+	    # Until one is set root cannot log in at all: it is locked.
+	    if [ "$($ROOT root-password status 2>/dev/null)" = set ] ; then
+	        su -
+	    else
+	        echo "Root has no password yet, so there is no shell."
+	        echo "Menu option 10 sets one."
+	        read -p "Press Enter key to continue ..."
+	    fi
+	;;
+
+	"10" )
+	    set_root_password
+	    read -p "Press Enter key to continue ..."
 	;;
 
     esac

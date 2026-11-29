@@ -24,11 +24,15 @@ else.
   `/var/log/easynas/lxc.log`), and the iSCSI target service will not start
   while a saved target's file is on such a volume (the reason is in the
   journal).
-- **There is no root login on the appliance, and the console cannot become
-  root.** Root's password is locked, and the account behind the console menu
-  is the same one the web interface runs as. Console menu option 9 (Shell) is
-  a shell for that account: it can do what the menu can, no more. Scripts of
-  your own that ran `sudo` as that account will no longer work.
+- **The console shell now asks for the root password.** The console menu's
+  account is the one the web interface runs as, and it can no longer become
+  root with `sudo`, so option 9 (Shell) runs `su -` instead. Root has no
+  password until you set one: first boot offers to (you can skip it), and
+  menu option 10 sets or changes it. The web interface cannot read or change
+  it, and root cannot log in over SSH. On an appliance you are updating, set
+  it from the console after the update: until then there is no root shell at
+  all. Scripts of your own that ran `sudo` as the `easynas` account will no
+  longer work.
 - **Console menu option 4 (Reset to default settings) is not available.** It
   relied on files that are no longer part of EasyNAS. Option 6 (Reinstall
   EasyNAS) and the rest of the menu work as before.

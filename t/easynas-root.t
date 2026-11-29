@@ -883,4 +883,73 @@ chmod 0755, "$r/mnt/okfs/vol/sub";
 is $rc, 2, 'iscsi check: no arguments';
 unlink $targets, "$r/mnt/okfs/vol/swapped";
 
+# ===================== the root account's password (the console shell) =====================
+# The caller's cgroup says whether it is the web interface (easynas.service).
+my $cg = "$d/cgroup";
+$ENV{EASYNAS_CGROUP_FILE} = $cg;
+sub cgroup { put($cg, "0::$_[0]\n") }
+my $rootpw_hash = crypt('old password', '$6$abcdefgh$');
+$rootpw_hash = crypt('old password', 'ab') unless $rootpw_hash =~ /^\$6\$/;   # no SHA-512 crypt here: the older kind does as well
+sub shadow_root { put("$r/etc/shadow", "daemon:*:19000::::::\nroot:$_[0]:19000:0:99999:7:::\n") }
+
+cgroup('/user.slice/user-1000.slice/session-3.scope');
+shadow_root('*');
+($rc, $o) = out_of(qw(root-password status));
+is $o, "locked\n", 'status: locked while root\'s password is *';
+shadow_root('!');
+($rc, $o) = out_of(qw(root-password status));
+is $o, "locked\n", '...or !';
+shadow_root($rootpw_hash);
+($rc, $o) = out_of(qw(root-password status));
+is $o, "set\n", '...set when it has a hash';
+
+shadow_root('*');
+($rc, $calls) = feed_calls("a new password\n", qw(root-password set));
+is $rc, 0, 'set, while locked: from the console';
+like $calls, qr/^root:a new password$/m, '...root\'s password goes to chpasswd on stdin';
+for my $bad ("short\n", ('x' x 129) . "\n", "tab\there-ok\n", "\n", '') {
+  ($rc, $calls) = feed_calls($bad, qw(root-password set));
+  is $rc, 2, 'refused: a password that is ' . (length($bad) > 100 ? 'too long' : $bad eq '' ? 'missing' : 'too short or has a control character');
+  is $calls, '', '...chpasswd not run';
+}
+
+shadow_root($rootpw_hash);
+($rc, $calls) = feed_calls("new password 1\n", qw(root-password set));
+is $rc, 2, 'once set, only a new password (no current one): refused';
+is $calls, '', '...chpasswd not run';
+($rc, $calls) = feed_calls("wrong password\nnew password 1\n", qw(root-password set));
+is $rc, 3, 'a wrong current password: 3';
+is $calls, '', '...chpasswd not run';
+($rc, $calls) = feed_calls("old password\nnew password 1\n", qw(root-password set));
+is $rc, 0, 'the current password, and a new one';
+like $calls, qr/^root:new password 1$/m, '...changed';
+($rc, $calls) = feed_calls("old password\nshort\n", qw(root-password set));
+is $rc, 2, 'the new password has to be long enough here too';
+
+# Not from the web interface, nor from anything it started
+for my $web ('/system.slice/easynas.service', '/system.slice/easynas.service/child', '/system.slice/easynas.service ') {
+  cgroup($web);
+  shadow_root('*');
+  ($rc, $calls) = feed_calls("a new password\n", qw(root-password set));
+  is $rc, 2, "refused for the web interface ($web)";
+  is $calls, '', '...chpasswd not run';
+  shadow_root($rootpw_hash);
+  ($rc, $calls) = feed_calls("old password\nnew password 1\n", qw(root-password set));
+  is $rc, 2, '...even with the current password';
+}
+for my $other ('/system.slice/easynas-lxc-create-x.service', '/system.slice/not-easynas.service', '/user.slice/user-1000.slice/session-3.scope', '/') {
+  cgroup($other);
+  shadow_root('*');
+  ($rc) = feed_calls("a new password\n", qw(root-password set));
+  is $rc, 0, "allowed from $other";
+}
+unlink $cg;
+($rc) = feed_calls("a new password\n", qw(root-password set));
+is $rc, 0, 'no cgroup information (no systemd): not taken for the web interface';
+for my $bad ([], [qw(unlock)], [qw(set extra)], [qw(status extra)]) {
+  ($rc) = feed_calls("a new password\n", 'root-password', @$bad);
+  is $rc, 2, "refused: root-password @$bad";
+}
+unlink "$r/etc/shadow";
+
 done_testing;

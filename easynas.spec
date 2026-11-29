@@ -45,8 +45,9 @@ Provides:       easynas(lxc-helper) = 7
 # 7: system (the Settings page's clock, snapshots and port); 8: files (the
 # file manager, as the signed-in account); 9: power, zypper update-easynas and
 # reinstall (the console menu), and sudoers names the helpers instead of ALL;
-# 10: iscsi check, and iscsi create only on a volume that is root's alone
-Provides:       easynas(root-helper) = 10
+# 10: iscsi check, and iscsi create only on a volume that is root's alone;
+# 11: root-password (the console shell's password)
+Provides:       easynas(root-helper) = 11
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -214,6 +215,9 @@ echo "EasyNAS-%{version}-%{release}" > %{buildroot}/etc/ImageVersion
 mkdir -p %{buildroot}/easynas/conf
 cat > %{buildroot}/easynas/conf/sshd_config << 'EOF'
 AuthorizedKeysFile	.ssh/authorized_keys
+# root has a password once the console's root password is set (menu option 10):
+# that is for the console, never for logging in over the network.
+PermitRootLogin no
 UsePAM yes
 X11Forwarding yes
 Subsystem	sftp	/usr/lib/ssh/sftp-server
@@ -1349,9 +1353,8 @@ Polish Language for EasyNAS
     asked to do, and nothing else (no ALL, no SETENV, no wildcards:
     t/sudoers.t). The console menu and power.sh go through the root helper
     too (power, zypper update-easynas and reinstall, easynas.socket and
-    network.service). Console menu option 9 is now a shell for the console's
-    own account, which can do what the menu can and no more: root's password
-    is locked, and there is no root login. Option 4 (Reset to default
+    network.service). Console menu option 9 (Shell) can no longer use sudo
+    for a root shell; it asks for the root password instead (below). Option 4 (Reset to default
     settings) says it isn't available: the files it ran (settings.tar,
     reset_network.sh) have not been in the package since the v1 layout went,
     and without them it only deleted /etc/resolv.conf and rebooted.
@@ -1389,6 +1392,17 @@ Polish Language for EasyNAS
     write in (so targets made by earlier releases are covered too; the reason
     is in the journal). A volume used for iSCSI must be owned by root, mode
     755, like the ones for MariaDB and LXC.
+  - The console shell asks for the root account's password (root-helper 11).
+    Root's password is locked on the image, so with sudoers no longer saying
+    ALL the console menu's Shell (option 9) had nothing to offer. It now runs
+    `su -`, which asks for the root password: a secret in /etc/shadow that the
+    web interface can neither read nor change. First boot asks whether to set
+    one (it can be skipped), and menu option 10 sets or changes it.
+    `easynas-root root-password set` refuses to run for anything inside
+    easynas.service (the web interface and what it starts), sets it from the
+    console only while root has none, and takes the current password to change
+    it, so no one at the keyboard can replace it. sshd now says
+    PermitRootLogin no, so the password is for the console and not the network.
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every
