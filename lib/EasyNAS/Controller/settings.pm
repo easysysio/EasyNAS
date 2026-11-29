@@ -74,7 +74,7 @@ sub view ($self) {
   # (how many pre/post upgrade snapshots to keep before old ones are cleaned).
   # Empty when snapper isn't present (e.g. an ext4 build).
   my $snapshots="";
-  my $sc=`/usr/bin/sudo /usr/bin/snapper -c root get-config 2>/dev/null`;
+  my $sc=root_query('snapper-config') // '';
   if ($sc =~ /^NUMBER_LIMIT\s*\|\s*(\S+)/m) { $snapshots=$1; }
   my @repos=repo_list();
   $self->stash(hostname => $hostname,
@@ -261,7 +261,7 @@ sub upload_crt($self) {
 
 ######## setdate ########
 # Manually set the system date/time (a fallback when NTP isn't in use). Inputs
-# are strictly shape-validated before they reach the shell.
+# are shape-checked here and checked again by the root helper.
 sub setdate($self) {
  my $date=$self->param("date");   # YYYY-MM-DD
  my $time=$self->param("time");   # HH:MM
@@ -271,14 +271,13 @@ sub setdate($self) {
   $msg=$TEXT{'error_updating_date'} || "Invalid date or time.";
   return;
  }
- my $rc=system("/usr/bin/sudo /usr/bin/date -s \"$date $time:00\" >/dev/null 2>&1");
- if ($rc ne 0) {
+ # The helper checks it is a real date and sets the hardware clock too.
+ my ($ok)=root_do('system','date',$date,$time);
+ if (!$ok) {
   $result="fail";
   $msg=$TEXT{'error_updating_date'} || "Failed to set the date/time.";
   return;
  }
- # Persist to the hardware clock so it survives a reboot.
- system("/usr/bin/sudo /sbin/hwclock --systohc >/dev/null 2>&1");
  write_log("settings","INFO","date/time was changed");
  $result="success";
  $msg=$TEXT{'settings_date_set'} || "Date and time updated.";
@@ -305,7 +304,7 @@ sub changesettings($self) {
  # number-cleanup algorithm is on so old snapshots are actually removed).
  my $snapshots=$self->param("snapshots");
  if (defined $snapshots && $snapshots =~ /^\d+$/ && $snapshots >= 1 && $snapshots <= 100) {
-  system("/usr/bin/sudo /usr/bin/snapper -c root set-config \"NUMBER_LIMIT=$snapshots\" \"NUMBER_CLEANUP=yes\" 2>/dev/null");
+  root_do('system','snapshots',$snapshots+0);
  }
  # /etc/hostname, /etc/hosts and the running system's name
  $rc=system("/usr/bin/sudo","/easynas/startup/easynas-root","hostname",$hostname);
@@ -319,7 +318,7 @@ sub changesettings($self) {
   $msg=$TEXT{'settings_failed'} || "The settings could not be saved.";
   return;
  }
- $rc=system("/usr/bin/sudo","/usr/bin/systemd-run","--collect","--quiet","/easynas/startup/web-port.sh","--apply");
+ root_do('system','web-port');
  $result="success";
  $msg=$TEXT{'settings_saved'};
  return;

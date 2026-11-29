@@ -101,11 +101,18 @@
 #       catalog directory, which is root's. enqueue/start/check hand over to
 #       addon-worker.sh and check_update.pl, in their own units.
 #
+#   easynas-root system date <YYYY-MM-DD> <HH:MM>
+#   easynas-root system snapshots <1-100>
+#   easynas-root system web-port
+#       The Settings page: set the clock (and the hardware clock), how many
+#       upgrade snapshots snapper keeps, and apply the web interface's port
+#       (web-port.sh, in its own unit: it restarts the web interface).
+#
 #   easynas-root query <what> ...
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
 #       subvolumes, device-stats, status <balance|scrub|replace>, smart-scan,
 #       smart-info, smart-health, du <fs> <volume>, holders <mount point>,
-#       iscsi-targets.
+#       iscsi-targets, snapper-config.
 #
 # Exit status: 0 done, 1 the command failed, 2 refused (bad arguments).
 #
@@ -727,7 +734,7 @@ sub query_cmd {
   $what //= '';
   my %n = ('btrfs-show' => [0, 1], 'btrfs-df' => [1, 1], 'btrfs-usage' => [1, 1], subvolumes => [1, 1],
            'device-stats' => [1, 1], status => [2, 2], 'smart-scan' => [0, 0], 'smart-info' => [1, 1],
-           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0]);
+           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0]);
   my $r = $n{$what} or refuse("usage: query <what> ...");
   refuse("usage: query $what ...") if @a < $r->[0] || @a > $r->[1] || grep { !defined } @a;
   if ($what eq 'btrfs-show') {
@@ -755,6 +762,10 @@ sub query_cmd {
   }
   run_exec(bin('smartctl'), '--scan')                       if $what eq 'smart-scan';
   run_exec(bin('tgtadm'), '--lld', 'iscsi', '--op', 'show', '--mode', 'target') if $what eq 'iscsi-targets';
+  if ($what eq 'snapper-config') {   # none on a build without snapper: no answer, no noise
+    exit 1 unless -x bin('snapper');
+    run_exec(bin('snapper'), '-c', 'root', 'get-config');
+  }
   run_exec(bin('smartctl'), '-i', dev_arg($a[0]))           if $what eq 'smart-info';
   run_exec(bin('smartctl'), '-H', dev_arg($a[0]))           if $what eq 'smart-health';
   if ($what eq 'du') {
@@ -1094,7 +1105,44 @@ sub addons_cmd {
   run_exec(bin('systemd-run'), '--collect', '--quiet', bin($op eq 'start' ? 'addon-worker' : 'check-update'));
 }
 
+########## Settings: clock, snapshots, port ##########
+
+%BIN = (%BIN, date => '/usr/bin/date', hwclock => '/sbin/hwclock', snapper => '/usr/bin/snapper',
+        'web-port' => '/easynas/startup/web-port.sh');
+
+sub system_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  refuse("usage: system date|snapshots|web-port ...") unless ($op eq 'date' || $op eq 'snapshots' || $op eq 'web-port') && !grep { !defined } @a;
+  if ($op eq 'date') {   # date <YYYY-MM-DD> <HH:MM>
+    refuse("usage: system date <YYYY-MM-DD> <HH:MM>") unless @a == 2;
+    my ($d, $t) = @a;
+    refuse("bad date") unless $d =~ /^(\d{4})-(\d{2})-(\d{2})$/;
+    my ($y, $m, $day) = ($1, $2 + 0, $3 + 0);
+    my @len = (31, ($y % 4 == 0 && ($y % 100 != 0 || $y % 400 == 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
+    refuse("bad date") unless $y >= 2000 && $y <= 2100 && $m >= 1 && $m <= 12 && $day >= 1 && $day <= $len[$m - 1];
+    refuse("bad time") unless $t =~ /^(\d{2}):(\d{2})$/ && $1 < 24 && $2 < 60;
+    run(bin('date'), '-s', "$d $t:00");
+    # The hardware clock follows, so the time survives a reboot (a machine
+    # with none just keeps the system time).
+    { no warnings 'exec'; system { bin('hwclock') } bin('hwclock'), '--systohc'; }
+    exit 0;
+  }
+  if ($op eq 'snapshots') {   # snapshots <number to keep>: NUMBER_LIMIT, with the cleanup that applies it
+    refuse("usage: system snapshots <1-100>") unless @a == 1 && $a[0] =~ /^\d{1,3}$/ && $a[0] >= 1 && $a[0] <= 100;
+    exit 1 unless -x bin('snapper');
+    run_exec(bin('snapper'), '-c', 'root', 'set-config', "NUMBER_LIMIT=" . ($a[0] + 0), 'NUMBER_CLEANUP=yes');
+  }
+  refuse("usage: system web-port") if @a;
+  run_exec(bin('systemd-run'), '--collect', '--quiet', bin('web-port'), '--apply');
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
+
+# No argument has a line break in it: Perl's $ matches before a trailing
+# newline, so a check like /^\d+$/ lets "5\n" through. (Text that has lines in
+# it, like a file or a password, comes on stdin.)
+refuse("a line break in an argument") if grep { /[\r\n]/ } @ARGV;
 
 my $cmd = shift(@ARGV) // '';
 if ($cmd eq 'service') {
@@ -1129,5 +1177,6 @@ if ($cmd eq 'mysql')        { my @a = splice(@ARGV, 0, 2); mysql_cmd(@a) }
 if ($cmd eq 'iscsi')        { iscsi_cmd(splice(@ARGV)) }
 if ($cmd eq 'zypper')       { zypper_cmd(splice(@ARGV)) }
 if ($cmd eq 'addons')       { addons_cmd(splice(@ARGV)) }
+if ($cmd eq 'system')       { system_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system ...");

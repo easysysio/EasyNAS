@@ -295,8 +295,8 @@ my $L = 'EasyNAS::Controller::Login';
   is(($cf ? join('', <$cf>) : undef), "EASYNAS_PORT=8443\n", 'port written to the conf');
   ok((grep { "@$_" eq '/usr/bin/sudo /easynas/startup/easynas-root hostname nas' } @SYS),
      'host name set through the root helper');
-  ok((grep { "@$_" eq '/usr/bin/sudo /usr/bin/systemd-run --collect --quiet /easynas/startup/web-port.sh --apply' } @SYS),
-     'applied by web-port.sh, in its own unit');
+  ok((grep { "@$_" eq 'easynas-root system web-port' } @SYS),
+     'applied by web-port.sh, in its own unit (through the root helper)');
   ok(!(grep { "@$_" =~ /systemctl (restart|daemon-reload)/ } @SYS), 'no restart of its own');
 
   @SYS = ();

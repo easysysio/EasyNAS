@@ -702,4 +702,53 @@ for my $bad ([qw(enqueue remove easynas-nfs)], [qw(enqueue install bash)], [qw(e
   is $calls, '', '...nothing run';
 }
 
+# ===================== Settings: clock, snapshots, port =====================
+for my $p (qw(date hwclock snapper web-port)) {
+  put("$d/bin/$p", "#!/bin/sh\necho \"$p \$*\" >> $d/calls\n[ -e $d/fail-$p ] && exit 4\n[ \"$p \$*\" = 'snapper -c root get-config' ] && echo 'NUMBER_LIMIT | 10'\nexit 0\n");
+  chmod 0755, "$d/bin/$p";
+}
+($rc, $calls) = run(qw(system date 2026-11-29 18:05));
+is $rc, 0, 'system date';
+is $calls, "date -s 2026-11-29 18:05:00\nhwclock --systohc\n", '...then the hardware clock';
+($rc, $calls) = run(qw(system date 2024-02-29 00:00));
+is $calls, "date -s 2024-02-29 00:00:00\nhwclock --systohc\n", 'a leap day';
+put("$d/fail-date", '');
+($rc, $calls) = run(qw(system date 2026-11-29 18:05));
+is $rc, 1, 'date failing: the helper fails';
+is $calls, "date -s 2026-11-29 18:05:00\n", '...and the hardware clock is left alone';
+unlink "$d/fail-date";
+put("$d/fail-hwclock", '');
+($rc) = run(qw(system date 2026-11-29 18:05));
+is $rc, 0, 'a machine with no hardware clock: still set';
+unlink "$d/fail-hwclock";
+for my $bad ([qw(date 2026-02-30 10:00)], [qw(date 2025-02-29 10:00)], [qw(date 2026-13-01 10:00)], [qw(date 2026-00-10 10:00)],
+             [qw(date 2026-11-29 24:00)], [qw(date 2026-11-29 10:60)], [qw(date 1999-01-01 10:00)], [qw(date 2101-01-01 10:00)],
+             [qw(date 2026-11-29)], ['date', '2026-11-29', '10:00:00'], ['date', '2026-11-29 10:00', '+1 day'], ['date', '@0', '10:00'],
+             ['date', "2026-11-29\n", '10:00'], [qw(date next monday)], [qw(timezone UTC)], [qw(snapshots 0)], [qw(snapshots 101)],
+             [qw(snapshots -1)], [qw(snapshots 5;reboot)], [qw(snapshots)], [qw(snapshots 1 2)], [qw(web-port now)], []) {
+  ($rc, $calls) = run('system', @$bad);
+  is $rc, 2, "system refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+for my $arg ("smb.service\n", "5\n", "nas\n", "data\r") {
+  for my $cmd (['service', 'start'], ['system', 'snapshots'], ['hostname'], ['fs', 'mount'], ['zypper', 'refresh']) {
+    ($rc, $calls) = run(@$cmd, $arg);
+    is $rc, 2, "refused: @$cmd with a line break in the argument";
+  }
+}
+($rc, $calls) = run(qw(system snapshots 7));
+is $calls, "snapper -c root set-config NUMBER_LIMIT=7 NUMBER_CLEANUP=yes\n", 'system snapshots';
+($rc, $calls) = run(qw(system snapshots 010));
+like $calls, qr/NUMBER_LIMIT=10 /, '...a number, not an octal';
+($rc, $calls) = run(qw(system web-port));
+is $calls, "systemd-run --collect --quiet $d/bin/web-port --apply\n", 'system web-port: in its own unit';
+($rc, $o) = out_of(qw(query snapper-config));
+like $o, qr/NUMBER_LIMIT \| 10/, 'query snapper-config';
+unlink "$d/bin/snapper";
+($rc, $o, $calls) = out_of(qw(query snapper-config));
+is $rc, 1, 'no snapper: no answer';
+is $o, '', '...and nothing printed';
+($rc) = run(qw(system snapshots 5));
+is $rc, 1, 'no snapper: snapshots does nothing';
+
 done_testing;

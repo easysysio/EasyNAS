@@ -39,8 +39,9 @@ Provides:       easynas(lxc-helper) = 6
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
-# nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons)
-Provides:       easynas(root-helper) = 6
+# nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons);
+# 7: system (the Settings page's clock, snapshots and port)
+Provides:       easynas(root-helper) = 7
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm);
 # these add-on releases are the first whose pages make their changes by POST,
 # so older ones are updated along with the core.
@@ -1090,6 +1091,12 @@ Polish Language for EasyNAS
     were. Removing an add-on checked nothing about the package name before
     it reached a root shell command: fixed. 21 sudo calls left outside the
     helpers
+  - The Settings page through the root helper (root-helper 7): the clock
+    (a real date and time, the hardware clock set after it), the number of
+    upgrade snapshots snapper keeps, reading snapper's setting, and applying
+    the web port, no longer use sudo date/hwclock/snapper/systemd-run. The
+    helper also refuses any argument with a line break in it (a check like
+    /^\d+$/ let "5\n" through). 16 sudo calls left outside the helpers
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

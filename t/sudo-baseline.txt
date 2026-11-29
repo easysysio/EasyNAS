@@ -2,5 +2,4 @@
 # Only ever lower these.
 1 lib/EasyNAS/Controller/files.pm
 3 lib/EasyNAS/Controller/lxc.pm
-5 lib/EasyNAS/Controller/settings.pm
 12 startup/easynas.sh
