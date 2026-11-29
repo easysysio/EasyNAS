@@ -42,8 +42,9 @@ Provides:       easynas(lxc-helper) = 7
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
 # nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons);
-# 7: system (the Settings page's clock, snapshots and port)
-Provides:       easynas(root-helper) = 7
+# 7: system (the Settings page's clock, snapshots and port); 8: files (the
+# file manager, as the signed-in account)
+Provides:       easynas(root-helper) = 8
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm);
 # these add-on releases are the first whose pages make their changes by POST,
 # so older ones are updated along with the core.
@@ -479,12 +480,13 @@ TFTP addon for EasyNAS
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        3
+Release:        4
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 # The frame NAS users see (templates/layouts/user.html.ep) is the core's.
 Requires:       easynas(user-layout)
+Requires:       easynas(root-helper) >= 8
 Requires:       util-linux
 Requires:       coreutils
 Requires:       perl(Compress::Raw::Zlib)
@@ -1111,6 +1113,14 @@ Polish Language for EasyNAS
     755, on the Volumes page; the reason is in lxc.log. Choosing a volume no
     longer drops the old bind line when it is refused or the copy fails.
     13 sudo calls left outside the helpers
+  - The file manager through the root helper (root-helper 8): it ran
+    `sudo setpriv --reuid <uid> ... perl files-helper.pl`, which a sudoers
+    rule can't name safely (setpriv itself is root, and a wildcard matches
+    spaces). `easynas-root files <uid> <op> ...` takes the account -- 0, or a
+    NAS account (uid 1000-64999) -- drops to its uid, gid and groups, and runs
+    files-helper.pl on /mnt, which only the helper names. The operations are
+    the file manager's twelve. 12 sudo calls left outside the helpers, all in
+    the console script
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

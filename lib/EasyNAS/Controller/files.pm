@@ -27,7 +27,6 @@ use easynas;
 
 my $addon = get_addon_info("files");
 my %TEXT  = get_lang_text($addon->{'name'});
-my $helper = '/easynas/lib/EasyNAS/files-helper.pl';
 
 # Upload chunk size the page uses. Must stay under Mojolicious' request size
 # limit (16 MiB by default); each chunk is one POST.
@@ -50,15 +49,14 @@ my %image_type = (
 # no scripts and no origin.
 my $csp = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox";
 
-# The command that runs the helper as the account in $runas (see runas).
-# The service may sudo to root only, so for a NAS user it goes through root and
-# setpriv drops to the account before anything else runs: real and effective
-# uid and gid, and --init-groups for the supplementary groups, which is what
-# makes membership of a share's group count. sudo -n: never prompt.
+# The command that runs the helper as the account in $runas (see runas). The
+# service may sudo to the root helper only, which checks the account (root, or
+# a NAS account) and drops to it before the file helper runs: real and
+# effective uid and gid, and the account's groups, which is what makes
+# membership of a share's group count. The volumes' mount point is the root
+# helper's to name. sudo -n: never prompt.
 sub helper_cmd ($runas) {
-  my @drop = $runas->{uid} == 0 ? ()
-           : ('/usr/bin/setpriv', '--reuid', $runas->{uid}, '--regid', $runas->{gid}, '--init-groups', '--');
-  return ('/usr/bin/sudo', '-n', '--', @drop, '/usr/bin/perl', $helper, get_mount_dir());
+  return ('/usr/bin/sudo', '-n', '--', '/easynas/startup/easynas-root', 'files', $runas->{uid} + 0);
 }
 
 # The Linux account this session acts as -- { name, uid, gid } -- or undef if

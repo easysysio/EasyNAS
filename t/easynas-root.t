@@ -751,4 +751,47 @@ is $o, '', '...and nothing printed';
 ($rc) = run(qw(system snapshots 5));
 is $rc, 1, 'no snapper: snapshots does nothing';
 
+# ===================== the file manager =====================
+# Fake setpriv, perl and files-helper record what they were given (and stdin).
+put("$d/bin/setpriv", "#!/bin/sh\necho \"setpriv \$*\" >> $d/calls\nwhile [ \"\$1\" != -- ]; do shift; done; shift\nexec \"\$@\"\n");
+put("$d/bin/perl", "#!/bin/sh\necho \"perl \$*\" >> $d/calls\ncat >> $d/calls\nexit 0\n");
+chmod 0755, "$d/bin/setpriv", "$d/bin/perl";
+my $root_mnt = "$r/mnt";
+($rc, $calls) = run(qw(files 0 list /pool/data));
+is $rc, 0, 'files, for the administrator';
+is $calls, "perl $d/bin/files-helper $root_mnt list /pool/data\n", '...files-helper on the volumes, no setpriv: root';
+($rc, $calls) = run('files', '0', 'rename', '/pool/data/a b', "new\nname");
+like $calls, qr{^perl \S+ \Q$root_mnt\E rename /pool/data/a b new\nname$}m, 'names are passed as they are: a file name can hold anything';
+($rc, $calls) = feed_calls("chunk of a file\n", qw(files 0 put /pool/data f 0 15 0));
+like $calls, qr/chunk of a file/, 'stdin goes through (an upload)';
+for my $op (qw(list stat read zipcheck zip mkdir mkdirs rename delete move copy put)) {
+  ($rc) = run('files', 0, $op, '/x');
+  is $rc, 0, "op $op is allowed";
+}
+for my $bad ([qw(0 exec /x)], [qw(0 sh -c id)], [qw(0 --help)], [qw(0)], [], [qw(0 LIST /x)], ['0', '../../bin/sh'], ['0', '']) {
+  ($rc, $calls) = run('files', @$bad);
+  is $rc, 2, "files refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+for my $uid (qw(1 99 999 65000 65534 4294967296 -1 abc 1e3), '', ' 0', '00000x') {
+  ($rc, $calls) = run('files', $uid, 'list', '/x');
+  is $rc, 2, "files refused for uid '$uid'";
+  is $calls, '', '...nothing run';
+}
+SKIP: {
+  skip 'no NAS-range account here', 5 unless $nas_user && defined $nas_uid;
+  my $gid = (getpwuid($nas_uid))[3];
+  ($rc, $calls) = run('files', $nas_uid, 'list', '/pool/data');
+  is $rc, 0, 'files, for a NAS account';
+  is $calls, "setpriv --reuid $nas_uid --regid $gid --init-groups --\nperl $d/bin/files-helper $root_mnt list /pool/data\n",
+     '...dropped to its uid, gid and groups first, then files-helper';
+  ($rc, $calls) = run('files', "0$nas_uid", 'list', '/x');
+  like $calls, qr/--reuid $nas_uid /, 'a uid with leading zeros is the same account';
+  ($rc, $calls) = run('files', $nas_uid + 1000000 > 65000 ? 64999 : $nas_uid + 1, 'list', '/x');
+  ok $rc == 2 || $calls =~ /setpriv/, 'another uid: a real NAS account or refused';
+  my $other = (getpwnam('root'))[2];
+  ($rc, $calls) = run('files', 1, 'list', '/x');
+  is $rc, 2, 'a system uid is refused';
+}
+
 done_testing;

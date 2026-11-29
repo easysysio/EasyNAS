@@ -101,6 +101,15 @@
 #       catalog directory, which is root's. enqueue/start/check hand over to
 #       addon-worker.sh and check_update.pl, in their own units.
 #
+#   easynas-root files <uid> <op> <args>...
+#       The file manager: files-helper.pl on the volumes (/mnt) as the Linux
+#       account <uid> -- 0 for the administrator, else a NAS account (uid
+#       1000-64999), which the kernel then holds to its own permissions, with
+#       its groups -- in place of sudo setpriv, which would be root. The
+#       arguments are the file manager's own (paths, names, which files-helper
+#       checks), so they may hold anything a file name can; the output and
+#       stdin pass straight through.
+#
 #   easynas-root system date <YYYY-MM-DD> <HH:MM>
 #   easynas-root system snapshots <1-100>
 #   easynas-root system web-port
@@ -1107,7 +1116,8 @@ sub addons_cmd {
 
 ########## Settings: clock, snapshots, port ##########
 
-%BIN = (%BIN, date => '/usr/bin/date', hwclock => '/sbin/hwclock', snapper => '/usr/bin/snapper',
+%BIN = (%BIN, setpriv => '/usr/bin/setpriv', perl => '/usr/bin/perl',
+        'files-helper' => '/easynas/lib/EasyNAS/files-helper.pl', date => '/usr/bin/date', hwclock => '/sbin/hwclock', snapper => '/usr/bin/snapper',
         'web-port' => '/easynas/startup/web-port.sh');
 
 sub system_cmd {
@@ -1137,12 +1147,34 @@ sub system_cmd {
   run_exec(bin('systemd-run'), '--collect', '--quiet', bin('web-port'), '--apply');
 }
 
+# files <uid> <op> <args>...: files-helper.pl on the volumes, as <uid>. It exec's
+# in place, so the output and stdin pass straight through and the process is
+# the file manager's own (sudo, then setpriv, then perl) as it was.
+my %FILE_OPS = map { $_ => 1 } qw(list stat read zipcheck zip mkdir mkdirs rename delete move copy put);
+sub files_cmd {
+  my ($uid, $op, @a) = @_;
+  refuse("usage: files <uid> <op> ...") unless defined $uid && $uid =~ /^\d{1,5}$/ && defined $op && !grep { !defined } @a;
+  refuse("unknown file operation") unless $FILE_OPS{$op};
+  $uid += 0;
+  my @drop;
+  if ($uid != 0) {
+    my @pw = getpwuid($uid);
+    refuse("uid $uid is not a NAS account")
+      unless @pw && $pw[2] >= 1000 && $pw[2] < 65000 && $pw[0] ne 'easynas' && $pw[0] ne 'nobody';
+    # real and effective uid and gid, and the account's own groups (what makes
+    # membership of a share's group count)
+    @drop = (bin('setpriv'), '--reuid', $uid, '--regid', $pw[3] + 0, '--init-groups', '--');
+  }
+  run_exec(@drop, bin('perl'), bin('files-helper'), "$PREFIX$MNT", $op, @a);
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
 
 # No argument has a line break in it: Perl's $ matches before a trailing
 # newline, so a check like /^\d+$/ lets "5\n" through. (Text that has lines in
-# it, like a file or a password, comes on stdin.)
-refuse("a line break in an argument") if grep { /[\r\n]/ } @ARGV;
+# it, like a file or a password, comes on stdin. The file manager's own names
+# are files-helper.pl's to check: a file name can hold one.)
+refuse("a line break in an argument") if @ARGV && $ARGV[0] ne 'files' && grep { /[\r\n]/ } @ARGV;
 
 my $cmd = shift(@ARGV) // '';
 if ($cmd eq 'service') {
@@ -1178,5 +1210,6 @@ if ($cmd eq 'iscsi')        { iscsi_cmd(splice(@ARGV)) }
 if ($cmd eq 'zypper')       { zypper_cmd(splice(@ARGV)) }
 if ($cmd eq 'addons')       { addons_cmd(splice(@ARGV)) }
 if ($cmd eq 'system')       { system_cmd(splice(@ARGV)) }
+if ($cmd eq 'files')        { files_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files ...");
