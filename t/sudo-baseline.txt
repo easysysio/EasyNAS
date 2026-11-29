@@ -1,8 +1,6 @@
 # sudo calls each file still makes outside the helpers (see t/sudo-calls.t).
 # Only ever lower these.
-6 lib/EasyNAS/Controller/addons.pm
-1 lib/EasyNAS/Controller/easynas.pm
 1 lib/EasyNAS/Controller/files.pm
 3 lib/EasyNAS/Controller/lxc.pm
-7 lib/EasyNAS/Controller/settings.pm
+5 lib/EasyNAS/Controller/settings.pm
 12 startup/easynas.sh

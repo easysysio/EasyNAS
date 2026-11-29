@@ -1,7 +1,7 @@
 #!/bin/sh
 # EasyNAS addon install/update queue.
 #
-# Two modes, both run as root (via sudo from the addons controller):
+# Two modes, both run as root (by the root helper, easynas-root addons):
 #   addon-worker.sh enqueue <install|update> <package>
 #       Append one op to the FIFO queue (click order) and flag activity.
 #   addon-worker.sh            (no args)

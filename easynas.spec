@@ -39,8 +39,8 @@ Provides:       easynas(lxc-helper) = 6
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
-# nfs, mysql, iscsi
-Provides:       easynas(root-helper) = 5
+# nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons)
+Provides:       easynas(root-helper) = 6
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm);
 # these add-on releases are the first whose pages make their changes by POST,
 # so older ones are updated along with the core.
@@ -1079,6 +1079,17 @@ Polish Language for EasyNAS
     from the page. An iSCSI backing file is made by the helper (O_EXCL,
     O_NOFOLLOW, 0600) rather than with dd, so a link left in the volume is
     never written through. 30 sudo calls left outside the helpers
+  - The update channels and add-ons through the root helper (root-helper 6):
+    the Add-ons and Settings pages call `easynas-root zypper|addons` instead
+    of sudo zypper/tee/systemd-run. The two channel repositories and their
+    addresses are the helper's own, so a page can pick a channel but cannot
+    add a repository (which would be a way to install anything as root); a
+    package must be easynas or easynas-<name>. The lists the pages read
+    (easynas.updates, easynas.addons, <package>.addon) are written by the
+    helper, and a failed zypper run (a lock, no network) leaves them as they
+    were. Removing an add-on checked nothing about the package name before
+    it reached a root shell command: fixed. 21 sudo calls left outside the
+    helpers
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

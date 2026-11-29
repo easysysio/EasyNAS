@@ -50,7 +50,7 @@ sub get_mount_dir { '/mnt' }
 our \$SETUP = 0;
 sub setup_needed { \$SETUP }
 # zypper, recorded like system() is below and answered from \@RC/\@OUT.
-sub zypper_run { push \@main::SYS, ['/usr/bin/sudo', '/usr/bin/zypper', \@_]; my \$rc = shift(\@main::RC) // 0; return (\$rc, shift(\@main::OUT) // '') }
+sub zypper_run { push \@main::SYS, ['easynas-root', 'zypper', \@_]; my \$rc = shift(\@main::RC) // 0; return (\$rc, shift(\@main::OUT) // '') }
 sub service_ctl { push \@main::SYS, ['service_ctl', \@_]; return 1 }
 sub root_read   { '' }
 sub root_lines  { () }
@@ -154,7 +154,7 @@ my $switch = sub ($method, $channel) {
     : $ts->post_ok('/settings' => form => { action => 'setchannel', channel => $channel });
   return $ts;
 };
-my $zyp = sub { [map { ref $_->[2] ? [@$_[0, 1], @{$_->[2]}] : $_ } grep { $_->[1] eq '/usr/bin/zypper' } @SYS] };
+my $zyp = sub { [grep { $_->[1] eq 'zypper' } @SYS] };
 
 $switch->(GET => 'stable')->status_is(200);
 is_deeply $zyp->(), [], 'GET never switches the channel';
@@ -173,19 +173,19 @@ $easynas::UPDATE_STATE = '';
 @easynas::LOG = ();
 $switch->(POST => 'stable')->content_like(qr/Update channel changed/);
 is_deeply [map { [@$_[2 .. $#$_]] } @{ $zyp->() }], [
-  ['--quiet', 'removerepo', 'EasyNAS'],
-  ['--quiet', 'addrepo', '--refresh', 'https://repo.easysys.io/easynas/stable/RPMS/', 'EasyNAS'],
-  ['--quiet', '--gpg-auto-import-keys', 'refresh', 'EasyNAS'],
-  ['--quiet', 'removerepo', 'EasyNAS_Beta'],
-], 'testing -> stable: add and refresh the new repo, then drop the old one';
-ok((grep { "@$_" =~ m{systemd-run .*check_update\.pl} } @SYS), 'update check started');
+  ['removerepo', 'EasyNAS'],
+  ['addrepo', 'EasyNAS'],
+  ['refresh', 'EasyNAS'],
+  ['removerepo', 'EasyNAS_Beta'],
+], 'testing -> stable: add and refresh the new repo (by alias: the helper has the address), then drop the old one';
+ok((grep { "@$_" eq 'easynas-root addons check' } @SYS), 'update check started');
 is $easynas::LOG[0][2], 'update channel changed from testing to stable', 'logged';
 
 # The new repo can't be reached: it is removed again and the old one kept.
 @RC = (0, 0, 1 << 8);
 $switch->(POST => 'stable')->content_like(qr/could not be reached/);
-is_deeply [map { "$_->[3] $_->[-1]" } @{ $zyp->() }],
-  ['removerepo EasyNAS', 'addrepo EasyNAS', '--gpg-auto-import-keys EasyNAS', 'removerepo EasyNAS'],
+is_deeply [map { "$_->[2] $_->[-1]" } @{ $zyp->() }],
+  ['removerepo EasyNAS', 'addrepo EasyNAS', 'refresh EasyNAS', 'removerepo EasyNAS'],
   'unreachable: new repo removed, old one untouched';
 
 # zypper's reason reaches the page and the log.

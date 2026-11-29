@@ -84,6 +84,23 @@
 #   easynas-root iscsi create <fs> <volume> <name> <size> <target> [<initiator>]
 #   easynas-root iscsi delete <tid>
 #
+#   easynas-root zypper repos|active-repo
+#   easynas-root zypper refresh [<repo>]
+#   easynas-root zypper addrepo|removerepo <repo>
+#   easynas-root zypper update-list|addon-list
+#   easynas-root zypper info <package>
+#   easynas-root zypper remove <add-on package>
+#   easynas-root addons enqueue <install|update> <package>
+#   easynas-root addons start|check
+#       The update channels and the add-ons. The two channel repositories
+#       (EasyNAS, EasyNAS_Beta) and their addresses are this script's own: a
+#       page asks for one by name and never gives a URL, since a repository
+#       is a way to install anything as root. Packages are easynas or
+#       easynas-<name>. The lists the pages read (easynas.updates,
+#       easynas.addons, <package>.addon) are written here, into the add-on
+#       catalog directory, which is root's. enqueue/start/check hand over to
+#       addon-worker.sh and check_update.pl, in their own units.
+#
 #   easynas-root query <what> ...
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
 #       subvolumes, device-stats, status <balance|scrub|replace>, smart-scan,
@@ -1000,6 +1017,83 @@ sub iscsi_cmd {
   exit 0;
 }
 
+########## packages (zypper) ##########
+
+%BIN = (%BIN, zypper => '/usr/bin/zypper', 'addon-worker' => '/easynas/startup/addon-worker.sh',
+        'check-update' => '/easynas/startup/check_update.pl');
+# The channels' repositories: the page names one, it never gives an address.
+my %REPO = (EasyNAS      => 'https://repo.easysys.io/easynas/stable/RPMS/',
+            EasyNAS_Beta => 'https://repo.easysys.io/easynas/testing/RPMS/');
+my $CATALOG = "$PREFIX/etc/easynas/addons";
+
+sub repo_arg {
+  my ($r) = @_;
+  refuse("not an EasyNAS repository") unless defined $r && exists $REPO{$r};
+  return $r;
+}
+# easynas-<name> (an add-on); the core, easynas, only where $core is set.
+sub pkg_arg {
+  my ($p, $core) = @_;
+  refuse("not an EasyNAS package") unless defined $p && ($p =~ /^easynas-[a-z0-9-]{1,64}$/ || ($core && $p eq 'easynas'));
+  return $p;
+}
+# A program's output (its errors still go to ours) and exit status.
+sub capture {
+  my @cmd = @_;
+  open(my $fh, '-|', @cmd) or do { print STDERR "easynas-root: $cmd[0]: $!\n"; exit 1 };
+  my $out = slurp_fh($fh);
+  close $fh;
+  return ($out, $? >> 8);
+}
+# The channel in use: the testing repo when it is enabled, else the stable one.
+sub active_repo {
+  my ($out) = capture(bin('zypper'), '--non-interactive', '--quiet', 'lr', '-E');
+  return $out =~ /\bEasyNAS_Beta\b/ ? 'EasyNAS_Beta' : 'EasyNAS';
+}
+
+sub zypper_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  my @z = (bin('zypper'), '--non-interactive');
+  my %n = (repos => 0, 'active-repo' => 0, refresh => [0, 1], addrepo => 1, removerepo => 1,
+           'update-list' => 0, 'addon-list' => 0, info => 1, remove => 1);
+  my $n = $n{$op};
+  refuse("usage: zypper repos|active-repo|refresh|addrepo|removerepo|update-list|addon-list|info|remove ...")
+    unless defined $n && !grep { !defined } @a;
+  my ($min, $max) = ref $n ? @$n : ($n, $n);
+  refuse("usage: zypper $op ...") unless @a >= $min && @a <= $max;
+  if ($op eq 'repos')       { run_exec(@z, '--quiet', '--xmlout', 'repos') }
+  if ($op eq 'active-repo') { print active_repo(), "\n"; exit 0 }
+  if ($op eq 'refresh')     { run_exec(@z, '--quiet', '--gpg-auto-import-keys', 'refresh', @a ? repo_arg($a[0]) : active_repo()) }
+  if ($op eq 'addrepo')     { my $r = repo_arg($a[0]); run_exec(@z, '--quiet', 'addrepo', '--refresh', $REPO{$r}, $r) }
+  if ($op eq 'removerepo')  { run_exec(@z, '--quiet', 'removerepo', repo_arg($a[0])) }
+  if ($op eq 'remove')      { run_exec(@z, 'remove', pkg_arg($a[0])) }
+  # The lists the pages read: zypper's XML, into the catalog directory. A
+  # failed run (a lock, no network) leaves the file as it was; zypper's own
+  # "nothing found" codes (100 and up) still have an answer to keep.
+  my ($file, @cmd);
+  if ($op eq 'update-list') { $file = "$CATALOG/easynas.updates"; @cmd = (@z, '--quiet', '--xmlout', 'lu', '-a', '--repo', active_repo()) }
+  if ($op eq 'addon-list')  { $file = "$CATALOG/easynas.addons";  @cmd = (@z, '--quiet', '--xmlout', 'search', 'easynas') }
+  if ($op eq 'info')        { my $p = pkg_arg($a[0], 1); $file = "$CATALOG/$p.addon"; @cmd = (@z, '--xmlout', 'info', $p) }
+  my ($out, $st) = capture(@cmd);
+  if ($st != 0 && $st < 100) { print STDERR "easynas-root: zypper failed ($st)\n"; exit $st }
+  replace_file($file, $out);
+  exit 0;
+}
+
+# addons enqueue <install|update> <package> | start | check
+sub addons_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  if ($op eq 'enqueue') {
+    refuse("usage: addons enqueue <install|update> <package>")
+      unless @a == 2 && defined $a[0] && defined $a[1] && $a[0] =~ /^(?:install|update)$/;
+    run_exec(bin('addon-worker'), 'enqueue', $a[0], pkg_arg($a[1], 1));
+  }
+  refuse("usage: addons enqueue|start|check") if @a || ($op ne 'start' && $op ne 'check');
+  run_exec(bin('systemd-run'), '--collect', '--quiet', bin($op eq 'start' ? 'addon-worker' : 'check-update'));
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
 
 my $cmd = shift(@ARGV) // '';
@@ -1033,5 +1127,7 @@ if ($cmd eq 'net')          { net_cmd(splice(@ARGV)) }
 if ($cmd eq 'nfs')          { my @a = splice(@ARGV, 0, 1); nfs_cmd(@a) }
 if ($cmd eq 'mysql')        { my @a = splice(@ARGV, 0, 2); mysql_cmd(@a) }
 if ($cmd eq 'iscsi')        { iscsi_cmd(splice(@ARGV)) }
+if ($cmd eq 'zypper')       { zypper_cmd(splice(@ARGV)) }
+if ($cmd eq 'addons')       { addons_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons ...");

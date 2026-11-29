@@ -18,7 +18,9 @@ our $CONF_DIR = "/etc/easynas";
 # The two EasyNAS update channels. Exactly one is configured at a time, under
 # these aliases: addons.pm, check_update.pl and addon-worker.sh
 # all pick the active channel by looking for the EasyNAS_Beta alias, and the
-# image (KIWI) bakes in the same ones.
+# image (KIWI) bakes in the same ones. The addresses are for showing: the root
+# helper has its own copy and adds a repository by alias only (easynas-root
+# zypper addrepo), so a page cannot add one of its own.
 my %CHANNEL = (
   stable  => { alias => 'EasyNAS',      url => 'https://repo.easysys.io/easynas/stable/RPMS/' },
   testing => { alias => 'EasyNAS_Beta', url => 'https://repo.easysys.io/easynas/testing/RPMS/' },
@@ -94,7 +96,8 @@ sub view ($self) {
 # Every configured zypper repository, as { alias, name, url, enabled }, from
 # zypper's XML so nothing depends on its column layout or language.
 sub repo_list {
- return parse_repos(scalar `/usr/bin/sudo /usr/bin/zypper --quiet --xmlout repos 2>/dev/null`);
+ my ($rc,$xml)=zypper_run("repos");
+ return $rc == 0 ? parse_repos($xml) : ();
 }
 
 sub parse_repos {
@@ -158,8 +161,8 @@ sub setchannel($self) {
 
  # A stale repo under the new alias (e.g. disabled by hand) would make addrepo
  # fail; clear it first. Fails harmlessly when there is none.
- zypper_run("--quiet","removerepo",$new->{alias});
- ($rc,$out)=zypper_run("--quiet","addrepo","--refresh",$new->{url},$new->{alias});
+ zypper_run("removerepo",$new->{alias});
+ ($rc,$out)=zypper_run("addrepo",$new->{alias});
  if ($rc != 0) {
   $result="fail";
   # zypper exits 7 when another zypper (an add-on install, an update) holds
@@ -169,19 +172,19 @@ sub setchannel($self) {
      : ($TEXT{'settings_channel_failed'} || "Could not change the update channel.").$why->("addrepo",$out);
   return;
  }
- ($rc,$out)=zypper_run("--quiet","--gpg-auto-import-keys","refresh",$new->{alias});
+ ($rc,$out)=zypper_run("refresh",$new->{alias});
  if ($rc != 0) {
-  zypper_run("--quiet","removerepo",$new->{alias});
+  zypper_run("removerepo",$new->{alias});
   $result="fail";
   $msg=($TEXT{'settings_channel_unreachable'} || "The channel's repository could not be reached; the update channel was not changed.").$why->("refresh",$out);
   return;
  }
- zypper_run("--quiet","removerepo",$old->{alias});
+ zypper_run("removerepo",$old->{alias});
 
  # Rebuild the add-on catalog, the pending-update list and the core-image
  # manifest for the new channel. Several network round trips, so in its own
  # transient unit rather than holding up this page.
- system("/usr/bin/sudo","/usr/bin/systemd-run","--collect","--quiet","/easynas/startup/check_update.pl");
+ root_do("addons","check");
  write_log("settings","INFO","update channel changed from $have to $want");
  $result="success";
  $msg=$TEXT{'settings_channel_changed'} || "Update channel changed. Checking it for updates in the background.";

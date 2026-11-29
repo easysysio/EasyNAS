@@ -166,16 +166,6 @@ sub addon_updates {
  return %u;
 }
 
-############## active_channel_repo ##############
-# The enabled EasyNAS channel repo (stable "EasyNAS" or testing "EasyNAS_Beta").
-sub active_channel_repo {
- my $repo="EasyNAS";
- foreach (`/usr/bin/sudo /usr/bin/zypper --quiet lr -E 2>/dev/null`) {
-  if (/\bEasyNAS_Beta\b/) { $repo="EasyNAS_Beta"; last; }
- }
- return $repo;
-}
-
 ############## queue helpers ##############
 # The addon install/update queue (see startup/addon-worker.sh). enqueue_op
 # appends one op in click order; start_worker kicks the (single) drainer.
@@ -183,11 +173,11 @@ sub enqueue_op {
  my ($op,$package)=@_;
  return unless ($op eq "install" || $op eq "update");
  return unless (defined $package && $package =~ /^easynas(-[a-z0-9-]{1,64})?$/);
- # LIST form: op is literal, package validated -- no shell, no injection.
- system("/usr/bin/sudo","/easynas/startup/addon-worker.sh","enqueue",$op,$package);
+ # The root helper checks both again; list form, no shell.
+ root_do("addons","enqueue",$op,$package);
 }
 sub start_worker {
- system("/usr/bin/sudo","/usr/bin/systemd-run","--collect","/easynas/startup/addon-worker.sh");
+ root_do("addons","start");
 }
 
 # Per-package queue state for the grid: package -> "installing"/"updating"
@@ -210,8 +200,7 @@ sub queue_state {
 # update count (dashboard banner + sidebar badge) recomputes immediately after
 # an addon action, instead of waiting for the 6-hourly check_update.pl.
 sub refresh_update_list {
- my $repo=active_channel_repo();
- `/usr/bin/sudo /usr/bin/zypper --quiet --xmlout lu -a --repo $repo | /usr/bin/sudo /usr/bin/tee /etc/easynas/addons/easynas.updates >/dev/null`;
+ root_do("zypper","update-list");   # for the active channel
 }
 
 
@@ -225,12 +214,11 @@ sub refresh_update_list {
 # already reflecting the check. The template disables the button while the
 # install/update queue is active, so this never races the worker's zypper lock.
 sub check_updates($self) {
- my $repo=active_channel_repo();
- my ($rc,$out)=zypper_run("--quiet","--gpg-auto-import-keys","refresh",$repo);
+ my ($rc,$out)=zypper_run("refresh");   # the active channel
  if ($rc != 0) {
   # Say why (an unreachable channel, a lock) instead of "checked" over the
   # old list: the list below is then not news.
-  write_log("addons","ERROR","check for updates: zypper refresh $repo failed: ".($out =~ s/\s+/ /gr));
+  write_log("addons","ERROR","check for updates: zypper refresh failed: ".($out =~ s/\s+/ /gr));
   my $r=zypper_reason($out);
   $result="fail";
   $msg=(($rc >> 8) == 7)
@@ -238,7 +226,7 @@ sub check_updates($self) {
      : ($TEXT{'addons_check_failed'} || "Could not check the update channel for updates.").($r ne '' ? " (zypper: $r)" : '');
   return;
  }
- `/usr/bin/sudo /usr/bin/zypper --quiet --xmlout search easynas | /usr/bin/sudo /usr/bin/tee /etc/easynas/addons/easynas.addons >/dev/null`;
+ root_do("zypper","addon-list");
  refresh_update_list();
  $result="success";
  $msg=$TEXT{'addons_checked'} || "Checked for updates.";
@@ -279,25 +267,19 @@ sub install_addon($self) {
 ############# delete addon ###############
 sub delete_addon($self) {
  my $package=$self->param("package");
- my $addons_update_dir=get_addons_update_dir();
- my @info;
- my $info1;
- my $info2;
- my $rc;
- my $deleted=0;
- $rc = `sudo /usr/bin/zypper -n remove $package`;
- @info=`sudo /usr/bin/zypper info $package`;
- foreach(@info)
-  {
-   ($info1,$info2) = split /:/,$_;
-   if ($info1 =~ "Installed" && $info2 =~ "No")
-   {
-     $deleted=1
-    }
-   }
- if ($deleted)
+ # An add-on's package name only (the root helper checks it again): this
+ # one used to reach a root shell command as it came.
+ unless (defined $package && $package =~ /^easynas-[a-z0-9-]{1,64}$/) {
+  $result="fail";
+  $msg=$TEXT{'addons_not_deleted'};
+  return;
+ }
+ root_do("zypper","remove",$package);
+ # Gone when the package database no longer has it (rpm -q needs no root).
+ my $installed = system("/usr/bin/rpm","-q","--quiet",$package) == 0;
+ if (!$installed)
  {
-  `/usr/bin/sudo /usr/bin/zypper --xmlout info $package | /usr/bin/sudo /usr/bin/tee $addons_update_dir/$package.addon`;
+  root_do("zypper","info",$package);   # its tile now offers to install it
   refresh_update_list();
   $result="success";
   $msg=$TEXT{'addons_deleted'};

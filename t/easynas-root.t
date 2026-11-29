@@ -617,4 +617,89 @@ is $calls, "tgt-admin --delete tid=3\ntgt-admin --dump\n", 'iscsi delete, then t
 ($rc, $calls) = run(qw(query iscsi-targets));
 is $calls, "tgtadm --lld iscsi --op show --mode target\n", 'query iscsi-targets';
 
+# ===================== zypper and the add-on queue =====================
+# A fake zypper: records its arguments, prints "<out ...>", shows $d/lr for
+# `lr -E`, and exits with the number in $d/zst when there is one.
+put("$d/bin/zypper", "#!/bin/sh\necho \"zypper \$*\" >> $d/calls\ncase \"\$*\" in\n *' lr -E'*) cat $d/lr 2>/dev/null ;;\n *) echo \"<out \$*>\" ;;\nesac\n[ -e $d/zst ] && exit \$(cat $d/zst)\nexit 0\n");
+for my $p (qw(addon-worker check-update)) {
+  put("$d/bin/$p", "#!/bin/sh\necho \"$p \$*\" >> $d/calls\nexit 0\n");
+}
+chmod 0755, "$d/bin/zypper", "$d/bin/addon-worker", "$d/bin/check-update";
+sub out_of { unlink "$d/calls"; open(my $p, '-|', $^X, $helper, @_) or die $!; local $/; my $o = <$p>; close $p; return ($? >> 8, $o, slurp("$d/calls")) }
+my $Z = 'zypper --non-interactive';
+put("$d/lr", "# | Alias | Name | Enabled\n--+--------+------+--------\n1 | EasyNAS | EasyNAS | Yes\n");
+mkdir "$r/etc/easynas/addons";
+
+($rc, $calls) = run(qw(zypper repos));
+is $calls, "$Z --quiet --xmlout repos\n", 'zypper repos';
+my ($o);
+($rc, $o) = out_of(qw(zypper active-repo));
+is $o, "EasyNAS\n", 'active-repo: the stable repo when the testing one is not enabled';
+put("$d/lr", "1 | EasyNAS | EasyNAS | No\n2 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
+($rc, $o) = out_of(qw(zypper active-repo));
+is $o, "EasyNAS_Beta\n", '...the testing one when it is';
+($rc, $calls) = run(qw(zypper refresh));
+like $calls, qr/^$Z --quiet --gpg-auto-import-keys refresh EasyNAS_Beta$/m, 'refresh: the active channel by default';
+($rc, $calls) = run(qw(zypper refresh EasyNAS));
+like $calls, qr/^$Z --quiet --gpg-auto-import-keys refresh EasyNAS$/m, '...or the one named';
+($rc, $calls) = run(qw(zypper addrepo EasyNAS_Beta));
+is $calls, "$Z --quiet addrepo --refresh https://repo.easysys.io/easynas/testing/RPMS/ EasyNAS_Beta\n", 'addrepo: the helper has the address';
+($rc, $calls) = run(qw(zypper addrepo EasyNAS));
+like $calls, qr{ https://repo\.easysys\.io/easynas/stable/RPMS/ EasyNAS$}, '...the stable one too';
+($rc, $calls) = run(qw(zypper removerepo EasyNAS_Beta));
+is $calls, "$Z --quiet removerepo EasyNAS_Beta\n", 'removerepo';
+($rc, $calls) = run(qw(zypper remove easynas-nfs));
+is $calls, "$Z remove easynas-nfs\n", 'remove an add-on';
+for my $bad ([qw(addrepo https://evil.example/rpms)], [qw(addrepo evil)], [qw(addrepo EasyNAS http://evil.example/)],
+             [qw(removerepo openSUSE-Tumbleweed-Oss)], [qw(removerepo -a)], [qw(refresh -x)], [qw(refresh evil)],
+             [qw(remove easynas)], [qw(remove bash)], [qw(remove -y)], ['remove', 'easynas-x y'], ['remove', 'easynas-nfs;reboot'],
+             ['remove', 'easynas-' . ('a' x 65)], [qw(remove easynas-nfs easynas-ftp)], [qw(install easynas-nfs)],
+             [qw(dup)], [qw(info bash)], [qw(info ../../etc/passwd)], [qw(repos x)], [qw(addrepo)], []) {
+  ($rc, $calls) = run('zypper', @$bad);
+  is $rc, 2, "zypper refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+
+# The lists the pages read, written by the helper.
+my $cat = "$r/etc/easynas/addons";
+($rc, $calls) = run(qw(zypper update-list));
+is $rc, 0, 'update-list';
+like $calls, qr/--xmlout lu -a --repo EasyNAS_Beta$/m, '...for the active channel';
+is slurp("$cat/easynas.updates"), "<out --non-interactive --quiet --xmlout lu -a --repo EasyNAS_Beta>\n", '...written to the catalog';
+($rc) = run(qw(zypper addon-list));
+is slurp("$cat/easynas.addons"), "<out --non-interactive --quiet --xmlout search easynas>\n", 'addon-list';
+($rc) = run(qw(zypper info easynas-nfs));
+is slurp("$cat/easynas-nfs.addon"), "<out --non-interactive --xmlout info easynas-nfs>\n", 'info <add-on>';
+($rc) = run(qw(zypper info easynas));
+ok -f "$cat/easynas.addon", '...and the core';
+put("$d/zst", "7\n");
+put("$cat/easynas.updates", "old\n");
+($rc) = run(qw(zypper update-list));
+is $rc, 7, 'zypper locked: its status';
+is slurp("$cat/easynas.updates"), "old\n", '...and the list is left as it was';
+put("$d/zst", "104\n");
+($rc) = run(qw(zypper info easynas-nfs));
+is $rc, 0, 'zypper: "nothing found" (104) still has an answer to keep';
+unlink "$d/zst";
+my @tmp = grep { /easynas-root\.\d+$/ } do { opendir(my $dh, $cat); readdir $dh };
+is scalar @tmp, 0, 'no temporary file left in the catalog';
+symlink "$r/etc/hostname", "$cat/easynas-link.addon";
+($rc) = run(qw(zypper info easynas-link));
+is $rc, 2, 'a link where a list goes is refused';
+
+($rc, $calls) = run(qw(addons enqueue install easynas-nfs));
+is $calls, "addon-worker enqueue install easynas-nfs\n", 'addons enqueue';
+($rc, $calls) = run(qw(addons enqueue update easynas));
+is $calls, "addon-worker enqueue update easynas\n", '...the core too';
+($rc, $calls) = run(qw(addons start));
+is $calls, "systemd-run --collect --quiet $d/bin/addon-worker\n", 'addons start: in its own unit';
+($rc, $calls) = run(qw(addons check));
+is $calls, "systemd-run --collect --quiet $d/bin/check-update\n", 'addons check';
+for my $bad ([qw(enqueue remove easynas-nfs)], [qw(enqueue install bash)], [qw(enqueue install)], [qw(enqueue install easynas-x;y)],
+             [qw(enqueue install -rf)], [qw(enqueue)], [qw(start now)], [qw(check x)], [qw(run)], []) {
+  ($rc, $calls) = run('addons', @$bad);
+  is $rc, 2, "addons refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+
 done_testing;

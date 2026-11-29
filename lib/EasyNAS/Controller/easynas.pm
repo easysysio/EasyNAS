@@ -44,6 +44,8 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 my $authentication_enable = 1;
 my $demo_site   = "demo.easynas.org";
 my $lang_default="en-en";
+# The root helper (sudo allows it this one program): see startup/easynas-root.
+my $ROOT_HELPER = '/easynas/startup/easynas-root';
 my $group_default = "users";
 # NAS accounts made administrators on the Users page are members of this
 # system group (a gid below 1000, so the Groups page never lists it).
@@ -316,16 +318,18 @@ sub is_nas_admin
 }
 
 ############# zypper_run ###############
-# Run zypper (as root, never interactive) and return (exit status as
-# system() gives it, what it printed). Its messages say why it failed --
-# "Valid metadata not found at specified URL", a lock -- which a page can then
-# show instead of a bare "failed". List arguments, no shell.
+# Ask the root helper for a zypper action (repos, refresh <repo>, addrepo
+# <repo>, removerepo <repo>, remove <package> ...; see easynas-root) and return
+# (exit status as system() gives it, what it printed). zypper's messages say
+# why it failed -- "Valid metadata not found at specified URL", a lock -- which
+# a page can then show instead of a bare "failed"; a lock is exit 7. List
+# arguments, no shell.
 sub zypper_run
 {
  my @args = @_;
  require IPC::Open3;
  my ($in, $fh, $out);
- my $pid = eval { IPC::Open3::open3($in, $fh, undef, '/usr/bin/sudo', '/usr/bin/zypper', '--non-interactive', @args) };
+ my $pid = eval { IPC::Open3::open3($in, $fh, undef, '/usr/bin/sudo', '-n', $ROOT_HELPER, 'zypper', @args) };
  return (255 << 8, "zypper did not start: $@") unless $pid;
  close $in;
  { local $/; $out = <$fh> // ''; }
@@ -529,7 +533,6 @@ sub service_ctl
 # RADIUS clients, DLNA, TFTP) are read and changed through the root helper,
 # which checks what a change adds (startup/easynas-root "file"). No shell: the
 # text goes through a pipe.
-my $ROOT_HELPER = '/easynas/startup/easynas-root';
 
 # The file's text; '' when it doesn't exist, undef when it can't be read.
 sub root_read
