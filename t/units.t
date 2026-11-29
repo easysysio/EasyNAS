@@ -60,6 +60,8 @@ for my $u (sort grep { exists $config_of{$_} || $_ eq 'easynas-tftp.socket' } ke
   like $t, qr/\Q$conf\E/, "$u uses its add-on's config ($conf)" if $conf && $u =~ /^easynas-(?:minidlna|pure-ftpd|tftp)\.service$/;
 }
 like $shipped{'easynas-tgtd.service'}, qr{/etc/easynas/tgt/targets\.conf}, 'tgtd loads the targets the iSCSI page saves';
+like $shipped{'easynas-tgtd.service'}, qr{^ExecStartPre=/easynas/startup/easynas-root iscsi check$}m,
+  '...and not while a saved target\'s file could be swapped for a link';
 unlike $shipped{'easynas-tgtd.service'}, qr/^ConditionPathExists=/m, '...and starts before there are any';
 like $shipped{'easynas-tftp.service'}, qr/--secure/, 'tftp serves the one directory as its root (the page writes no options)';
 like $shipped{'easynas-tftp.service'}, qr/^Requires=easynas-tftp\.socket$/m, '...from its socket';

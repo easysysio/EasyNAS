@@ -12,14 +12,18 @@ else.
   to its 2.0 release, because an older add-on that ran `sudo` itself would
   stop working. The web interface restarts when it finishes; connections wait
   for it instead of being refused.
-- **MariaDB and LXC need a volume that only root can change.** Their data is
-  kept on a volume you choose, and that volume (and the filesystem it is on)
-  must belong to root and not be writable by anyone else: owner `root`, mode
-  `755`, set on the Volumes page. Otherwise a user with write access could
-  swap the directory root starts containers or the database from. A volume
-  you already use that is owned by a user or writable by a group is refused,
-  and LXC containers on it will not start until you fix it (the reason is in
-  `/var/log/easynas/lxc.log`).
+- **MariaDB, LXC and iSCSI need a volume that only root can change.** Their
+  data is kept on a volume you choose, and that volume (and the filesystem it
+  is on) must belong to root and not be writable by anyone else: owner `root`,
+  mode `755`, set on the Volumes page. Otherwise a user with write access
+  could swap what root starts or opens: the directory containers and the
+  database run from, or an iSCSI target's file (replaced by a link, it would
+  serve any file or disk on the appliance). A volume you already use that is
+  owned by a user or writable by a group is refused. LXC containers on it
+  will not start until you fix it (the reason is in
+  `/var/log/easynas/lxc.log`), and the iSCSI target service will not start
+  while a saved target's file is on such a volume (the reason is in the
+  journal).
 - **There is no root login on the appliance, and the console cannot become
   root.** Root's password is locked, and the account behind the console menu
   is the same one the web interface runs as. Console menu option 9 (Shell) is
@@ -105,9 +109,3 @@ else.
   folder until you pick one on the DLNA page.
 - **TFTP serves one directory** (the one you set on its page) as its root. Clients
   can replace files that are there, not create new ones.
-
-## Known issues
-
-- **iSCSI backing files on a volume that users can write to** could be swapped
-  for a link before the target daemon reopens them. Keep iSCSI volumes owned by
-  root.

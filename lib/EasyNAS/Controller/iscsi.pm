@@ -70,7 +70,10 @@ sub view ($self) {
    if (!$ok) {
     write_log($addon->{"name"},"ERROR","iscsi: target $target not created: $err");
     $result="fail";
-    $msg=$TEXT{'iscsi_failed_create_lun'};
+    # A volume others can write in is refused: they could swap the file for a link.
+    $msg=($err // '') =~ /must belong to root/
+       ? ($TEXT{'iscsi_volume_unsafe'} || "The volume must belong to root and not be writable by others (Volumes page: owner root, mode 755).")
+       : $TEXT{'iscsi_failed_create_lun'};
    }
    else {
     write_log($addon->{"name"},"INFO","iSCSI target $target created");

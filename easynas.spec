@@ -44,8 +44,9 @@ Provides:       easynas(lxc-helper) = 7
 # nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons);
 # 7: system (the Settings page's clock, snapshots and port); 8: files (the
 # file manager, as the signed-in account); 9: power, zypper update-easynas and
-# reinstall (the console menu), and sudoers names the helpers instead of ALL
-Provides:       easynas(root-helper) = 9
+# reinstall (the console menu), and sudoers names the helpers instead of ALL;
+# 10: iscsi check, and iscsi create only on a volume that is root's alone
+Provides:       easynas(root-helper) = 10
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -63,7 +64,7 @@ Conflicts:      easynas-mm-dlna < %{version}-8
 Conflicts:      easynas-srv-lxc < %{version}-15
 Conflicts:      easynas-srv-mariadb < %{version}-7
 Conflicts:      easynas-srv-radius < %{version}-10
-Conflicts:      easynas-stg-iscsi < %{version}-8
+Conflicts:      easynas-stg-iscsi < %{version}-9
 
 %description
 EasyNAS is a Network Attached Storage Server.
@@ -336,6 +337,9 @@ After=network.target
 [Service]
 Type=forking
 Environment=TGTD_CONFIG=/etc/easynas/tgt/targets.conf
+# Not while a saved target's file is a link or is where others can write: tgtd
+# (root) would serve whatever the link points at.
+ExecStartPre=/easynas/startup/easynas-root iscsi check
 ExecStart=/usr/sbin/tgtd
 ExecStartPost=/usr/sbin/tgtadm --op update --mode sys --name State -v offline
 ExecStartPost=/usr/sbin/tgtadm --op update --mode sys --name State -v ready
@@ -938,11 +942,11 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 5
+Requires:       easynas(root-helper) >= 10
 Requires:       tgt
 
 %description stg-iscsi
@@ -1374,6 +1378,17 @@ Polish Language for EasyNAS
     the page sets as its root (--secure), replacing files but not making them.
     t/units.t fails when an add-on names a unit that is neither shipped nor
     the distro's.
+  - iSCSI backing files can't be swapped for a link (stg-iscsi 9,
+    root-helper 10). tgtd (root) opens a target's file by its path each time
+    it starts, so anyone who could write in the volume could put a link there
+    and have the target serve any file or disk on the appliance. The helper
+    now makes backing files only in a volume, and a filesystem, that belong
+    to root and that no one else can write in, and the tgtd unit runs
+    `iscsi check` before the daemon: it won't start while a saved target's
+    file is a link, has a ".." in its path, or is in a directory others can
+    write in (so targets made by earlier releases are covered too; the reason
+    is in the journal). A volume used for iSCSI must be owned by root, mode
+    755, like the ones for MariaDB and LXC.
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

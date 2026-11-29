@@ -588,6 +588,7 @@ is $rc, 2, '...control characters refused';
 
 # iscsi: the backing file in a volume, made by the helper.
 mkdir $_ for "$r/mnt/data", "$r/mnt/data/vol";
+chmod 0755, "$r/mnt/data", "$r/mnt/data/vol";   # root's alone, whatever the umask
 mkdir "$r/etc/easynas"; mkdir "$r/etc/easynas/tgt";
 ($rc, $calls) = run(qw(iscsi create data vol disk1 2M iqn.2026-01.nas:disk1 192.168.1.0/24));
 is $rc, 0, 'iscsi create';
@@ -828,5 +829,58 @@ for my $bad ([qw(reinstall)], [qw(reinstall bash)], [qw(reinstall easynas bash)]
   is $rc, 2, "zypper refused: " . substr("@$bad", 0, 40);
   is $calls, '', '...nothing run';
 }
+
+# ===================== iSCSI: a volume only root can change =====================
+# tgtd (root) opens a backing file by path each time: a link swapped in by
+# someone who can write in the volume would serve any file or disk.
+mkdir "$r/mnt/shared"; chmod 0755, "$r/mnt/shared";
+mkdir "$r/mnt/shared/vol"; chmod 0777, "$r/mnt/shared/vol";
+mkdir "$r/mnt/grp"; chmod 0775, "$r/mnt/grp"; mkdir "$r/mnt/grp/vol"; chmod 0755, "$r/mnt/grp/vol";
+mkdir "$r/mnt/okfs"; chmod 0755, "$r/mnt/okfs"; mkdir "$r/mnt/okfs/vol"; chmod 0755, "$r/mnt/okfs/vol";
+for my $bad (['shared', 'vol', 'the volume'], ['okfs', 'vol', 'sticky is not enough', 01777], ['grp', 'vol', 'the filesystem']) {
+  my ($fsn, $v, $what, $mode) = @$bad;
+  chmod $mode, "$r/mnt/okfs/vol" if $mode;
+  ($rc, $calls) = run('iscsi', 'create', $fsn, $v, 'lun', '1M', 'iqn.x:u');
+  is $rc, 2, "iscsi create refused: $what is writable by others";
+  ok !-e "$r/mnt/$fsn/$v/lun", '...no backing file made';
+  unlike $calls, qr/^tgt-setup-lun/m, '...no LUN';
+  chmod 0755, "$r/mnt/okfs/vol";
+}
+($rc, $calls) = run(qw(iscsi create okfs vol lun 1M iqn.x:ok));
+is $rc, 0, 'iscsi create: a volume that is root\'s alone';
+
+# check: what the tgtd unit runs before it starts the daemon
+my $targets = "$r/etc/easynas/tgt/targets.conf";
+sub targets { put($targets, "default-driver iscsi\n\n" . join('', map { "<target iqn.x:t$_->[0]>\n    backing-store $_->[1]\n</target>\n\n" } @_)) }
+targets([1, '/mnt/okfs/vol/lun'], [2, '/dev/sdz'], [3, '/mnt/okfs/vol/not-made-yet']);
+($rc, $calls) = run(qw(iscsi check));
+is $rc, 0, 'iscsi check: files in a safe volume (and a disk elsewhere, and one not made yet)';
+put("$targets", '');
+unlink $targets;
+($rc) = run(qw(iscsi check));
+is $rc, 0, '...nothing saved yet: nothing to check';
+symlink "$r/etc/hostname", "$r/mnt/okfs/vol/swapped";
+targets([4, '/mnt/okfs/vol/swapped']);
+($rc) = run(qw(iscsi check));
+is $rc, 1, 'iscsi check: a backing file that is a link stops tgtd';
+chmod 0777, "$r/mnt/okfs/vol";
+targets([1, '/mnt/okfs/vol/lun']);
+($rc) = run(qw(iscsi check));
+is $rc, 1, '...and so does one in a volume others can write in (made before this was checked)';
+chmod 0755, "$r/mnt/okfs/vol";
+targets([5, '/mnt/okfs/vol/../../etc/x']);
+($rc) = run(qw(iscsi check));
+is $rc, 1, '...and a ".." in the path';
+targets([6, '/mnt/okfs/vol/lun'], [7, '/mnt/okfs/vol/sub/deep']);
+mkdir "$r/mnt/okfs/vol/sub"; chmod 0755, "$r/mnt/okfs/vol/sub";
+($rc) = run(qw(iscsi check));
+is $rc, 0, 'a deeper path in safe directories is fine';
+chmod 0777, "$r/mnt/okfs/vol/sub";
+($rc) = run(qw(iscsi check));
+is $rc, 1, '...every directory on the way counts';
+chmod 0755, "$r/mnt/okfs/vol/sub";
+($rc) = run(qw(iscsi check extra));
+is $rc, 2, 'iscsi check: no arguments';
+unlink $targets, "$r/mnt/okfs/vol/swapped";
 
 done_testing;

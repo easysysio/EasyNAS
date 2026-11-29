@@ -39,6 +39,7 @@ $TEXT{'iscsi_reset'} = "Reset";
 $TEXT{'iscsi_failed_delete'} = "iSCSI target delete failed";
 $TEXT{'iscsi_failed_create_disk'} = "iSCSI disk create failed";
 $TEXT{'iscsi_failed_create_lun'} = "iSCSI LUN create failed";
+$TEXT{'iscsi_volume_unsafe'} = "The volume must belong to root and not be writable by others (Volumes page: owner root, mode 755).";
 $TEXT{'iscsi_created'} = "iSCSI disk created";
 $TEXT{'iscsi_failed_save'} = "iSCSI config failed to save";
 $TEXT{'iscsi_saved'} = "iSCSI config saved";

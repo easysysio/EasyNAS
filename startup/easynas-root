@@ -83,6 +83,7 @@
 #   easynas-root mysql databases|create <db>|drop <db>|root-password
 #   easynas-root iscsi create <fs> <volume> <name> <size> <target> [<initiator>]
 #   easynas-root iscsi delete <tid>
+#   easynas-root iscsi check
 #
 #   easynas-root zypper repos|active-repo
 #   easynas-root zypper refresh [<repo>]
@@ -1011,9 +1012,42 @@ sub mysql_cmd {
 
 # iscsi create <fs> <volume> <name> <size><M|G> <target iqn> [<initiator address>]
 # iscsi delete <tid>
+# iscsi check
 #   The backing file is made by the helper (never through a link left in the
 #   volume), then the LUN; the live targets go to tgt/targets.conf.
+#
+#   tgtd (root) opens a backing file by its path each time it starts, so
+#   whoever can write in the volume could put a link there and have the
+#   target serve any file or disk on the machine. So the volume, and the
+#   filesystem above it, must be root's alone, to make a file there, and
+#   "check" (the tgtd unit runs it before the daemon starts) refuses to go on
+#   while a saved target's file is a link or sits where others can write.
 my $TGT_CONF = "$PREFIX/etc/easynas/tgt/targets.conf";
+# A real directory that belongs to the helper's user (root) and that no one
+# else can write in.
+sub root_only_dir {
+  my @st = lstat($_[0]);
+  return @st && S_ISDIR($st[2]) && own_st(@st);
+}
+# What is wrong with the backing files in targets.conf, as lines to print.
+sub unsafe_backing {
+  my @bad;
+  for my $l (lines_of($TGT_CONF)) {
+    next unless $l =~ m{^\s*(?:backing-store|direct-store)\s+(/\S+)};
+    my $p = $1;
+    next unless $p =~ m{^\Q$MNT\E/};         # (disks and files elsewhere are the administrator's own)
+    if ($p =~ m{/\.\.?(?:/|$)}) { push @bad, "$p has a \"..\" in it"; next }
+    my @parts = grep { length } split m{/}, substr($p, length $MNT);
+    my $d = "$PREFIX$MNT";
+    for my $i (0 .. $#parts - 1) {
+      $d .= "/$parts[$i]";
+      unless (root_only_dir($d)) { push @bad, "$p: " . substr($d, length $PREFIX) . " must belong to root and not be writable by others"; last }
+    }
+    my @st = lstat("$PREFIX$p");
+    push @bad, "$p is not a plain file" if @st && !S_ISREG($st[2]);
+  }
+  return @bad;
+}
 sub tgt_dump {
   open(my $fh, '-|', bin('tgt-admin'), '--dump') or return;
   my $s = slurp_fh($fh);
@@ -1029,12 +1063,20 @@ sub iscsi_cmd {
     tgt_dump();
     exit 0;
   }
+  if ($op eq 'check') {
+    refuse("usage: iscsi check") if @a;
+    my @bad = unsafe_backing();
+    if (@bad) { print STDERR "easynas-root: iSCSI backing files that others could swap:\n", map { "  $_\n" } @bad; exit 1 }
+    exit 0;
+  }
   refuse("usage: iscsi create <fs> <volume> <name> <size> <target> [<initiator>]")
     unless $op eq 'create' && (@a == 5 || @a == 6) && !grep { !defined } @a;
   my ($fs, $vol, $name, $size, $iqn, $acl) = @a;
   my $dir = vol_path($fs, $vol);
   my @st = lstat($dir);
   refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
+  refuse("the volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)")
+    unless root_only_dir("$PREFIX$MNT/$fs") && root_only_dir($dir);
   refuse("not a file name") unless $name =~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
   refuse("bad size") unless $size =~ /^(\d{1,6})([MG])$/ && $1 > 0;
   my $bytes = $1 * ($2 eq 'G' ? 1 << 30 : 1 << 20);
