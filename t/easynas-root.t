@@ -783,7 +783,9 @@ SKIP: {
   my $gid = (getpwuid($nas_uid))[3];
   ($rc, $calls) = run('files', $nas_uid, 'list', '/pool/data');
   is $rc, 0, 'files, for a NAS account';
-  is $calls, "setpriv --reuid $nas_uid --regid $gid --init-groups --\nperl $d/bin/files-helper $root_mnt list /pool/data\n",
+  # (the fake setpriv runs what follows `--`, and the fake perl logs its own line)
+  is $calls, "setpriv --reuid $nas_uid --regid $gid --init-groups -- $d/bin/perl $d/bin/files-helper $root_mnt list /pool/data\n"
+           . "perl $d/bin/files-helper $root_mnt list /pool/data\n",
      '...dropped to its uid, gid and groups first, then files-helper';
   ($rc, $calls) = run('files', "0$nas_uid", 'list', '/x');
   like $calls, qr/--reuid $nas_uid /, 'a uid with leading zeros is the same account';
