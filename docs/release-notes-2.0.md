@@ -95,12 +95,19 @@ else.
   are local accounts for now; the design is kept in `docs/identity-design.md`.
 - **The Firmware page** (the Add-ons page does the same) and the ttyd terminal.
 
+## Good to know
+
+- **FTP is not encrypted.** The shipped FTP server has no TLS: NAS accounts sign
+  in with their password in the clear. Use SMB or SFTP across a network you do
+  not trust.
+- **DLNA serves what everyone can read.** It runs as an account of its own, so
+  media in a folder only some users can read will not show up. It has no media
+  folder until you pick one on the DLNA page.
+- **TFTP serves one directory** (the one you set on its page) as its root. Clients
+  can replace files that are there, not create new ones.
+
 ## Known issues
 
-- **DLNA, FTP, iSCSI and TFTP name a service unit that is not shipped**
-  (`easynas-minidlna`, `easynas-pure-ftpd`, `easynas-tgtd`, `easynas-tftp` and
-  its socket). Their on/off switch has nothing to start until those units are
-  added.
 - **iSCSI backing files on a volume that users can write to** could be swapped
   for a link before the target daemon reopens them. Keep iSCSI volumes owned by
   root.

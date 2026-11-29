@@ -53,17 +53,17 @@ Provides:       easynas(root-helper) = 9
 # Requires: easynas(root-helper) lines below say which); older ones are
 # updated along with the core.
 Conflicts:      easynas-fs-files < %{version}-4
-Conflicts:      easynas-fs-ftp < %{version}-6
+Conflicts:      easynas-fs-ftp < %{version}-7
 Conflicts:      easynas-fs-nfs < %{version}-8
 Conflicts:      easynas-fs-rsyncd < %{version}-10
 Conflicts:      easynas-fs-samba < %{version}-8
 Conflicts:      easynas-fs-ssh < %{version}-5
-Conflicts:      easynas-fs-tftp < %{version}-7
-Conflicts:      easynas-mm-dlna < %{version}-7
+Conflicts:      easynas-fs-tftp < %{version}-8
+Conflicts:      easynas-mm-dlna < %{version}-8
 Conflicts:      easynas-srv-lxc < %{version}-15
 Conflicts:      easynas-srv-mariadb < %{version}-7
 Conflicts:      easynas-srv-radius < %{version}-10
-Conflicts:      easynas-stg-iscsi < %{version}-7
+Conflicts:      easynas-stg-iscsi < %{version}-8
 
 %description
 EasyNAS is a Network Attached Storage Server.
@@ -280,6 +280,114 @@ WantedBy=multi-user.target
 EOF
 
 
+# The DLNA, FTP, iSCSI and TFTP add-ons each name a unit (their .easynas
+# <service>); nothing shipped them, so their on/off switches had nothing to
+# start. Each runs the distro's daemon on the add-on's own config in
+# /etc/easynas (root's: conf-perms.sh), seeded by the add-on's %post.
+# t/units.t checks that every <service> an add-on names is shipped or the distro's.
+
+# minidlna: foreground (-S), as its own throwaway account -- it needs to read
+# the media, not to be root -- with its database and log in directories the
+# unit owns. Media readable by everyone is what it can serve.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-minidlna.service << 'EOF'
+[Unit]
+Description=EasyNAS DLNA media server (minidlna)
+Documentation=man:minidlnad(8) man:minidlna.conf(5)
+After=local-fs.target remote-fs.target network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=minidlna
+LogsDirectory=minidlna
+RuntimeDirectory=minidlna
+ExecStart=/usr/sbin/minidlnad -f /etc/easynas/minidlna -P /run/minidlna/minidlna.pid -S
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# pure-ftpd, from its config file by pure-config.pl, in the foreground
+# (Daemonize no in the seeded config).
+cat > %{buildroot}/usr/lib/systemd/system/easynas-pure-ftpd.service << 'EOF'
+[Unit]
+Description=EasyNAS FTP server (pure-ftpd)
+After=network.target
+
+[Service]
+ExecStart=/usr/sbin/pure-config.pl /etc/easynas/pure-ftpd.conf
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# tgtd (iSCSI target): the stock unit's start and stop steps, with the targets
+# in /etc/easynas/tgt/targets.conf (the iSCSI page saves them there with
+# tgt-admin --dump). Unlike the stock unit it starts without that file, since
+# there is none until the first target is made.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-tgtd.service << 'EOF'
+[Unit]
+Description=EasyNAS iSCSI target daemon (tgtd)
+Documentation=man:tgtd(8)
+After=network.target
+
+[Service]
+Type=forking
+Environment=TGTD_CONFIG=/etc/easynas/tgt/targets.conf
+ExecStart=/usr/sbin/tgtd
+ExecStartPost=/usr/sbin/tgtadm --op update --mode sys --name State -v offline
+ExecStartPost=/usr/sbin/tgtadm --op update --mode sys --name State -v ready
+ExecStartPost=-/usr/sbin/tgt-admin -e -c ${TGTD_CONFIG}
+ExecReload=-/usr/sbin/tgt-admin --update ALL -f -c ${TGTD_CONFIG}
+ExecStop=-/usr/sbin/tgtadm --op update --mode sys --name State -v offline
+ExecStop=-/usr/sbin/tgt-admin --offline ALL
+ExecStop=-/usr/sbin/tgt-admin --update ALL -c /dev/null -f
+ExecStop=-/usr/sbin/tgtadm --op delete --mode system
+ProtectHostname=true
+ProtectClock=true
+PrivateTmp=true
+SystemCallArchitectures=native
+RestrictNamespaces=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# tftp: socket-activated, as the distro's is. The TFTP page writes the user and
+# the one directory it serves to /etc/easynas/tftp (sysconfig style); --secure
+# makes that directory the root clients see (their names are relative to it).
+# No --create: uploads only replace files that are there.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-tftp.socket << 'EOF'
+[Unit]
+Description=EasyNAS TFTP socket
+
+[Socket]
+ListenDatagram=69
+BindIPv6Only=both
+
+[Install]
+WantedBy=sockets.target
+EOF
+cat > %{buildroot}/usr/lib/systemd/system/easynas-tftp.service << 'EOF'
+[Unit]
+Description=EasyNAS TFTP server
+Documentation=man:in.tftpd(8)
+Requires=easynas-tftp.socket
+After=network.target
+
+[Service]
+EnvironmentFile=-/etc/easynas/tftp
+ExecStart=/usr/sbin/in.tftpd --secure -u $TFTP_USER $TFTP_OPTIONS $TFTP_DIRECTORY
+StandardInput=socket
+
+[Install]
+Also=easynas-tftp.socket
+EOF
+
+
 %files
 %config(noreplace) /etc/easynas/easynas.lang
 %config(noreplace) /etc/easynas/easynas.conf
@@ -463,7 +571,7 @@ MariaDB addon for EasyNAS
 ##### TFTP #####
 %package        fs-tftp
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        TFTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -482,6 +590,16 @@ TFTP addon for EasyNAS
 /easynas/lang/pt-br/lang_brazilian_portuguese_tftp.pl
 /easynas/lang/zh-cn/lang_chinese_tftp.pl
 /easynas/lang/pl-pl/lang_polish_tftp.pl
+/usr/lib/systemd/system/easynas-tftp.service
+/usr/lib/systemd/system/easynas-tftp.socket
+
+%post fs-tftp
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun fs-tftp
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-tftp.socket easynas-tftp.service 2>/dev/null || true
+fi
 
 
 ##### File Manager ####
@@ -522,7 +640,7 @@ and act with its permissions.
 ##### FTP ####
 %package        fs-ftp
 Version:        %{version}
-Release:        6
+Release:        7
 Summary:        FTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -541,6 +659,51 @@ FTP addon for EasyNAS
 /easynas/lang/pt-br/lang_brazilian_portuguese_ftp.pl
 /easynas/lang/zh-cn/lang_chinese_ftp.pl
 /easynas/lang/pl-pl/lang_polish_ftp.pl
+/usr/lib/systemd/system/easynas-pure-ftpd.service
+
+%post fs-ftp
+/easynas/startup/conf-perms.sh || :
+# Seed pure-ftpd's config on first install; never clobber an existing one. NAS
+# accounts (uid 1000 up) sign in through PAM and are locked into /mnt, their
+# home; no anonymous access; the file permissions decide the rest. Plain FTP
+# (no TLS) until a certificate is set up: use SFTP or SMB across networks you
+# do not trust.
+if [ ! -e /etc/easynas/pure-ftpd.conf ] ; then
+  cat > /etc/easynas/pure-ftpd.conf << 'FTCONF'
+# EasyNAS FTP (pure-ftpd) config, read by pure-config.pl.
+ChrootEveryone               yes
+BrokenClientsCompatibility   no
+MaxClientsNumber             50
+Daemonize                    no
+MaxClientsPerIP              8
+VerboseLog                   no
+DisplayDotFiles              yes
+AnonymousOnly                no
+NoAnonymous                  yes
+SyslogFacility               ftp
+DontResolve                  yes
+MaxIdleTime                  15
+PAMAuthentication            yes
+UnixAuthentication           no
+LimitRecursion               10000 8
+AnonymousCanCreateDirs       no
+AntiWarez                    yes
+Umask                        133:022
+MinUID                       1000
+AllowUserFXP                 no
+ProhibitDotFilesWrite        no
+ProhibitDotFilesRead         no
+CustomerProof                yes
+PassivePortRange             30000 30100
+FTCONF
+  chmod 644 /etc/easynas/pure-ftpd.conf
+fi
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun fs-ftp
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-pure-ftpd.service 2>/dev/null || true
+fi
 
 
 ##### NFS ####
@@ -619,7 +782,7 @@ SSH addon for EasyNAS
 #### DLNA ####
 %package        mm-dlna
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        DLNA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -639,6 +802,34 @@ DLNA addon for EasyNAS
 /easynas/lang/pt-br/lang_brazilian_portuguese_dlna.pl
 /easynas/lang/zh-cn/lang_chinese_dlna.pl
 /easynas/lang/pl-pl/lang_polish_dlna.pl
+/usr/lib/systemd/system/easynas-minidlna.service
+
+%post mm-dlna
+/easynas/startup/conf-perms.sh || :
+# Seed the DLNA config on first install; the DLNA page changes media_dir, port,
+# friendly_name, notify_interval and max_connections in it, and the rest is
+# here. Never clobber an existing one. No media_dir until one is picked on the
+# page. The database and log live in the directories the unit owns.
+if [ ! -e /etc/easynas/minidlna ] ; then
+  cat > /etc/easynas/minidlna << 'DLCONF'
+# EasyNAS DLNA (minidlna) config. The DLNA page sets media_dir, port,
+# friendly_name, notify_interval and max_connections; the rest is set here.
+port=8200
+friendly_name=EasyNAS
+db_dir=/var/lib/minidlna
+log_dir=/var/log/minidlna
+inotify=yes
+notify_interval=900
+DLCONF
+  chmod 644 /etc/easynas/minidlna
+fi
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun mm-dlna
+# On final removal (not upgrade) stop and disable the service so no unit lingers.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-minidlna.service 2>/dev/null || true
+fi
 
 
 #### RSync ####
@@ -747,7 +938,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -764,6 +955,23 @@ iSCSI addon for EasyNAS
 /easynas/templates/easynas/iscsi_create.html.ep
 /easynas/lang/en-en/lang_english_iscsi.pl
 /easynas/lang/pl-pl/lang_polish_iscsi.pl
+/usr/lib/systemd/system/easynas-tgtd.service
+
+%post stg-iscsi
+/easynas/startup/conf-perms.sh || :
+# The targets file the unit loads at start and the iSCSI page saves to
+# (tgt-admin --dump); empty until the first target is made. conf-perms.sh makes
+# /etc/easynas/tgt root's.
+if [ ! -e /etc/easynas/tgt/targets.conf ] ; then
+  echo "# EasyNAS iSCSI targets: written by the iSCSI page (tgt-admin --dump)." > /etc/easynas/tgt/targets.conf
+  chmod 644 /etc/easynas/tgt/targets.conf
+fi
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun stg-iscsi
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-tgtd.service 2>/dev/null || true
+fi
 
 
 ##### German Language ####
@@ -1153,6 +1361,19 @@ Polish Language for EasyNAS
     and mount as they were (t/mariadb-storage.t). A volume owned by a user
     must be set back to root, mode 755, on the Volumes page first.
     0 sudo calls left outside the helpers
+  - DLNA, FTP, iSCSI and TFTP can start: each add-on names a unit
+    (easynas-minidlna, easynas-pure-ftpd, easynas-tgtd, easynas-tftp and its
+    socket) that nothing shipped, so their on/off switch started nothing. The
+    units run the distro's daemon on the add-on's own config in /etc/easynas
+    (seeded on install, never overwritten): minidlna in the foreground as a
+    throwaway account with its own state and log directories; pure-ftpd from
+    its config with PAM sign-in for NAS accounts (uid 1000 up), locked into
+    /mnt, no anonymous access, no TLS; tgtd with the stock unit's start and
+    stop steps, loading /etc/easynas/tgt/targets.conf (which the iSCSI page
+    saves) if there is one; tftp socket-activated, serving the one directory
+    the page sets as its root (--secure), replacing files but not making them.
+    t/units.t fails when an add-on names a unit that is neither shipped nor
+    the distro's.
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every
