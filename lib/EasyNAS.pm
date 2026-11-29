@@ -50,6 +50,10 @@ sub startup ($self) {
 
   my %addons=get_addons();
 
+  # A page keeps the strings of the language it was loaded in; the language
+  # can change at any time, so they are read again as the page renders.
+  $self->hook(before_render => sub ($c, $args) { refresh_text($args->{TEXT}, $c->stash('TEXT')) });
+
   # Login/logout are reachable without a session.
   $r->any('/login')->to('login#view');
   $r->get('/logout')->to('login#logout');

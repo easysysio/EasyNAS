@@ -30,7 +30,7 @@ our @ISA = qw(Exporter);
 our @EXPORT_OK = qw();
 our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count get_categories mounted
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
-		     get_lang_text get_service_status get_menu get_addons get_addon_info 
+		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info health_info networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
@@ -54,14 +54,14 @@ my %mount_options = ( 'rw'=>'Read&Write','ro'=>'ReadOnly');
 
 ############# Configuration dirs ###############
 my $addons_dir = "/easynas/addons";
-my $lang_dir= "/easynas/lang";
+our $lang_dir= "/easynas/lang";   # tests point it elsewhere
 my $conf_dir= "/etc/easynas";
 my $log_dir= "/var/log/easynas";
 my $mount_dir = "/mnt";
 my $addons_update_dir = $conf_dir."/addons";
 
 ##########  Configuration files ############
-my $lang_conf=$conf_dir."/easynas.lang";
+our $lang_conf=$conf_dir."/easynas.lang";
 my $conf_cron="/etc/cron.d/easynas.cron";
 my $conf_roles=$conf_dir."/easynas.roles";
 my $conf_cert  = $conf_dir."/easynas.pem";
@@ -775,46 +775,58 @@ sub get_lang_list
 
 ########## get_lang_text ###########
 
-sub get_lang_text
+# The strings of one language, read from its files once and kept. They are
+# not loaded with require: that runs a file once per process, and %TEXT kept
+# whatever had been loaded last, so going back to a language seen before
+# (English after German) showed the strings of the one in between.
+my %lang_strings;
+sub lang_strings
 {
-    my $addon=$_[0];
-    my $file;
+    my ($lang)=@_;
+    return $lang_strings{$lang} if $lang_strings{$lang};
     our %TEXT;
-
-    ### load default language stings ###
-    if (current_lang() ne $lang_default)
+    local %TEXT=();
+    opendir(my $dh,$lang_dir."/".$lang) or die "Error";
+    my @files=sort grep { $_ ne "iso.txt" && $_ ne "." && $_ ne ".." } readdir($dh);
+    closedir($dh);
+    foreach my $file (@files)
     {
-	opendir (DIR, $lang_dir."/".$lang_default) or die "Error";
-	while ($file = readdir(DIR))
-	{
-	    if ($file ne "iso.txt" && $file ne "." && $file ne ".." )
-	    {
-		require "$lang_dir/$lang_default/$file";
-	    }
-	}
-	close(DIR);
+	do "$lang_dir/$lang/$file";
+	die "$lang_dir/$lang/$file: $@" if $@;
     }
-
-    ### load selected language string #####
-    opendir (DIR, $lang_dir."/".current_lang() ) or die "Error";
-    while ($file = readdir(DIR))
-    {
-	if ($file ne "iso.txt" && $file ne "." && $file ne ".." )
-	{
-	    require "$lang_dir/".current_lang()."/$file";
-	}
-    }
-    close(DIR);
-
     # The language files are UTF-8 but are read as bytes (they have no "use
     # utf8"), and Mojolicious encodes what a page outputs as UTF-8, so every
     # letter outside ASCII went out encoded twice and showed as two or three
-    # garbage characters. Decode each string once; strings from files loaded
-    # on an earlier call (require loads a file only once) are already text.
-    foreach my $v (values %TEXT) {
+    # garbage characters. Decode each string once.
+    my %text=%TEXT;
+    foreach my $v (values %text) {
 	utf8::decode($v) unless utf8::is_utf8($v);
     }
-    return(%TEXT);
+    return $lang_strings{$lang}=\%text;
+}
+
+# All the strings of the language in use: the default language's, with the
+# selected language's over them, so a string not translated yet shows in
+# English.
+sub get_lang_text
+{
+    my $lang=current_lang();
+    my %text=%{ lang_strings($lang_default) };
+    %text=(%text,%{ lang_strings($lang) }) if $lang ne $lang_default;
+    return(%text);
+}
+
+# A page's %TEXT is filled when its controller is loaded, which happens once;
+# the language can change at any time. Fill it again, in place, as the page
+# renders (see the before_render hook in EasyNAS.pm).
+sub refresh_text
+{
+    my %seen;
+    foreach my $text (@_)
+    {
+	next unless ref($text) eq "HASH" && !$seen{$text}++;
+	%$text=get_lang_text();
+    }
 }
 
 

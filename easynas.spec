@@ -1079,6 +1079,10 @@ Polish Language for EasyNAS
     from the page. An iSCSI backing file is made by the helper (O_EXCL,
     O_NOFOLLOW, 0600) rather than with dd, so a link left in the volume is
     never written through. 30 sudo calls left outside the helpers
+  - Language: going back to a language used before (English after German)
+    showed the one in between, and a page kept the language it was first
+    opened in. Each language's strings are now read once and kept, and every
+    page takes the current language as it renders
 * Fri Jun 26 2026 Yariv Hakim
   - Restructure repo, add CI build via GitHub Actions
 * Wed Apr 10 2024 Yariv

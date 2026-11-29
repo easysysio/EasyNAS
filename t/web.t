@@ -28,11 +28,12 @@ our \@EXPORT = qw(get_addon_info get_lang_text write_log get_update_state
                  users_info groups_info get_group_default get_mount_dir setup_needed
                  zypper_run zypper_reason service_ctl
                  root_read root_lines root_write root_append drop_block get_block
-                 root_query root_do root_feed);
+                 root_query root_do root_feed refresh_text);
 our \@LOG;
 our \$UPDATE_STATE = '';
 sub get_addon_info { return { name => \$_[0], program => \$_[0] } }
 sub get_lang_text  { our %TEXT; do '$root/lang/en-en/lang_english_easynas.pl' or die \$@ if !%TEXT; return %TEXT }
+sub refresh_text    { }
 sub write_log      { push \@LOG, [\@_] }
 sub get_update_state { \$UPDATE_STATE }
 sub get_conf_hosts { '/dev/null' }
