@@ -22,13 +22,16 @@ use File::Basename qw(dirname);
 my $root = abs_path(dirname(__FILE__) . '/..');
 
 # The helpers: each checks its arguments itself.
-my $HELPER = qr{/easynas/startup/(?:easynas-root|lxc-helper\.sh|addon-worker\.sh|mariadb-storage\.sh)\b|\$ROOT_HELPER\b};
+# (The same three the sudoers rule names: t/sudoers.t.)
+my $HELPER = qr{/easynas/startup/(?:easynas-root|lxc-helper\.sh|mariadb-storage\.sh)\b|\$ROOT_HELPER\b};
 
 my %count;
 find({ no_chdir => 1, wanted => sub {
   return unless -f $_ && /\.(pm|pl|ep|sh)$/;
   (my $rel = $_) =~ s{^\Q$root\E/}{};
-  return if $rel =~ m{^startup/} && $rel ne 'startup/easynas.sh';   # the rest run as root already
+  # The rest of startup/ runs as root already (firstboot, cron, their own unit);
+  # these two run as the web interface's user, the console menu's and the Power page's.
+  return if $rel =~ m{^startup/} && $rel !~ m{^startup/(?:easynas|power)\.sh$};
   open(my $fh, '<', $_) or return;
   while (my $line = <$fh>) {
     next if $line =~ /^\s*#/;                       # comments
@@ -52,5 +55,8 @@ for my $f (sort keys %{{ %count, %base }}) {
     or diag "route it through a helper (startup/easynas-root) instead";
   ok $now >= $was, "$f: baseline up to date" or diag "lower its count in t/sudo-baseline.txt to $now";
 }
-note "sudo calls left outside the helpers: $total";
+# None is left: every sudo names a helper the sudoers rule allows (t/sudoers.t),
+# so sudoers can say that and not ALL.
+is $total, 0, 'no sudo call outside the helpers anywhere'
+  or diag join '', map { "  $_: $count{$_}\n" } sort keys %count;
 done_testing;

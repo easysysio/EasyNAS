@@ -794,4 +794,37 @@ SKIP: {
   is $rc, 2, 'a system uid is refused';
 }
 
+# ===================== the console menu: power, update, reinstall =====================
+($rc, $calls) = run(qw(service stop easynas.socket));
+is $calls, "stop easynas.socket\n", 'the console stops the web interface\'s socket...';
+($rc, $calls) = run(qw(service restart network.service));
+is $calls, "restart network.service\n", '...and restarts the network';
+
+($rc, $calls) = run(qw(power reboot));
+is $rc, 0, 'power reboot';
+is $calls, "stop NetworkManager.service\nstop smb.service\nreboot\n", '...each add-on\'s service stops first, then the machine goes';
+($rc, $calls) = run(qw(power shutdown));
+is $calls, "stop NetworkManager.service\nstop smb.service\npoweroff\n", 'power shutdown: poweroff';
+put("$d/fail", '');
+($rc, $calls) = run(qw(power reboot));
+is $rc, 3, 'a service that will not stop does not stop the reboot (and systemctl\'s status is the answer)';
+like $calls, qr/^reboot$/m, '...it still goes down';
+unlink "$d/fail";
+for my $bad ([], [qw(halt)], [qw(reboot now)], [qw(-h)], [qw(poweroff)], ['reboot;id'], ["reboot\n"]) {
+  ($rc, $calls) = run('power', @$bad);
+  is $rc, 2, "power refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+
+($rc, $calls) = run(qw(zypper update-easynas));
+is $calls, "zypper update easynas*\n", 'update-easynas: zypper\'s own prompt (no --non-interactive)';
+($rc, $calls) = run(qw(zypper reinstall easynas easynas-nfs easynas-fs-files));
+is $calls, "$Z install --force easynas easynas-nfs easynas-fs-files\n", 'reinstall';
+for my $bad ([qw(reinstall)], [qw(reinstall bash)], [qw(reinstall easynas bash)], [qw(reinstall -y)], ['reinstall', 'easynas;id'],
+             ['reinstall', ('easynas-a') x 301], [qw(update-easynas now)]) {
+  ($rc, $calls) = run('zypper', @$bad);
+  is $rc, 2, "zypper refused: " . substr("@$bad", 0, 40);
+  is $calls, '', '...nothing run';
+}
+
 done_testing;

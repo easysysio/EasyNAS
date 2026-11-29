@@ -43,22 +43,27 @@ Provides:       easynas(lxc-helper) = 7
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
 # nfs, mysql, iscsi; 6: zypper, addons (the update channels and add-ons);
 # 7: system (the Settings page's clock, snapshots and port); 8: files (the
-# file manager, as the signed-in account)
-Provides:       easynas(root-helper) = 8
-# The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm);
-# these add-on releases are the first whose pages make their changes by POST,
-# so older ones are updated along with the core.
-Conflicts:      easynas-fs-ftp < %{version}-5
-Conflicts:      easynas-fs-nfs < %{version}-5
-Conflicts:      easynas-fs-rsyncd < %{version}-7
-Conflicts:      easynas-fs-samba < %{version}-5
-Conflicts:      easynas-fs-ssh < %{version}-4
-Conflicts:      easynas-fs-tftp < %{version}-5
-Conflicts:      easynas-mm-dlna < %{version}-5
-Conflicts:      easynas-srv-lxc < %{version}-7
-Conflicts:      easynas-srv-mariadb < %{version}-5
-Conflicts:      easynas-srv-radius < %{version}-7
-Conflicts:      easynas-stg-iscsi < %{version}-5
+# file manager, as the signed-in account); 9: power, zypper update-easynas and
+# reinstall (the console menu), and sudoers names the helpers instead of ALL
+Provides:       easynas(root-helper) = 9
+# The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
+# and its sudoers rule names the root helpers instead of ALL, so an add-on
+# that ran sudo itself would stop working. These are the releases of each
+# add-on that make their changes by POST and through the helpers (the
+# Requires: easynas(root-helper) lines below say which); older ones are
+# updated along with the core.
+Conflicts:      easynas-fs-files < %{version}-4
+Conflicts:      easynas-fs-ftp < %{version}-6
+Conflicts:      easynas-fs-nfs < %{version}-8
+Conflicts:      easynas-fs-rsyncd < %{version}-10
+Conflicts:      easynas-fs-samba < %{version}-8
+Conflicts:      easynas-fs-ssh < %{version}-5
+Conflicts:      easynas-fs-tftp < %{version}-7
+Conflicts:      easynas-mm-dlna < %{version}-7
+Conflicts:      easynas-srv-lxc < %{version}-15
+Conflicts:      easynas-srv-mariadb < %{version}-7
+Conflicts:      easynas-srv-radius < %{version}-10
+Conflicts:      easynas-stg-iscsi < %{version}-7
 
 %description
 EasyNAS is a Network Attached Storage Server.
@@ -77,8 +82,13 @@ mkdir -p %{buildroot}/usr/lib/systemd/system
 cp -a addons lib templates public script startup lang t %{buildroot}/easynas/
 cp easy_n_a_s.yml %{buildroot}/easynas/
 
+# The web interface and the console menu run as "easynas". They may run the
+# root helpers, each of which checks what it is asked to do, and nothing else:
+# no ALL, no SETENV (the helpers take nothing from the caller's environment),
+# no wildcards. A command with no arguments listed takes any (the helpers
+# check them); t/sudoers.t holds this rule to that.
 cat > %{buildroot}/etc/sudoers.d/easynas << 'EOF'
-easynas ALL = NOPASSWD: ALL
+easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh
 EOF
 chmod 440 %{buildroot}/etc/sudoers.d/easynas
 
@@ -1121,6 +1131,28 @@ Polish Language for EasyNAS
     files-helper.pl on /mnt, which only the helper names. The operations are
     the file manager's twelve. 12 sudo calls left outside the helpers, all in
     the console script
+  - sudoers no longer says ALL (root-helper 9). The web interface and the
+    console menu -- the "easynas" user -- may run the root helper, the LXC
+    helper and the MariaDB storage helper, each of which checks what it is
+    asked to do, and nothing else (no ALL, no SETENV, no wildcards:
+    t/sudoers.t). The console menu and power.sh go through the root helper
+    too (power, zypper update-easynas and reinstall, easynas.socket and
+    network.service). Console menu option 9 is now a shell for the console's
+    own account, which can do what the menu can and no more: root's password
+    is locked, and there is no root login. Option 4 (Reset to default
+    settings) says it isn't available: the files it ran (settings.tar,
+    reset_network.sh) have not been in the package since the v1 layout went,
+    and without them it only deleted /etc/resolv.conf and rebooted.
+  - mariadb-storage.sh, which sudo runs, accepted any path under /mnt: a
+    path with spaces became extra lines in /etc/fstab (a bind mount applied
+    at the next boot, as root), "/mnt/../etc" was taken, and a link in the
+    volume was followed by root's chown. The target is now /mnt/<filesystem>/
+    <volume> with a plain name, the volume and the filesystem above it must
+    belong to root and be writable by no one else, <volume>/mariadb must be
+    a plain directory, and a refused or failed move leaves the old bind line
+    and mount as they were (t/mariadb-storage.t). A volume owned by a user
+    must be set back to root, mode 755, on the Volumes page first.
+    0 sudo calls left outside the helpers
   - Language: going back to a language used before (English after German)
     showed the one in between, and a page kept the language it was first
     opened in. Each language's strings are now read once and kept, and every

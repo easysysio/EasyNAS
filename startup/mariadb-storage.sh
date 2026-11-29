@@ -16,23 +16,61 @@
 # copy is only ever shadowed by the bind mount, never deleted -- so a failed
 # switch leaves the original recoverable.
 #
+# The web interface asks for this through sudo, so everything about the
+# target is checked here: it is "internal" or /mnt/<filesystem>/<volume>
+# (letters, digits, "_", "-", "."; no spaces or ".."), and that volume and the
+# filesystem above it must be real directories that belong to root and that no
+# one else can write in. Otherwise someone with write access to the volume
+# could put a link where <volume>/mariadb goes and have root change the owner
+# of whatever it points at, or swap the data directory the next boot mounts.
+# Everything that can refuse comes before anything changes.
+#
 # This file is part of EasyNAS (c) created by Yariv Hakim
 #========================================================================
 set -u
-DATADIR=/var/lib/mysql
-DROPIN=/etc/systemd/system/mariadb.service.d/easynas-storage.conf
-FSTAB=/etc/fstab
+# The paths can be pointed elsewhere for t/mariadb-storage.t (sudo drops them).
+DATADIR=${EASYNAS_MARIADB_DATADIR:-/var/lib/mysql}
+DROPIN=${EASYNAS_MARIADB_DROPIN:-/etc/systemd/system/mariadb.service.d/easynas-storage.conf}
+FSTAB=${EASYNAS_FSTAB:-/etc/fstab}
+MNT=${EASYNAS_MNT:-/mnt}
 MARKER="# easynas-mariadb-storage"
 SERVICE=mariadb.service
 
 log() { echo "[mariadb-storage] $*"; }
+die() { log "$*"; exit 1; }
+
+# A real directory (never a link) that belongs to whoever runs this (root) and
+# that no one else can write in.
+safe_dir() {
+    [ -d "$1" ] && [ ! -L "$1" ] || return 1
+    st=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
+    [ "${st%% *}" = "$(id -u)" ] && [ $(( 0${st#* } & 0022 )) -eq 0 ]
+}
 
 target="${1:-}"
-[ -n "$target" ] || { echo "usage: mariadb-storage.sh <volume-path>|internal" >&2; exit 2; }
+[ $# -eq 1 ] && [ -n "$target" ] || { echo "usage: mariadb-storage.sh <volume-path>|internal" >&2; exit 2; }
 case "$target" in
-  internal|/mnt/*) ;;
+  internal) ;;
+  "$MNT"/*)
+    rest=${target#"$MNT"/}
+    echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || { log "bad target: $target"; exit 2; }
+    safe_dir "$MNT/${rest%%/*}" && safe_dir "$target" \
+      || { log "the volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)"; exit 1; }
+    ;;
   *) log "bad target: $target"; exit 2 ;;
 esac
+
+# The directory in the volume, made and checked before anything is detached:
+# a refusal must leave the old bind line and mount as they were.
+if [ "$target" != "internal" ]; then
+    db="$target/mariadb"
+    if [ -e "$db" ] || [ -L "$db" ]; then
+        [ -d "$db" ] && [ ! -L "$db" ] || die "$db is not a plain directory"
+    else
+        mkdir "$db" || die "cannot make $db"
+    fi
+    chown mysql:mysql "$db" && chmod 700 "$db" || die "cannot set up $db"
+fi
 
 systemctl stop "$SERVICE" 2>/dev/null
 
@@ -66,11 +104,6 @@ if [ "$target" = "internal" ]; then
 fi
 
 ##### relocate to a volume #####
-db="$target/mariadb"
-mkdir -p "$db"
-chown mysql:mysql "$db"
-chmod 700 "$db"
-
 # Seed the volume: migrate the live data if the volume has no DB yet, else
 # initialize a fresh datadir there.
 if [ ! -e "$db/mysql" ]; then
@@ -86,7 +119,7 @@ fi
 chown -R mysql:mysql "$db"
 
 # Persist: bind <volume>/mariadb onto /var/lib/mysql, after the volume mount.
-volmnt=$(echo "$target" | sed -E 's%(/mnt/[^/]+).*%\1%')
+volmnt="$MNT/${rest%%/*}"
 printf '%s %s none bind,x-systemd.requires-mounts-for=%s 0 0 %s\n' \
     "$db" "$DATADIR" "$volmnt" "$MARKER" >> "$FSTAB"
 mkdir -p "$(dirname "$DROPIN")"

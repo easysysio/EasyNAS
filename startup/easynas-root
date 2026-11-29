@@ -90,6 +90,10 @@
 #   easynas-root zypper update-list|addon-list
 #   easynas-root zypper info <package>
 #   easynas-root zypper remove <add-on package>
+#   easynas-root zypper update-easynas       (interactive: for the console menu)
+#   easynas-root zypper reinstall <package>...
+#   easynas-root power reboot|shutdown
+#       Stop every installed add-on's service cleanly, then reboot or power off.
 #   easynas-root addons enqueue <install|update> <package>
 #   easynas-root addons start|check
 #       The update channels and the add-ons. The two channel repositories
@@ -141,7 +145,9 @@ my $PREFIX    = $ENV{EASYNAS_ROOT_PREFIX} // '';     # prepended to every file p
 my $HOSTNAME  = $ENV{EASYNAS_HOSTNAME_CMD} // '/usr/bin/hostname';
 
 # Units the core manages besides the add-ons' own.
-my @CORE_UNITS = qw(easynas.service cron.service nmb.service rpcbind.service easynas-tftp.socket);
+# (easynas.socket and network.service are the console menu's: start/stop the web
+# interface, restart the network.)
+my @CORE_UNITS = qw(easynas.service easynas.socket cron.service nmb.service rpcbind.service easynas-tftp.socket network.service);
 
 sub refuse { print STDERR "easynas-root: $_[0]\n"; exit 2 }
 
@@ -152,20 +158,27 @@ sub unit_name {
   return $u =~ /\.(service|socket|timer|target|mount|path)$/ ? $u : "$u.service";
 }
 
-sub known_units {
-  my %ok = map { $_ => 1 } @CORE_UNITS;
+# The units the installed add-ons declare (<service> in their .easynas file).
+sub addon_units {
+  my %u;
   if (opendir(my $d, $ADDONS)) {
     for my $f (grep { /^[A-Za-z0-9_-]+\.easynas$/ } readdir $d) {
       open(my $fh, '<', "$ADDONS/$f") or next;
       while (<$fh>) {
         next unless m{<service>\s*([^<\s]+)\s*</service>};
-        my $u = unit_name($1);
-        $ok{$u} = 1 if defined $u;
+        my $x = unit_name($1);
+        $u{$x} = 1 if defined $x;
       }
       close $fh;
     }
     closedir $d;
   }
+  return sort keys %u;
+}
+
+sub known_units {
+  my %ok = map { $_ => 1 } @CORE_UNITS;
+  $ok{$_} = 1 for addon_units();
   return %ok;
 }
 
@@ -1076,7 +1089,7 @@ sub zypper_cmd {
   $op //= '';
   my @z = (bin('zypper'), '--non-interactive');
   my %n = (repos => 0, 'active-repo' => 0, refresh => [0, 1], addrepo => 1, removerepo => 1,
-           'update-list' => 0, 'addon-list' => 0, info => 1, remove => 1);
+           'update-list' => 0, 'addon-list' => 0, info => 1, remove => 1, 'update-easynas' => 0, reinstall => [1, 300]);
   my $n = $n{$op};
   refuse("usage: zypper repos|active-repo|refresh|addrepo|removerepo|update-list|addon-list|info|remove ...")
     unless defined $n && !grep { !defined } @a;
@@ -1088,6 +1101,11 @@ sub zypper_cmd {
   if ($op eq 'addrepo')     { my $r = repo_arg($a[0]); run_exec(@z, '--quiet', 'addrepo', '--refresh', $REPO{$r}, $r) }
   if ($op eq 'removerepo')  { run_exec(@z, '--quiet', 'removerepo', repo_arg($a[0])) }
   if ($op eq 'remove')      { run_exec(@z, 'remove', pkg_arg($a[0])) }
+  # The console menu: update the EasyNAS packages with zypper's own prompt
+  # (no --non-interactive: it asks on the caller's terminal), or install the
+  # named ones again.
+  if ($op eq 'update-easynas') { run_exec(bin('zypper'), 'update', 'easynas*') }
+  if ($op eq 'reinstall')      { run_exec(@z, 'install', '--force', map { pkg_arg($_, 1) } @a) }
   # The lists the pages read: zypper's XML, into the catalog directory. A
   # failed run (a lock, no network) leaves the file as it was; zypper's own
   # "nothing found" codes (100 and up) still have an answer to keep.
@@ -1099,6 +1117,15 @@ sub zypper_cmd {
   if ($st != 0 && $st < 100) { print STDERR "easynas-root: zypper failed ($st)\n"; exit $st }
   replace_file($file, $out);
   exit 0;
+}
+
+# power reboot|shutdown: the add-ons' services stop cleanly first (what
+# power.sh did with sudo systemctl), then the machine goes down.
+sub power_cmd {
+  my ($what) = @_;
+  refuse("usage: power reboot|shutdown") unless defined $what && ($what eq 'reboot' || $what eq 'shutdown') && @ARGV == 0;
+  for my $u (addon_units()) { no warnings 'exec'; system { $SYSTEMCTL } $SYSTEMCTL, 'stop', $u }
+  run_exec($SYSTEMCTL, $what eq 'reboot' ? 'reboot' : 'poweroff');
 }
 
 # addons enqueue <install|update> <package> | start | check
@@ -1211,5 +1238,6 @@ if ($cmd eq 'zypper')       { zypper_cmd(splice(@ARGV)) }
 if ($cmd eq 'addons')       { addons_cmd(splice(@ARGV)) }
 if ($cmd eq 'system')       { system_cmd(splice(@ARGV)) }
 if ($cmd eq 'files')        { files_cmd(splice(@ARGV)) }
+if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power ...");

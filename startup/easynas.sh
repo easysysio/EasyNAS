@@ -19,6 +19,9 @@
 #########################################################################
 
 CHOOSE=""
+# Everything that needs root goes through the root helper, which allows only
+# what the web interface and this menu need (see startup/easynas-root).
+ROOT="sudo -n /easynas/startup/easynas-root"
 
 # The web administrator's credential lives in a file on the config layer, not a
 # local account (see docs/identity-design.md). Runs as the easynas user, which
@@ -64,7 +67,7 @@ while [[ true ]] ; do
     IP_ADDR=$(/usr/sbin/ip address | grep " inet " | cut -d'/' -f1 | awk '{print $2}' | grep -m 1 -v 127.0.0.1)
     PORT=$(/bin/grep '^EASYNAS_PORT=' /etc/easynas/easynas.conf 2>/dev/null | cut -d= -f2)
     PORT=":${PORT:-1443}"
-    ACTIVE=$(sudo /usr/sbin/service easynas status | grep "Active" | cut -d ":" -f2)
+    ACTIVE=$(/usr/bin/systemctl status --no-pager easynas.service 2>/dev/null | grep "Active" | cut -d ":" -f2)
     clear
     echo "#########################################"
     cat /etc/ImageVersion
@@ -101,12 +104,14 @@ while [[ true ]] ; do
 	        echo "Stopping EasyNAS"
 		# The socket too: while it is open, the next browser request would
 		# start the web interface again.
-		sudo /usr/bin/systemctl stop easynas.socket easynas.service
+		$ROOT service stop easynas.socket
+		$ROOT service stop easynas.service
 	        echo "EasyNAS Stopped"
 	        read -p "Press Enter key to continue ..."
 	    else 
 		echo "Starting EasyNAS"
-		sudo /usr/bin/systemctl start easynas.socket easynas.service
+		$ROOT service start easynas.socket
+		$ROOT service start easynas.service
 		echo "EasyNAS Started"
                 read -p "Press Enter key to continue ..."
 	    fi
@@ -115,21 +120,20 @@ while [[ true ]] ; do
 
 	"3" )
 	    read -p "Press Enter key to restart network"
-	    sudo /usr/sbin/service network restart 
+	    $ROOT service restart network.service
 	    read -p "Press Enter key to continue ..."
 	;;
 
 	"4" )
-	    read -p "Press Enter key to reset settings"
-	    sudo /bin/tar -xf /easynas/startup/settings.tar -C /
-	    sudo /bin/rm /etc/resolv.conf
-	    sudo /easynas/startup/reset_network.sh
-	    read -p "Press Enter key to restart EasyNAS ..."
-	    sudo /usr/bin/systemctl reboot
+	    # The v1 reset (settings.tar, reset_network.sh) is not in this release,
+	    # and the layout it reset is gone (docs/immutable-design.md, section 7).
+	    echo "Reset to default settings is not available in this release."
+	    echo "The web interface's settings are in /etc/easynas; data is never touched."
+	    read -p "Press Enter key to continue ..."
 	;;
 	
 	"5" )
-	    sudo /usr/bin/zypper update 'easynas*'
+	    $ROOT zypper update-easynas
             read -p "Press Enter key to continue ..."
 	;;
 
@@ -138,9 +142,9 @@ while [[ true ]] ; do
 	    echo "Reinstalling EasyNAS ..."
 	    echo "(configuration and storage are preserved)"
 	    PKGS=$(/usr/bin/rpm -qa --qf '%{NAME} ' 'easynas*')
-	    sudo /usr/bin/zypper --non-interactive refresh
-	    sudo /usr/bin/zypper --non-interactive install --force $PKGS
-	    sudo /usr/bin/systemctl restart easynas.service
+	    $ROOT zypper refresh
+	    $ROOT zypper reinstall $PKGS
+	    $ROOT service restart easynas.service
 	    read -p "Press Enter key to continue ..."
 	;;
 
@@ -155,6 +159,9 @@ while [[ true ]] ; do
 	;;
 
 	"9" )
+	    # A shell as the console's own account: it can do what this menu can
+	    # (through the root helper), not more. There is no root login on the
+	    # appliance (root's password is locked).
 	    /bin/bash
 	;;
 

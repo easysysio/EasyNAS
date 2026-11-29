@@ -56,12 +56,12 @@ Console menu option 3 restarts networking if you lock yourself out.
 
 ## Logs
 
-EasyNAS writes an application log to `/var/log/easynas/easynas.log` (shell access via
-console menu option 8, or SSH).
+EasyNAS writes an application log to `/var/log/easynas/easynas.log` (readable from the
+console menu's shell, option 9, or over SSH).
 
 ## Factory reset
 
-Console menu option **4 (Reset to default settings)** restores the default configuration
-and reboots.
+The console menu's option 4 (Reset to default settings) is not available in this
+release; it says so. Data pools are never touched by any of the menu's options.
 
-<!-- TODO: exactly what is reset vs preserved (data pools are untouched) -->
+<!-- TODO: factory reset for the config layer (docs/immutable-design.md, section 7) -->

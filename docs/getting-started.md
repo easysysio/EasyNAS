@@ -67,6 +67,7 @@ The attached display always shows the admin menu:
 | 3 | Restart network |
 | 4 | Reset to default settings |
 | 5 | Check for EasyNAS updates |
-| 6 | Restart |
-| 7 | Shutdown |
-| 8 | Shell |
+| 6 | Reinstall EasyNAS (configuration and storage are kept) |
+| 7 | Restart |
+| 8 | Shutdown |
+| 9 | Shell (the console account's own: it can do what the menu can, not more -- there is no root login) |

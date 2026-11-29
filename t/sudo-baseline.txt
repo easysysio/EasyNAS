@@ -1,3 +1,4 @@
 # sudo calls each file still makes outside the helpers (see t/sudo-calls.t).
-# Only ever lower these.
-12 startup/easynas.sh
+# Only ever lower these. None is left: every sudo in the web interface, the
+# console menu and the Power page names one of the helpers the sudoers rule
+# allows.
