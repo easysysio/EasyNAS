@@ -118,7 +118,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # docs/release-notes-<version>.md, when there is one for this tag,
+          # is the release's text; else GitHub's list of commits.
+          NOTES="docs/release-notes-${GITHUB_REF_NAME#v}.md"
+          if [ -f "$NOTES" ]; then TEXT=(--notes-file "$NOTES"); else TEXT=(--generate-notes); fi
           gh release create "$GITHUB_REF_NAME" \
             --title "EasyNAS ${GITHUB_REF_NAME}" \
-            --generate-notes \
+            "${TEXT[@]}" \
             rpms/*.rpm
