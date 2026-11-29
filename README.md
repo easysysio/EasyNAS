@@ -80,10 +80,10 @@ Install them from the **Add-ons** page in the web interface.
 2. Write it to a USB stick or disk:
    ```bash
    # x86_64 installer ISO
-   sudo dd if=EasyNAS.x86_64-2.0.install.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   sudo dd if=EasyNAS.x86_64-1.99.install.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
    # ARM board raw image (decompress first if .xz)
-   xzcat EasyNAS.aarch64-2.0.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress oflag=sync
+   xzcat EasyNAS.aarch64-1.99.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress oflag=sync
    ```
 3. Boot the target machine from it. The x86_64 installer copies EasyNAS to the
    internal disk and reboots; ARM images boot directly from the written media.
