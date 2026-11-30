@@ -33,9 +33,10 @@ else.
   it from the console after the update: until then there is no root shell at
   all. Scripts of your own that ran `sudo` as the `easynas` account will no
   longer work.
-- **Console menu option 4 (Reset to default settings) is not available.** It
-  relied on files that are no longer part of EasyNAS. Option 6 (Reinstall
-  EasyNAS) and the rest of the menu work as before.
+- **Console menu option 4 (Reset to default settings) works differently.** It
+  resets the web interface and the network, not everything (see
+  [Factory reset](administration.md#factory-reset)): your data, users, shares
+  and add-ons stay.
 - **LXC is root on the appliance.** The containers are privileged, and the web
   terminal is a root shell inside one. Give the LXC add-on only to people you
   would give root.

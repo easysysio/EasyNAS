@@ -65,7 +65,7 @@ The attached display always shows the admin menu:
 | 1 | Change admin password |
 | 2 | Start/Stop EasyNAS web service |
 | 3 | Restart network |
-| 4 | Reset to default settings |
+| 4 | Reset to default settings (see [Factory reset](administration.md#factory-reset)) |
 | 5 | Check for EasyNAS updates |
 | 6 | Reinstall EasyNAS (configuration and storage are kept) |
 | 7 | Restart |

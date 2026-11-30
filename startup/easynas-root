@@ -501,7 +501,8 @@ sub hostname_cmd {
 my $BIN_DIR = $ENV{EASYNAS_BIN_DIR};
 my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', wipefs => '/usr/sbin/wipefs',
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
-           du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run');
+           du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
+           firstboot => '/easynas/startup/firstboot.sh');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -1290,6 +1291,64 @@ sub root_password_cmd {
   exit 0;
 }
 
+# reset settings: the appliance's own settings back to what a new one has,
+# for the console menu's "Reset to default settings". Only from the console
+# (like the root password): the web interface cannot wipe its own sign-in.
+#   - the web administrator's password is cleared (the console asks for a new
+#     one at once), with the setup wizard's mark, the language, the port and
+#     the TLS certificate and key (firstboot.sh makes them again);
+#   - every network interface goes back to DHCP;
+#   - the update channel goes back to stable.
+# Not touched: the volumes and what is on them, users, groups, shares, the
+# add-ons and their settings, the root password and the host name.
+my @RESET_FILES = qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key);
+sub reset_cmd {
+  my ($what) = @_;
+  refuse("usage: reset settings") unless defined $what && $what eq 'settings' && @ARGV == 0;
+  refuse("the reset is made from the console, not the web interface") if from_web_service();
+  my @failed;
+  my $try = sub {   # a step that failing does not stop the others
+    my ($name, @cmd) = @_;
+    my $rc = do { no warnings 'exec'; system { $cmd[0] } @cmd };
+    push @failed, $name unless $rc == 0;
+    return $rc == 0;
+  };
+
+  # The web interface's own files: gone, then made again as on a new one.
+  for my $f (@RESET_FILES) {
+    my $path = "$PREFIX/etc/easynas/$f";
+    push @failed, $f if (-e $path || -l $path) && !unlink($path);
+  }
+  $try->('first-boot setup', bin('firstboot'));
+
+  # Network: DHCP everywhere. An interface with no connection of that name
+  # (a bridge, a virtual pair) has nothing to change.
+  if (opendir(my $dh, "$PREFIX/sys/class/net")) {
+    for my $if (sort grep { /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/ && $_ ne 'lo' } readdir $dh) {
+      my @mod = (bin('nmcli'), 'con', 'mod', $if);
+      next unless system({ $mod[0] } @mod, 'ipv4.method', 'auto', 'ipv4.gateway', '', 'ipv4.addresses', '', 'ipv4.dns', '') == 0;
+      $try->("network $if", bin('nmcli'), 'con', 'up', $if);
+    }
+    closedir $dh;
+  }
+
+  # The update channel: stable, added before the testing one is taken away.
+  if (active_repo() eq 'EasyNAS_Beta') {
+    my @z = (bin('zypper'), '--non-interactive', '--quiet');
+    { no warnings 'exec'; system { $z[0] } @z, 'removerepo', 'EasyNAS' }   # a stale one under the name
+    if ($try->('update channel', @z, 'addrepo', '--refresh', $REPO{EasyNAS}, 'EasyNAS')) {
+      $try->('update channel', @z, 'removerepo', 'EasyNAS_Beta');
+    }
+  }
+
+  # The web interface starts again with its new settings (queued: the
+  # console that asked is not waiting for it).
+  $try->('web interface restart', $SYSTEMCTL, '--no-block', 'restart', 'easynas.service');
+
+  if (@failed) { print STDERR "easynas-root: not all of it was reset: @failed\n"; exit 1 }
+  exit 0;
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
 
 # No argument has a line break in it: Perl's $ matches before a trailing
@@ -1335,5 +1394,6 @@ if ($cmd eq 'system')       { system_cmd(splice(@ARGV)) }
 if ($cmd eq 'files')        { files_cmd(splice(@ARGV)) }
 if ($cmd eq 'root-password') { my @a = splice(@ARGV, 0, 1); root_password_cmd(@a) }
 if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
+if ($cmd eq 'reset')        { my @a = splice(@ARGV, 0, 1); reset_cmd(@a) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset ...");

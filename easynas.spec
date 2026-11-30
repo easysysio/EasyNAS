@@ -46,8 +46,9 @@ Provides:       easynas(lxc-helper) = 7
 # file manager, as the signed-in account); 9: power, zypper update-easynas and
 # reinstall (the console menu), and sudoers names the helpers instead of ALL;
 # 10: iscsi check, and iscsi create only on a volume that is root's alone;
-# 11: root-password (the console shell's password)
-Provides:       easynas(root-helper) = 11
+# 11: root-password (the console shell's password); 12: reset settings
+# (the console menu's reset to default settings)
+Provides:       easynas(root-helper) = 12
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -1355,9 +1356,13 @@ Polish Language for EasyNAS
     too (power, zypper update-easynas and reinstall, easynas.socket and
     network.service). Console menu option 9 (Shell) can no longer use sudo
     for a root shell; it asks for the root password instead (below). Option 4 (Reset to default
-    settings) says it isn't available: the files it ran (settings.tar,
-    reset_network.sh) have not been in the package since the v1 layout went,
-    and without them it only deleted /etc/resolv.conf and rebooted.
+    settings) is the root helper's `reset settings` (root-helper 12), from the
+    console only: the web administrator's password (set again at once), the
+    port, language and certificate, DHCP on every interface and the stable
+    update channel go back to their defaults. Volumes and their data, users,
+    shares, add-ons, the host name and the root password are not touched. The
+    v1 option ran files (settings.tar, reset_network.sh) that have not been
+    in the package since the v1 layout went.
   - mariadb-storage.sh, which sudo runs, accepted any path under /mnt: a
     path with spaces became extra lines in /etc/fstab (a bind mount applied
     at the next boot, as root), "/mnt/../etc" was taken, and a link in the

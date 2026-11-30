@@ -952,4 +952,67 @@ for my $bad ([], [qw(unlock)], [qw(set extra)], [qw(status extra)]) {
 }
 unlink "$r/etc/shadow";
 
+# ===================== reset settings =====================
+# firstboot makes the files again; the fake records that it ran and what was gone by then.
+put("$d/bin/firstboot", "#!/bin/sh\necho \"firstboot\" >> $d/calls\nfor f in admin.conf easynas.cert easynas.conf; do [ -e $r/etc/easynas/\$f ] && echo \"still-there \$f\" >> $d/calls; done\n[ -e $d/fail-firstboot ] && exit 4\nexit 0\n");
+chmod 0755, "$d/bin/firstboot";
+sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key easynas.other) }
+sub left_in_conf { opendir(my $dh, "$r/etc/easynas") or return ''; join ' ', sort grep { !/^\./ } readdir $dh }
+mkdir "$r/sys/class/net/eth1";
+unlink "$d/lr";
+cgroup('/user.slice/user-1000.slice/session-3.scope');
+
+seed_conf();
+($rc, $calls) = run(qw(reset settings));
+is $rc, 0, 'reset settings: from the console';
+unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key)\b/, '...the web interface\'s own files are gone';
+like left_in_conf(), qr/\beasynas\.other\b/, '...others stay';
+like $calls, qr/^firstboot$/m, '...first-boot setup makes them again';
+unlike $calls, qr/still-there/, '...after they were removed';
+like $calls, qr/^nmcli con mod eth0 ipv4\.method auto ipv4\.gateway  ipv4\.addresses  ipv4\.dns $/m, '...DHCP on eth0';
+like $calls, qr/^nmcli con up eth0$/m, '...and up';
+like $calls, qr/^nmcli con mod eth1 ipv4\.method auto/m, '...every interface';
+unlike $calls, qr/nmcli con (?:mod|up) lo\b/, '...but not lo';
+unlike $calls, qr/(?:addrepo|removerepo)/, '...the stable channel stays as it is';
+like $calls, qr/--no-block restart easynas\.service/, '...the web interface restarts, queued';
+
+# On the testing channel: stable is added first, then testing goes
+put("$d/lr", "1 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
+seed_conf();
+($rc, $calls) = run(qw(reset settings));
+is $rc, 0, 'on the testing channel';
+like $calls, qr{^$Z --quiet removerepo EasyNAS\n$Z --quiet addrepo --refresh https://repo\.easysys\.io/easynas/stable/RPMS/ EasyNAS\n$Z --quiet removerepo EasyNAS_Beta$}m,
+     '...the stable repo is added, then the testing one removed';
+unlink "$d/lr";
+
+# A step failing does not stop the others, and is reported
+put("$d/fail-firstboot", '');
+seed_conf();
+($rc, $calls) = run(qw(reset settings));
+is $rc, 1, 'a step that failed: 1';
+like $calls, qr/restart easynas\.service/, '...the others still ran';
+unlink "$d/fail-firstboot";
+put("$d/lr", "1 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
+put("$d/zst", "5");
+seed_conf();
+($rc, $calls) = run(qw(reset settings));
+is $rc, 1, 'the stable repo could not be added: 1';
+unlike $calls, qr/removerepo EasyNAS_Beta/, '...the testing one is kept';
+unlink "$d/zst", "$d/lr";
+
+# Only from the console
+for my $web ('/system.slice/easynas.service', '/system.slice/easynas.service/child') {
+  cgroup($web);
+  seed_conf();
+  ($rc, $calls) = run(qw(reset settings));
+  is $rc, 2, "refused for the web interface ($web)";
+  is $calls, '', '...nothing was run';
+  like left_in_conf(), qr/\badmin\.conf\b/, '...nothing was removed';
+}
+cgroup('/user.slice/user-1000.slice/session-3.scope');
+for my $bad ([], ['all'], [qw(settings now)], ['settings;id']) {
+  ($rc, $calls) = run('reset', @$bad);
+  is $rc, 2, "refused: reset @$bad";
+}
+
 done_testing;

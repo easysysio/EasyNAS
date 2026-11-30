@@ -61,7 +61,19 @@ console menu's shell, option 9, or over SSH).
 
 ## Factory reset
 
-The console menu's option 4 (Reset to default settings) is not available in this
-release; it says so. Data pools are never touched by any of the menu's options.
+The console menu's option 4 (Reset to default settings) puts EasyNAS's own
+settings back to what a new appliance has. It asks you to type `RESET` first,
+and it only works from the console, never from the web interface.
 
-<!-- TODO: factory reset for the config layer (docs/immutable-design.md, section 7) -->
+It resets:
+
+- the web administrator's password: it is cleared, and the console asks for a
+  new one straight away (this is also the way back in if you forget it);
+- the web interface's port, language and certificate (a new certificate is
+  made, so browsers will ask you to trust it again);
+- the network: every interface goes back to DHCP;
+- the update channel: stable.
+
+It does not touch your data pools, volumes or what is on them, users and
+groups, shares, add-ons and their settings, the host name or the root
+password. To remove those, delete them on their own pages first.

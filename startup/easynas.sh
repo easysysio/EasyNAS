@@ -78,9 +78,11 @@ set_root_password() {
     return $rc
 }
 
-# First boot: no web-admin credential yet -- require the operator to set one
-# before the console menu (and thus before the web UI can be used).
-if [ ! -f "$ADMIN_CONF" ] ; then
+# First boot (and after a reset): no web-admin credential yet -- require the
+# operator to set one before the console menu (and thus before the web UI can
+# be used).
+first_time_setup() {
+    [ -f "$ADMIN_CONF" ] && return 0
     clear
     echo "#########################################"
     echo " EasyNAS first-time setup"
@@ -90,15 +92,18 @@ if [ ! -f "$ADMIN_CONF" ] ; then
     echo
     until set_admin_password ; do echo ; done
     echo
-    echo "The shell on this console (menu option 9) asks for the root account's"
-    echo "password. Root has none yet."
-    read -r -p "Set it now? [y/N] " ANSWER
-    case "$ANSWER" in
-        [yY]*) set_root_password ;;
-        *) echo "Skipped. Menu option 10 sets it later." ;;
-    esac
+    if [ "$($ROOT root-password status 2>/dev/null)" = locked ] ; then
+        echo "The shell on this console (menu option 9) asks for the root account's"
+        echo "password. Root has none yet."
+        read -r -p "Set it now? [y/N] " ANSWER
+        case "$ANSWER" in
+            [yY]*) set_root_password ;;
+            *) echo "Skipped. Menu option 10 sets it later." ;;
+        esac
+    fi
     read -p "Press Enter key to continue ..."
-fi
+}
+first_time_setup
 
 while [[ true ]] ; do
     IP_ADDR=$(/usr/sbin/ip address | grep " inet " | cut -d'/' -f1 | awk '{print $2}' | grep -m 1 -v 127.0.0.1)
@@ -163,11 +168,30 @@ while [[ true ]] ; do
 	;;
 
 	"4" )
-	    # The v1 reset (settings.tar, reset_network.sh) is not in this release,
-	    # and the layout it reset is gone (docs/immutable-design.md, section 7).
-	    echo "Reset to default settings is not available in this release."
-	    echo "The web interface's settings are in /etc/easynas; data is never touched."
-	    read -p "Press Enter key to continue ..."
+	    echo "Reset to default settings"
+	    echo
+	    echo "This sets back to their defaults:"
+	    echo "  - the web administrator's password (you set a new one now)"
+	    echo "  - the web interface's port, language and certificate"
+	    echo "  - the network (every interface uses DHCP)"
+	    echo "  - the update channel (stable)"
+	    echo
+	    echo "Your data, users, shares, add-ons, host name and the root password"
+	    echo "are not touched."
+	    echo
+	    read -r -p "Type RESET to continue: " ANSWER
+	    if [ "$ANSWER" = "RESET" ] ; then
+		if $ROOT reset settings ; then
+		    echo "Settings were reset."
+		else
+		    echo "Not everything could be reset (see above)."
+		fi
+		read -p "Press Enter key to continue ..."
+		first_time_setup
+	    else
+		echo "Nothing was changed."
+		read -p "Press Enter key to continue ..."
+	    fi
 	;;
 	
 	"5" )
