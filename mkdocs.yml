@@ -14,7 +14,8 @@ site_url: https://easynas.org/
 site_description: A turnkey NAS appliance — one image installs the operating system, Btrfs storage and a web interface you manage it all from.
 repo_url: https://github.com/easysysio/EasyNAS
 repo_name: easysysio/EasyNAS
-copyright: GPL-3.0 licensed · part of the EasySYS suite
+copyright: >
+  GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easysys.io">support@easysys.io</a>
 
 nav:
   - Home: index.md
@@ -112,5 +113,5 @@ extra:
 extra_css:
   # Bump ?v= whenever a stylesheet changes so browsers fetch the new file
   # instead of serving a cached copy.
-  - stylesheets/easysys.css?v=1
+  - stylesheets/easysys.css?v=2
   - stylesheets/easynas.css?v=1
