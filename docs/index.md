@@ -57,8 +57,7 @@ Get started
 <span style="width: 47px;"></span>
 </div>
 <div class="es-term-body es-mono"><span class="t-c"># 1 — write the image to the machine's system disk</span>
-<span class="t-p">$</span> xz -d EasyNAS.x86_64-2.0.install.iso.xz
-<span class="t-p">$</span> sudo dd if=EasyNAS.x86_64-2.0.install.iso \
+<span class="t-p">$</span> sudo dd if=EasyNAS.x86_64-&lt;version&gt;.install.iso \
     of=/dev/sdX bs=4M status=progress
 <span class="t-c"># 2 — boot it, and the console prints where to go</span>
 <span class="t-ok">→</span> https://192.168.1.50:1443</div>
@@ -77,7 +76,6 @@ Get started
 <span>PCs and servers (UEFI or legacy BIOS)</span>
 <span>Raspberry Pi 3 rev 1.2+, 4, 400, 5</span>
 <span>ARM64 boards with UEFI firmware</span>
-<span>KVM · Proxmox · QEMU</span>
 </div>
 </div>
 </div>
@@ -224,7 +222,7 @@ Get started
 <h2 class="es-h2">One image per platform, then a browser.</h2>
 <p class="es-desc">Every image contains the same system — only the boot mechanics differ. The <a href="installation/">installation guide</a> covers each path, and <a href="supported-hardware/">supported hardware</a> answers whether your board will work.</p>
 <div class="es-steps">
-<div class="es-step"><span class="es-step-num es-mono">1</span><div><div class="es-step-title">Write the image</div><div class="es-step-text">An install ISO for UEFI PCs and ARM64 boards, a raw image for the Pi, a qcow2 for VMs.</div></div></div>
+<div class="es-step"><span class="es-step-num es-mono">1</span><div><div class="es-step-title">Write the image</div><div class="es-step-text">An install ISO for UEFI PCs and ARM64 boards, a raw image for the Pi.</div></div></div>
 <div class="es-step"><span class="es-step-num es-mono">2</span><div><div class="es-step-title">Boot the machine</div><div class="es-step-text">The installer erases the system disk only; first boot makes a certificate and prints the address.</div></div></div>
 <div class="es-step"><span class="es-step-num es-mono">3</span><div><div class="es-step-title">Open the web UI</div><div class="es-step-text">Set the admin password, build a pool and a volume, then turn on a sharing protocol.</div></div></div>
 </div>
@@ -233,12 +231,10 @@ Get started
 <input class="es-os-radio" type="radio" name="es-os" id="es-os-deb" checked />
 <input class="es-os-radio" type="radio" name="es-os" id="es-os-rpm" />
 <input class="es-os-radio" type="radio" name="es-os" id="es-os-suse" />
-<input class="es-os-radio" type="radio" name="es-os" id="es-os-air" />
 <div class="es-tabs">
 <label for="es-os-deb">PC / server</label>
 <label for="es-os-rpm">Raspberry Pi</label>
 <label for="es-os-suse">ARM64 board</label>
-<label for="es-os-air">Virtual machine</label>
 </div>
 <div class="es-panel es-panel--deb"><div class="es-term-body es-mono"><span class="t-c"># 1 — write the install ISO to a USB stick</span>
 <span class="t-p">$</span> sudo dd if=EasyNAS.x86_64-&lt;version&gt;.install.iso \
@@ -247,21 +243,16 @@ Get started
 <span class="t-c">#     the system disk is erased; data disks are untouched</span>
 <span class="t-ok">→</span> https://&lt;ip-address&gt;:1443</div></div>
 <div class="es-panel es-panel--rpm"><div class="es-term-body es-mono"><span class="t-c"># 1 — flash the raw image to the SD card, USB or NVMe disk</span>
-<span class="t-p">$</span> xz -d EasyNAS.aarch64-&lt;version&gt;.raw.xz
-<span class="t-p">$</span> sudo dd if=EasyNAS.aarch64-&lt;version&gt;.raw \
+<span class="t-p">$</span> xz -d EasyNAS-RPi.aarch64-&lt;version&gt;.raw.xz
+<span class="t-p">$</span> sudo dd if=EasyNAS-RPi.aarch64-&lt;version&gt;.raw \
     of=/dev/sdX bs=4M status=progress
 <span class="t-c"># 2 — insert and power on; first boot expands the filesystem</span>
 <span class="t-ok">→</span> https://&lt;ip-address&gt;:1443</div></div>
 <div class="es-panel es-panel--suse"><div class="es-term-body es-mono"><span class="t-c"># 0 — one-time: put UEFI firmware (EDK2) on the board's SPI flash</span>
 <span class="t-c"># 1 — flash the raw image, or install from the ISO onto eMMC/NVMe</span>
-<span class="t-p">$</span> xz -d EasyNAS.arm64efi-&lt;version&gt;.raw.xz
-<span class="t-p">$</span> sudo dd if=EasyNAS.arm64efi-&lt;version&gt;.raw \
+<span class="t-p">$</span> xz -d EasyNAS.aarch64-&lt;version&gt;.raw.xz
+<span class="t-p">$</span> sudo dd if=EasyNAS.aarch64-&lt;version&gt;.raw \
     of=/dev/sdX bs=4M status=progress
-<span class="t-ok">→</span> https://&lt;ip-address&gt;:1443</div></div>
-<div class="es-panel es-panel--air"><div class="es-term-body es-mono"><span class="t-c"># 1 — import the disk image (Proxmox shown)</span>
-<span class="t-p">$</span> qm importdisk 100 EasyNAS.x86_64-&lt;version&gt;.qcow2 local-lvm
-<span class="t-c"># 2 — set the VM to UEFI (OVMF), 2+ GB RAM, pass the data disks</span>
-<span class="t-c"># 3 — boot: no installer pass, it expands to the virtual disk</span>
 <span class="t-ok">→</span> https://&lt;ip-address&gt;:1443</div></div>
 </div>
 </div>
@@ -281,11 +272,6 @@ Get started
 <div class="es-icon es-icon--sm"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6" rx="1"></rect><path d="M2 10h2M2 14h2M20 10h2M20 14h2M10 2v2M14 2v2M10 20v2M14 20v2"></path></svg></div>
 <div class="en-platform-title">ARM64 board</div>
 <div class="en-platform-text">For boards that hold their own UEFI firmware, such as the RK3588 family.</div>
-</div>
-<div class="es-card en-platform">
-<div class="es-icon es-icon--sm"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="7" rx="2"></rect><rect x="2" y="13" width="20" height="7" rx="2"></rect><path d="M6 8h.01M6 17h.01"></path></svg></div>
-<div class="en-platform-title">Virtual machine</div>
-<div class="en-platform-text">qcow2 for KVM, Proxmox and QEMU with OVMF firmware.</div>
 </div>
 </div>
 </div>

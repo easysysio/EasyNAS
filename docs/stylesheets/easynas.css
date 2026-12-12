@@ -102,12 +102,12 @@ body:has(.es-home) .md-footer {
 }
 
 /* --------------------------------------------------------------------------
-   Landing: the four images, one card each
+   Landing: the three images, one card each
    -------------------------------------------------------------------------- */
 
 .en-platforms {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   margin-top: 28px;
 }
