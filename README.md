@@ -38,13 +38,13 @@ compression, snapshots, and self-healing pools that survive an OS reinstall.
   online, transparent compression, and scrubbing.
 - **Self-describing pools** — storage carries its own identity on-disk, so pools
   are rediscovered automatically after an OS reinstall or hardware move.
-- **One-click file sharing** — Samba (SMB/CIFS), NFS, FTP, AFP, TFTP, rsync, and
-  SSH, each installable as an optional add-on.
+- **One-click file sharing** — Samba (SMB/CIFS), NFS, FTP, TFTP, rsync, and
+  SSH, each installable as an optional add-on, with a file manager in the browser.
 - **Dashboard monitoring** — live CPU, memory, and filesystem usage at a glance.
 - **Web management** — disks, volumes, shares, users, groups, and networking from
   an HTTPS interface (self-signed certificate generated on first boot).
-- **Console menu** — a text menu on the local console for IP/status, reinstall,
-  restart, shutdown, and a rescue shell.
+- **Console menu** — a text menu on the local console for IP/status, factory
+  reset, reinstall, restart, shutdown, and a root shell.
 - **First-boot wizard** — timezone, license agreement, and network setup on the
   very first power-on.
 - **Multi-architecture** — x86_64, Raspberry Pi, and generic ARM64 boards, plus a
@@ -59,9 +59,9 @@ Install them from the **Add-ons** page in the web interface.
 
 | Category | Add-ons |
 |----------|---------|
-| **File sharing** | Samba, NFS, FTP, AFP, TFTP, rsync, SSH |
+| **File sharing** | Samba, NFS, FTP, TFTP, rsync, SSH, File Manager |
 | **Media** | DLNA |
-| **Services** | LXC containers, MariaDB, RADIUS |
+| **Services** | LXC containers, MariaDB, phpMyAdmin, RADIUS |
 | **Storage** | iSCSI target |
 | **Languages** | German, Portuguese, Chinese, Polish |
 
@@ -80,10 +80,10 @@ Install them from the **Add-ons** page in the web interface.
 2. Write it to a USB stick or disk:
    ```bash
    # x86_64 installer ISO
-   sudo dd if=EasyNAS.x86_64-1.99.install.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   sudo dd if=EasyNAS.x86_64-2.0.install.iso of=/dev/sdX bs=4M status=progress oflag=sync
 
    # ARM board raw image (decompress first if .xz)
-   xzcat EasyNAS.aarch64-1.99.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress oflag=sync
+   xzcat EasyNAS.aarch64-2.0.raw.xz | sudo dd of=/dev/sdX bs=4M status=progress oflag=sync
    ```
 3. Boot the target machine from it. The x86_64 installer copies EasyNAS to the
    internal disk and reboots; ARM images boot directly from the written media.

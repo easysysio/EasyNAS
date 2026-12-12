@@ -21,6 +21,8 @@
 use lib '.';
 use XML::LibXML;
 
+# Runs as root (cron), so it calls zypper itself.
+
 ##### Declaration ####
 my $addons="/etc/easynas/addons/easynas.addons";
 my $log_file="/var/log/easynas/easynas.log";
@@ -57,12 +59,12 @@ my $uuid=`/usr/sbin/dmidecode 2>/dev/null | grep UUID`;
 # whichever is enabled instead of hardcoding the stable alias, so the check
 # also works on testing images (where EasyNAS is disabled).
 my $repo="EasyNAS";
-foreach (`/usr/bin/sudo /usr/bin/zypper --quiet lr -E 2>/dev/null`) {
+foreach (`/usr/bin/zypper --quiet lr -E 2>/dev/null`) {
   if (/\bEasyNAS_Beta\b/) { $repo="EasyNAS_Beta"; last; }
 }
-`/usr/bin/sudo /usr/bin/zypper --quiet --gpg-auto-import-keys refresh`;
-`/usr/bin/sudo /usr/bin/zypper --quiet --xmlout search easynas | /usr/bin/sudo /usr/bin/tee /etc/easynas/addons/easynas.addons`;
-`/usr/bin/sudo /usr/bin/zypper --quiet --xmlout lu -a --repo $repo | /usr/bin/sudo /usr/bin/tee  /etc/easynas/addons/easynas.updates`;
+`/usr/bin/zypper --quiet --gpg-auto-import-keys refresh`;
+`/usr/bin/zypper --quiet --xmlout search easynas > /etc/easynas/addons/easynas.addons`;
+`/usr/bin/zypper --quiet --xmlout lu -a --repo $repo > /etc/easynas/addons/easynas.updates`;
 
 ####### Core (firmware) image update #######
 # Fetch the channel's per-arch core-image manifest (version/date/file/sha256)
@@ -97,9 +99,9 @@ if (-e $addons) {
   foreach $addon ($dom->findnodes('/stream/search-result/solvable-list/solvable')) {
     $package=$addon->findvalue('./@name');
     $package =~ s/^\s+//;
-    if ($package =~ /easynas/) 
+    if ($package =~ /^easynas[A-Za-z0-9._+-]*$/)
     {
-     `sudo /usr/bin/zypper --xmlout info $package | /usr/bin/tee /etc/easynas/addons/$package.addon`;
+     `/usr/bin/zypper --xmlout info $package > /etc/easynas/addons/$package.addon`;
     }
   }
 }

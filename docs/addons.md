@@ -17,9 +17,11 @@ updates.
 
 | Add-on | Provides |
 |---|---|
+| `fs-samba` | SMB shares for Windows, macOS and Linux (Samba) |
+| `fs-nfs` | NFS exports |
 | `fs-files` | Web file manager — NAS users sign in with their own account |
+| `fs-ssh` | SSH server (OpenSSH) |
 | `fs-ftp` | FTP server (pure-ftpd) |
-| `fs-afp` | AFP for older macOS (netatalk) |
 | `fs-tftp` | TFTP server |
 | `fs-rsyncd` | rsync daemon |
 | `stg-iscsi` | iSCSI target |

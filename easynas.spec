@@ -1483,6 +1483,8 @@ Polish Language for EasyNAS
     to their defaults. File systems, volumes and what is on them, the installed
     add-ons, the host name and the root password are kept. The console starts
     the new menu by itself after an update.
+  - The German, Polish, Portuguese and Chinese translations cover what 2.0
+    added. The update check (cron, as root) no longer goes through sudo.
   - MariaDB page (srv-mariadb 8, root-helper 13): the database list showed a
     "database" reading "/usr/bin/mysql: Deprecated program name...". The
     helper ran the client by its old name and the page read the warning with

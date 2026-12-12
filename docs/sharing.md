@@ -68,7 +68,6 @@ download, upload, copy, move, rename and delete, with no client to set up.
 | Protocol | Add-on | Typical use |
 |---|---|---|
 | FTP | `fs-ftp` | legacy clients |
-| AFP | `fs-afp` | older macOS |
 | TFTP | `fs-tftp` | network boot |
 | rsync daemon | `fs-rsyncd` | backups/replication |
 | iSCSI | `stg-iscsi` | block storage for hypervisors |
