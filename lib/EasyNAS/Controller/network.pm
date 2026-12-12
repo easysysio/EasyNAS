@@ -73,7 +73,7 @@ sub save($self) {
    ($ok,$out)=root_do('net',$interface // "",'auto');
    write_log("network","ERROR","$interface: DHCP not set: $out") unless $ok;
    if (!$ok) {
-    $result="failed";
+    $result="fail";
     $msg=$TEXT{'network_failed_to_save'};
    }
    else {
@@ -86,7 +86,7 @@ sub save($self) {
    ($ok,$out)=root_do('net',$interface // "",'manual',$ip // "",$subnet // "",@v);
    write_log("network","ERROR","$interface: address not set: $out") unless $ok;
    if (!$ok) {
-    $result="failed";
+    $result="fail";
     $msg=$TEXT{'network_failed_to_save'};
    }
    else {

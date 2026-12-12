@@ -1483,6 +1483,12 @@ Polish Language for EasyNAS
     to their defaults. File systems, volumes and what is on them, the installed
     add-ons, the host name and the root password are kept. The console starts
     the new menu by itself after an update.
+  - Network page and factory reset: the helper took an interface's
+    NetworkManager connection to have the interface's name. On an installed
+    appliance it is "Wired connection 1", so a static address could not be
+    set, and the page did not show that saving had failed. Connections are
+    now looked up by interface. The reset no longer touches the containers'
+    bridge (lxcbr0), and the Network page no longer lists it.
   - The German, Polish, Portuguese and Chinese translations cover what 2.0
     added. The update check (cron, as root) no longer goes through sudo.
   - MariaDB page (srv-mariadb 8, root-helper 13): the database list showed a

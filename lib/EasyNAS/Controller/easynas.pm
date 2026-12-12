@@ -227,12 +227,14 @@ sub networks_info
  my $dns2;
  my $domain;
  my $method;
- my @interfaces = `ls /sys/class/net | /usr/bin/grep -v lo`;
+ my @interfaces = `ls /sys/class/net | /usr/bin/grep -vx lo`;
  foreach (@interfaces)
     {
         $device=$_;
 	chomp($device);
         next unless ($device =~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/);
+        # the containers' bridge and cables are LXC's, not settings of the NAS
+        next if ($device =~ /^(?:lxcbr0|veth.*)$/);
         # Reading NetworkManager's state needs no root.
         @nmcli = `/usr/bin/nmcli device show $device`;
         foreach (@nmcli)
@@ -266,8 +268,12 @@ sub networks_info
             (undef,$domain) = split(" ",$_);
          }
 	}
-      $nmcli = `/usr/bin/nmcli -f ipv4.method con show $device`;
-      (undef,$method)=split(" ",$nmcli);
+      # Its connection may have any name ("Wired connection 1"): ask by UUID.
+      my $uuid = `/usr/bin/nmcli -g GENERAL.CON-UUID device show $device 2>/dev/null` // "";
+      if ($uuid =~ /^([0-9a-fA-F-]{36})$/m) {
+       $nmcli = `/usr/bin/nmcli -g ipv4.method con show uuid $1 2>/dev/null` // "";
+       ($method)=split(" ",$nmcli);
+      }
       $networks{$device}=[$device,$type,$state,$ipv4,$ip,$subnet,$gateway,$dns1,$dns2,$domain,$method];
       $device="";
       $type="";

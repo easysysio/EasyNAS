@@ -961,17 +961,44 @@ sub auth_cmd {
 
 # net <interface> auto
 # net <interface> manual <address> <prefix> <gateway|-> <dns|-> <dns|->
-#   Its NetworkManager connection (named after the interface), then up.
+#   The interface's NetworkManager connection, then up. Its name is whatever
+#   NetworkManager gave it ("Wired connection 1"), so it is looked up and
+#   named by UUID. An Ethernet interface that has none gets one.
+my $UUID_RE = qr/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/;
+sub connection_of {
+  my ($if) = @_;
+  my ($out) = capture(bin('nmcli'), '-g', 'GENERAL.CON-UUID', 'device', 'show', $if);
+  return $1 if $out =~ /^($UUID_RE)$/m;
+  # Not up (no cable): a saved one that is for this interface.
+  ($out) = capture(bin('nmcli'), '-g', 'UUID', 'con', 'show');
+  for my $uuid ($out =~ /^($UUID_RE)$/mg) {
+    my ($name) = capture(bin('nmcli'), '-g', 'connection.interface-name', 'con', 'show', 'uuid', $uuid);
+    chomp $name;
+    return $uuid if $name eq $if;
+  }
+  return undef;
+}
 sub ipv4 { my ($a) = @_; return defined $a && $a =~ /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/ && !grep { $_ > 255 } ($1, $2, $3, $4) }
 sub net_cmd {
   my ($if, $how, @a) = @_;
   refuse("usage: net <interface> auto|manual ...") unless defined $how && !grep { !defined } @a;
   refuse("not an interface") unless defined $if && $if =~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/ && $if ne 'lo'
                                     && -e "$PREFIX/sys/class/net/$if";
+  refuse("$if is the containers' own") if $if =~ /^(?:lxcbr0|veth.*)$/;
+  my $connection = sub {
+    my $uuid = connection_of($if);
+    return $uuid if defined $uuid;
+    run(bin('nmcli'), 'con', 'add', 'type', 'ethernet', 'ifname', $if, 'con-name', $if);
+    $uuid = connection_of($if);
+    return $uuid if defined $uuid;
+    print STDERR "easynas-root: $if has no NetworkManager connection\n";
+    exit 1;
+  };
   if ($how eq 'auto') {
     refuse("usage: net <interface> auto") if @a;
-    run(bin('nmcli'), 'con', 'mod', $if, 'ipv4.method', 'auto', 'ipv4.gateway', '', 'ipv4.addresses', '', 'ipv4.dns', '');
-    run_exec(bin('nmcli'), 'con', 'up', $if);
+    my $uuid = $connection->();
+    run(bin('nmcli'), 'con', 'mod', 'uuid', $uuid, 'ipv4.method', 'auto', 'ipv4.gateway', '', 'ipv4.addresses', '', 'ipv4.dns', '');
+    run_exec(bin('nmcli'), 'con', 'up', 'uuid', $uuid);
   }
   refuse("usage: net <interface> manual <address> <prefix> <gateway> <dns> <dns>") unless $how eq 'manual' && @a == 5;
   my ($ip, $prefix, $gw, @dns) = @a;
@@ -981,9 +1008,10 @@ sub net_cmd {
   refuse("bad gateway") unless $gw eq '' || ipv4($gw);
   @dns = grep { $_ ne '-' } @dns;
   ipv4($_) or refuse("bad DNS server") for @dns;
-  run(bin('nmcli'), 'con', 'mod', $if, 'ipv4.method', 'manual', 'ipv4.addresses', "$ip/$prefix",
+  my $uuid = $connection->();
+  run(bin('nmcli'), 'con', 'mod', 'uuid', $uuid, 'ipv4.method', 'manual', 'ipv4.addresses', "$ip/$prefix",
       'ipv4.gateway', $gw, 'ipv4.dns', join(' ', @dns));
-  run_exec(bin('nmcli'), 'con', 'up', $if);
+  run_exec(bin('nmcli'), 'con', 'up', 'uuid', $uuid);
 }
 
 ########## NFS, MariaDB, iSCSI ##########
@@ -1430,13 +1458,18 @@ sub reset_cmd {
   }
   $try->('first-boot setup', bin('firstboot'));
 
-  # Network: DHCP everywhere. An interface with no connection of that name
-  # (a bridge, a virtual pair) has nothing to change.
+  # Network: DHCP on every network card. Not on what is no card (no device
+  # behind it): the containers' bridge has its own address. A card with no
+  # connection has nothing to change; NetworkManager uses DHCP for it.
   if (opendir(my $dh, "$PREFIX/sys/class/net")) {
     for my $if (sort grep { /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/ && $_ ne 'lo' } readdir $dh) {
-      my @mod = (bin('nmcli'), 'con', 'mod', $if);
-      next unless system({ $mod[0] } @mod, 'ipv4.method', 'auto', 'ipv4.gateway', '', 'ipv4.addresses', '', 'ipv4.dns', '') == 0;
-      $try->("network $if", bin('nmcli'), 'con', 'up', $if);
+      next unless -e "$PREFIX/sys/class/net/$if/device";
+      my $uuid = connection_of($if);
+      next unless defined $uuid;
+      $try->("network $if", bin('nmcli'), 'con', 'mod', 'uuid', $uuid,
+             'ipv4.method', 'auto', 'ipv4.gateway', '', 'ipv4.addresses', '', 'ipv4.dns', '')
+        or next;
+      $try->("network $if", bin('nmcli'), 'con', 'up', 'uuid', $uuid);
     }
     closedir $dh;
   }
@@ -1444,7 +1477,12 @@ sub reset_cmd {
   # The update channel: stable, added before the testing one is taken away.
   if (active_repo() eq 'EasyNAS_Beta') {
     my @z = (bin('zypper'), '--non-interactive', '--quiet');
-    { no warnings 'exec'; system { $z[0] } @z, 'removerepo', 'EasyNAS' }   # a stale one under the name
+    # A stale one under the name, if any: none is no error to show.
+    if (open(my $null, '>', '/dev/null')) {
+      my $pid = fork();
+      if (defined $pid && !$pid) { open(STDERR, '>&', $null); no warnings 'exec'; exec { $z[0] } @z, 'removerepo', 'EasyNAS'; exit 1 }
+      waitpid($pid, 0) if $pid;
+    }
     if ($try->('update channel', @z, 'addrepo', '--refresh', $REPO{EasyNAS}, 'EasyNAS')) {
       $try->('update channel', @z, 'removerepo', 'EasyNAS_Beta');
     }

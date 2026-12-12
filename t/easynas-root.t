@@ -544,16 +544,41 @@ for my $u ('root', 'nobody', 'nosuchuser', '-x') {
 }
 
 # net: an interface that exists, not lo.
-mkdir $_ for map { "$r$_" } qw(/sys/class/net /sys/class/net/eth0 /sys/class/net/lo);
+# NetworkManager's connections have names of its own: the fake knows each
+# interface's by $d/nm-up-<if> (the active one's UUID) and the saved ones by
+# $d/nm-saved ("<uuid> <interface>" lines); questions (-g) are not recorded.
+my ($U0, $U1, $U2) = map { "0000000$_-aaaa-bbbb-cccc-00000000000$_" } 0 .. 2;
+put("$d/bin/nmcli", <<"SH");
+#!/bin/sh
+case "\$*" in
+  "-g GENERAL.CON-UUID device show "*) cat "$d/nm-up-\$5" 2>/dev/null; exit 0 ;;
+  "-g UUID con show") cut -d' ' -f1 $d/nm-saved 2>/dev/null; exit 0 ;;
+  "-g connection.interface-name con show uuid "*) grep "^\$6 " $d/nm-saved | cut -d' ' -f2; exit 0 ;;
+esac
+echo "nmcli \$*" >> $d/calls
+case "\$*" in "con add "*) echo "$U2 \$6" >> $d/nm-saved ;; esac
+[ -e $d/fail-nmcli ] && exit 4
+exit 0
+SH
+chmod 0755, "$d/bin/nmcli";
+put("$d/nm-up-eth0", "$U0\n");
+mkdir $_ for map { "$r$_" } qw(/sys/class/net /sys/class/net/eth0 /sys/class/net/eth0/device /sys/class/net/lo /sys/class/net/lxcbr0 /sys/class/net/eth5);
 ($rc, $calls) = run(qw(net eth0 auto));
 is $rc, 0, 'net auto';
-is $calls, "nmcli con mod eth0 ipv4.method auto ipv4.gateway  ipv4.addresses  ipv4.dns \nnmcli con up eth0\n", '...DHCP, then up';
+is $calls, "nmcli con mod uuid $U0 ipv4.method auto ipv4.gateway  ipv4.addresses  ipv4.dns \nnmcli con up uuid $U0\n", '...DHCP, then up';
 ($rc, $calls) = run(qw(net eth0 manual 192.168.1.10 24 192.168.1.1 1.1.1.1 -));
-is $calls, "nmcli con mod eth0 ipv4.method manual ipv4.addresses 192.168.1.10/24 ipv4.gateway 192.168.1.1 ipv4.dns 1.1.1.1\nnmcli con up eth0\n",
+is $calls, "nmcli con mod uuid $U0 ipv4.method manual ipv4.addresses 192.168.1.10/24 ipv4.gateway 192.168.1.1 ipv4.dns 1.1.1.1\nnmcli con up uuid $U0\n",
   'net manual';
 ($rc, $calls) = run(qw(net eth0 manual 10.0.0.2 8 - - -));
-like $calls, qr{^nmcli con mod eth0 ipv4.method manual ipv4.addresses 10.0.0.2/8 ipv4.gateway  ipv4.dns $}m, '...no gateway, no DNS';
-for my $bad ([qw(lo auto)], [qw(eth9 auto)], [qw(../eth0 auto)], [qw(eth0 auto x)], [qw(eth0 dhcp)],
+like $calls, qr{^nmcli con mod uuid $U0 ipv4.method manual ipv4.addresses 10.0.0.2/8 ipv4.gateway  ipv4.dns $}m, '...no gateway, no DNS';
+put("$d/nm-saved", "$U1 eth7\n");
+($rc, $calls) = run(qw(net eth5 auto));
+is $rc, 0, 'an interface with no connection';
+like $calls, qr/^nmcli con add type ethernet ifname eth5 con-name eth5\nnmcli con mod uuid $U2 ipv4\.method auto .*\nnmcli con up uuid $U2$/m, '...gets one, not another interface\'s';
+($rc, $calls) = run(qw(net eth5 auto));
+unlike $calls, qr/con add/, '...and is found when it is saved but not up';
+rmdir "$r/sys/class/net/eth5";
+for my $bad ([qw(lo auto)], [qw(lxcbr0 auto)], [qw(eth9 auto)], [qw(../eth0 auto)], [qw(eth0 auto x)], [qw(eth0 dhcp)],
              [qw(eth0 manual 300.1.1.1 24 - - -)], [qw(eth0 manual 10.0.0.1 33 - - -)], [qw(eth0 manual 10.0.0.1 0 - - -)],
              [qw(eth0 manual 10.0.0.1 24 x - -)], ['eth0', 'manual', '10.0.0.1', '24', '-', '1.1.1.1,2.2.2.2', '-'],
              [qw(eth0 manual 10.0.0.1 24 -)], ['eth0', 'manual', '10.0.0.1', '24', '-', '-', '+ipv4.routes']) {
@@ -962,7 +987,9 @@ put("$d/bin/firstboot", "#!/bin/sh\necho \"firstboot\" >> $d/calls\nfor f in adm
 chmod 0755, "$d/bin/firstboot";
 sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key session.secret easynas.other) }
 sub left_in_conf { opendir(my $dh, "$r/etc/easynas") or return ''; join ' ', sort grep { !/^\./ } readdir $dh }
-mkdir "$r/sys/class/net/eth1";
+mkdir $_ for "$r/sys/class/net/eth1", "$r/sys/class/net/eth1/device";
+put("$d/nm-up-eth1", "$U1\n");
+put("$d/nm-up-lxcbr0", "$U2\n");
 unlink "$d/lr";
 cgroup('/user.slice/user-1000.slice/session-3.scope');
 
@@ -1016,10 +1043,10 @@ like $calls, qr/^userdel -f -- bob$/m, '...all of them';
 unlike $calls, qr/^userdel .* (?:root|easynas|nobody|daemon)$/m, '...not the system\'s';
 like $calls, qr/^groupdel -- staff$/m, '...the NAS groups';
 unlike $calls, qr/^groupdel -- (?:root|users|easynas|nogroup)$/m, '...not the system\'s';
-like $calls, qr/^nmcli con mod eth0 ipv4\.method auto ipv4\.gateway  ipv4\.addresses  ipv4\.dns $/m, '...DHCP on eth0';
-like $calls, qr/^nmcli con up eth0$/m, '...and up';
-like $calls, qr/^nmcli con mod eth1 ipv4\.method auto/m, '...every interface';
-unlike $calls, qr/nmcli con (?:mod|up) lo\b/, '...but not lo';
+like $calls, qr/^nmcli con mod uuid $U0 ipv4\.method auto ipv4\.gateway  ipv4\.addresses  ipv4\.dns $/m, '...DHCP on eth0';
+like $calls, qr/^nmcli con up uuid $U0$/m, '...and up';
+like $calls, qr/^nmcli con mod uuid $U1 ipv4\.method auto/m, '...every interface';
+unlike $calls, qr/nmcli .*(?:\blo\b|$U2)/, '...but not lo or the containers\' bridge';
 unlike $calls, qr/(?:addrepo|removerepo)/, '...the stable channel stays as it is';
 like $calls, qr/--no-block restart easynas\.service/, '...the web interface restarts, queued';
 
