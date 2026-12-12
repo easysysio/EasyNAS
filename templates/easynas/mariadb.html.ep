@@ -31,6 +31,14 @@
     <p><b><%= ($TEXT->{'mariadb_version'} || 'Version') %>:</b> <%= $dbver %></p>
 % }
     <p><b><%= ($TEXT->{'mariadb_port'} || 'Port') %>:</b> 3306</p>
+% if ($storage_vol eq "" && $service_active) {
+    <div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i>
+     <%= ($TEXT->{'mariadb_on_system_disk'} || 'The databases are on the system disk, which a firmware update wipes. Choose a volume for them on the Storage tab.') %></div>
+% }
+% if ($storage_vol eq "" && !$service_active) {
+    <p class="mariadb-pick"><i class="fa fa-hdd-o"></i>
+     <%= ($TEXT->{'mariadb_pick_volume'} || 'Choose a volume for the databases on the Storage tab. MariaDB starts once it has one.') %></p>
+% } else {
     <label><%= ($TEXT->{$addon->{'description'}}) %></label>
     <br>
     %if ($service_active) {
@@ -39,6 +47,7 @@
     %else {
      <a data-post href="?action=mariadbon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
     %}
+% }
     </div><!-- end of #tab1 -->
 
     %# ===== Databases =====
@@ -101,30 +110,28 @@
     %# ===== Storage =====
     <div class="tab-pane fade" id="tabs-4">
     <br>
-    <p class="text-muted"><%= ($TEXT->{'mariadb_storage_help'} || 'Keep the database on a volume so it survives firmware updates (internal storage on the system disk is wiped when the firmware is updated).') %></p>
+    <p class="text-muted"><%= ($TEXT->{'mariadb_storage_help'} || 'The databases are kept on one of your volumes. Choosing another one moves them there.') %></p>
     <p><b><%= ($TEXT->{'mariadb_current_storage'} || 'Current location') %>:</b>
-       <%= $storage_vol ne "" ? $storage_vol : ($TEXT->{'mariadb_internal'} || 'Internal (system disk)') %></p>
+       <%= $storage_vol ne "" ? $storage_vol : ($TEXT->{'mariadb_not_chosen'} || 'Not chosen yet') %></p>
+% unless (keys %$volumes) {
+    <p class="text-muted"><%= ($TEXT->{'mariadb_no_vol'} || 'No volumes available. Create a volume first.') %>
+     <a href="/volume"><%= ($TEXT->{'mariadb_volumes_page'} || 'Volumes') %></a></p>
+% } else {
     <form role="form" method="post" action="/mariadb">
      <input type="hidden" name="action" value="setstorage">
-     <div class="radio"><label>
-      <input type="radio" name="radio_sel" value="internal" <%= $storage_vol eq "" ? "checked" : "" %>>
-      <%= ($TEXT->{'mariadb_internal'} || 'Internal (system disk)') %></label></div>
-     <div class="radio"><label>
-      <input type="radio" name="radio_sel" value="vol" <%= $storage_vol ne "" ? "checked" : "" %>>
-      <%= ($TEXT->{'mariadb_volume'} || 'Volume') %></label>
+     <div class="form-group">
+      <label><%= ($TEXT->{'mariadb_volume'} || 'Volume') %></label>
       <select class="form-control" name="vol">
 % for my $v (sort keys %$volumes) {
        <option value="<%= $v %>" <%= ($v eq $storage_vol) ? "selected" : "" %>><%= $v %></option>
 % }
       </select>
      </div>
-% unless (keys %$volumes) {
-     <p class="text-muted"><%= ($TEXT->{'mariadb_no_vol'} || 'No volumes available. Create a volume first.') %></p>
-% }
      <button type="submit" class="btn btn-default"
              onclick="return confirm('<%= ($TEXT->{'mariadb_storage_confirm'} || 'Move the database now? The service will restart.') %>')">
        <%= ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>
+% }
     </div><!-- end of #tab4 -->
 
  </div><!-- end of .tab_container -->

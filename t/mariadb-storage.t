@@ -69,11 +69,11 @@ like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...the new one';
 like $calls, qr/^umount \Q$d\E\/mysql$/m, 'the old bind is unmounted first';
 unlink "$d/mounted";
 
-# ---- back to internal
+# ---- no way back to the system disk
 ($rc, $calls) = run('internal');
-is $rc, 0, 'internal';
-unlike slurp("$d/fstab"), qr/easynas-mariadb-storage/, '...the bind line is gone';
-ok !-e "$d/dropin/easynas-storage.conf", '...and the drop-in';
+is $rc, 2, 'refused: internal';
+like slurp("$d/fstab"), qr/easynas-mariadb-storage/, '...the bind line stays';
+unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing run';
 
 # ---- refused: shape (nothing changes)
 run("$d/mnt/pool/data");

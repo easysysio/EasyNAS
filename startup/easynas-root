@@ -768,7 +768,8 @@ sub query_cmd {
   $what //= '';
   my %n = ('btrfs-show' => [0, 1], 'btrfs-df' => [1, 1], 'btrfs-usage' => [1, 1], subvolumes => [1, 1],
            'device-stats' => [1, 1], status => [2, 2], 'smart-scan' => [0, 0], 'smart-info' => [1, 1],
-           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0]);
+           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0],
+           databases => [0, 0]);
   my $r = $n{$what} or refuse("usage: query <what> ...");
   refuse("usage: query $what ...") if @a < $r->[0] || @a > $r->[1] || grep { !defined } @a;
   if ($what eq 'btrfs-show') {
@@ -796,6 +797,9 @@ sub query_cmd {
   }
   run_exec(bin('smartctl'), '--scan')                       if $what eq 'smart-scan';
   run_exec(bin('tgtadm'), '--lld', 'iscsi', '--op', 'show', '--mode', 'target') if $what eq 'iscsi-targets';
+  # The MariaDB page's list. A query, so the page reads its output alone: a
+  # warning on stderr is not a database.
+  run_exec(bin('mariadb'), '--batch', '--skip-column-names', '-e', 'SHOW DATABASES') if $what eq 'databases';
   if ($what eq 'snapper-config') {   # none on a build without snapper: no answer, no noise
     exit 1 unless -x bin('snapper');
     run_exec(bin('snapper'), '-c', 'root', 'get-config');
@@ -830,7 +834,7 @@ sub query_cmd {
 %BIN = (%BIN, useradd => '/usr/sbin/useradd', usermod => '/usr/sbin/usermod', userdel => '/usr/sbin/userdel',
         groupadd => '/usr/sbin/groupadd', groupdel => '/usr/sbin/groupdel', chpasswd => '/usr/sbin/chpasswd',
         smbpasswd => '/usr/bin/smbpasswd', nmcli => '/usr/bin/nmcli', exportfs => '/usr/sbin/exportfs',
-        mysql => '/usr/bin/mysql', 'tgt-setup-lun' => '/usr/sbin/tgt-setup-lun', 'tgt-admin' => '/usr/sbin/tgt-admin',
+        mariadb => '/usr/bin/mariadb', 'tgt-setup-lun' => '/usr/sbin/tgt-setup-lun', 'tgt-admin' => '/usr/sbin/tgt-admin',
         tgtadm => '/usr/sbin/tgtadm', pdbedit => '/usr/bin/pdbedit');
 my $SHADOW      = "$PREFIX/etc/shadow";
 my $ADMIN_GROUP = 'easynas-admins';   # easynas.pm's $admin_group
@@ -997,7 +1001,7 @@ my %SYSTEM_DB = map { $_ => 1 } qw(mysql information_schema performance_schema s
 sub mysql_cmd {
   my ($op, $db) = @_;
   $op //= '';
-  my @mysql = (bin('mysql'), '--batch', '--skip-column-names');
+  my @mysql = (bin('mariadb'), '--batch', '--skip-column-names');
   if ($op eq 'databases') {
     refuse("usage: mysql databases") if defined $db;
     run_exec(@mysql, '-e', 'SHOW DATABASES');

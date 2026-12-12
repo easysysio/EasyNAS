@@ -24,10 +24,16 @@ sub view ($self) {
                 TEXT =>\%TEXT);
 
 ##### mariadbon #####
+ # Only once the databases have a volume: MariaDB is not started on the
+ # system disk.
  if (defined($action) && $action eq "mariadbon") {
-  service_ctl('start',$service);
-  service_ctl('enable',$service);
-  write_log($addon->{"name"},"INFO","MariaDB Service started");
+  if (storage_vol() eq "") {
+   $result="fail"; $msg=$TEXT{'mariadb_pick_volume'};
+  } else {
+   service_ctl('start',$service);
+   service_ctl('enable',$service);
+   write_log($addon->{"name"},"INFO","MariaDB Service started");
+  }
  }
 
 #### mariadboff #####
@@ -62,25 +68,18 @@ sub view ($self) {
   my $active = get_service_status($service);
   # Server version straight from the client; empty when unavailable so the
   # template can hide the line.
-  my $dbver=`/usr/bin/mysql --version 2>/dev/null`;
+  my $dbver=`/usr/bin/mariadb --version 2>/dev/null`;
   chomp $dbver;
   $dbver = ($dbver =~ /\b([0-9]+\.[0-9]+\.[0-9]+)-MariaDB/i || $dbver =~ /Distrib ([0-9.]+)/i) ? $1 : "";
   # User databases (system schemas filtered out); only queryable when running.
   my @databases;
   if ($active) {
-   my ($ok,$out)=root_do('mysql','databases');
-   foreach (split /\n/, $ok ? $out : "") {
+   foreach (root_query('databases')) {   # its output only: warnings are not names
+    chomp;
     push @databases, $_ unless ($_ eq "" || $system_db{$_});
    }
   }
-  # Current storage: our fstab bind line names <mount>/<fs>/<subvol>/mariadb ->
-  # /var/lib/mysql. Empty $storage_vol means internal (on-root) storage.
-  my $storage_vol="";
-  foreach (`/bin/cat /etc/fstab 2>/dev/null`) {
-   if (m{^(\S+)/mariadb\s+/var/lib/mysql\s.*easynas-mariadb-storage}) {
-    my $p=$1; $p =~ s{^\Q$mount_dir\E/}{}; $storage_vol=$p; last;
-   }
-  }
+  my $storage_vol=storage_vol();
   my %vol = vol_info();
   $self->stash(service_active => $active,
 	       dbver => $dbver,
@@ -93,28 +92,35 @@ sub view ($self) {
 }
 
 
-##### setstorage #####
-# Point MariaDB's data at an EasyNAS volume (survives firmware updates) or back
-# to internal storage. The heavy lifting -- stop, migrate, bind-mount, persist,
-# start -- is in startup/mariadb-storage.sh; here we just validate and dispatch.
-sub setstorage($self) {
- my $sel=$self->param("radio_sel") // "";
- my $vol=$self->param("vol") // "";
+##### storage_vol #####
+# The volume the databases are on, "<filesystem>/<volume>": our fstab bind line
+# names <mount>/<fs>/<subvol>/mariadb -> /var/lib/mysql. Empty when none has
+# been chosen.
+sub storage_vol {
  my $mount_dir=get_mount_dir();
- my $target;
- if ($sel eq "internal") {
-  $target="internal";
+ foreach (`/bin/cat /etc/fstab 2>/dev/null`) {
+  if (m{^(\S+)/mariadb\s+/var/lib/mysql\s.*easynas-mariadb-storage}) {
+   my $p=$1; $p =~ s{^\Q$mount_dir\E/}{}; return $p;
+  }
  }
- elsif ($sel eq "vol" && $vol =~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$}) {
-  $target="$mount_dir/$vol";
- }
- else {
+ return "";
+}
+
+##### setstorage #####
+# Put MariaDB's data on an EasyNAS volume (the first one, or another one). The
+# heavy lifting -- stop, migrate, bind-mount, persist, start -- is in
+# startup/mariadb-storage.sh; here we just validate and dispatch.
+sub setstorage($self) {
+ my $vol=$self->param("vol") // "";
+ if ($vol !~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$}) {
   $result="fail"; $msg=$TEXT{'mariadb_bad_vol'}; return;
  }
- # LIST form: target is validated (literal "internal" or a whitelisted volume
- # path), so no shell parsing of user data.
+ my $target=get_mount_dir()."/$vol";
+ # LIST form: target is a whitelisted volume path, so no shell parsing of user
+ # data.
  my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",$target);
  if ($rc==0) {
+  service_ctl('enable',$service);   # the script started it
   write_log($addon->{"name"},"INFO","MariaDB storage set to $target");
   $result="success"; $msg=$TEXT{'mariadb_storage_saved'};
  } else {

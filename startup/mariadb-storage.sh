@@ -1,9 +1,10 @@
 #!/bin/sh
 #========================================================================
-# mariadb-storage.sh <volume-path>|internal
+# mariadb-storage.sh <volume-path>
 #
 # Relocate MariaDB's data onto an EasyNAS volume (so it survives a firmware
-# update, which wipes the root filesystem), or move it back to internal storage.
+# update, which wipes the root filesystem). There is no way back to the system
+# disk: the databases of a NAS are kept on its volumes.
 #
 # The data is placed under <volume>/mariadb and BIND-MOUNTED onto
 # /var/lib/mysql. datadir therefore stays /var/lib/mysql, so the stock config
@@ -17,7 +18,7 @@
 # switch leaves the original recoverable.
 #
 # The web interface asks for this through sudo, so everything about the
-# target is checked here: it is "internal" or /mnt/<filesystem>/<volume>
+# target is checked here: it is /mnt/<filesystem>/<volume>
 # (letters, digits, "_", "-", "."; no spaces or ".."), and that volume and the
 # filesystem above it must be real directories that belong to root and that no
 # one else can write in. Otherwise someone with write access to the volume
@@ -48,9 +49,8 @@ safe_dir() {
 }
 
 target="${1:-}"
-[ $# -eq 1 ] && [ -n "$target" ] || { echo "usage: mariadb-storage.sh <volume-path>|internal" >&2; exit 2; }
+[ $# -eq 1 ] && [ -n "$target" ] || { echo "usage: mariadb-storage.sh <volume-path>" >&2; exit 2; }
 case "$target" in
-  internal) ;;
   "$MNT"/*)
     rest=${target#"$MNT"/}
     echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || { log "bad target: $target"; exit 2; }
@@ -62,23 +62,21 @@ esac
 
 # The directory in the volume, made and checked before anything is detached:
 # a refusal must leave the old bind line and mount as they were.
-if [ "$target" != "internal" ]; then
-    db="$target/mariadb"
-    if [ -e "$db" ] || [ -L "$db" ]; then
-        [ -d "$db" ] && [ ! -L "$db" ] || die "$db is not a plain directory"
-    else
-        mkdir "$db" || die "cannot make $db"
-    fi
-    chown mysql:mysql "$db" && chmod 700 "$db" || die "cannot set up $db"
+db="$target/mariadb"
+if [ -e "$db" ] || [ -L "$db" ]; then
+    [ -d "$db" ] && [ ! -L "$db" ] || die "$db is not a plain directory"
+else
+    mkdir "$db" || die "cannot make $db"
 fi
+chown mysql:mysql "$db" && chmod 700 "$db" || die "cannot set up $db"
 
 systemctl stop "$SERVICE" 2>/dev/null
 
 # Current bind source (the volume the live data is on now), from our fstab line.
 cur_src=$(sed -n "s%^\([^ ]*\) $DATADIR .*$MARKER%\1%p" "$FSTAB" | head -1)
 
-# Detach any existing volume binding and our persisted config; re-added below
-# for the volume case.
+# Detach any existing volume binding and our persisted config; added again
+# below for the new one.
 if mountpoint -q "$DATADIR"; then
     umount "$DATADIR" || { log "cannot unmount $DATADIR (in use?)"; exit 1; }
 fi
@@ -89,19 +87,6 @@ rm -f "$DROPIN"
 # otherwise in the root datadir.
 livedir="$DATADIR"
 [ -n "$cur_src" ] && [ -e "$cur_src/mysql" ] && livedir="$cur_src"
-
-##### revert to internal #####
-if [ "$target" = "internal" ]; then
-    if [ "$livedir" != "$DATADIR" ]; then
-        log "restoring data from $livedir to $DATADIR"
-        cp -a "$livedir/." "$DATADIR/" || { log "restore copy failed"; exit 1; }
-        chown -R mysql:mysql "$DATADIR"
-    fi
-    systemctl daemon-reload
-    systemctl start "$SERVICE" || { log "start failed"; exit 1; }
-    log "storage: internal"
-    exit 0
-fi
 
 ##### relocate to a volume #####
 # Seed the volume: migrate the live data if the volume has no DB yet, else

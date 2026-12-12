@@ -12,6 +12,9 @@ else.
   to its 2.0 release, because an older add-on that ran `sudo` itself would
   stop working. The web interface restarts when it finishes; connections wait
   for it instead of being refused.
+- **MariaDB's databases belong on a volume.** The system-disk choice is gone.
+  If your databases are on the system disk now, MariaDB keeps running and its
+  page asks you to choose a volume, which moves them there.
 - **MariaDB, LXC and iSCSI need a volume that only root can change.** Their
   data is kept on a volume you choose, and that volume (and the filesystem it
   is on) must belong to root and not be writable by anyone else: owner `root`,
@@ -57,7 +60,8 @@ else.
   address, start them at boot, and keep them on a volume so they survive
   updates. The terminal is built into the page (no ttyd, no port 8080).
 - **MariaDB** (add-on). Create and drop databases, set the root password, and
-  choose the volume that holds the data.
+  keep the data on one of your volumes. You choose the volume before MariaDB
+  can be turned on.
 - **Update channels.** Settings switches between Stable and Testing, adding
   the new channel's repository and refreshing it before removing the old one.
   "Check for updates" and failed updates say what the package manager said.

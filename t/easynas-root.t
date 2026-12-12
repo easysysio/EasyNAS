@@ -430,7 +430,7 @@ is $rc, 2, '...none added';
 
 # ===================== accounts, network, NFS, MariaDB, iSCSI =====================
 # Fake programs record "<name> <args>", then what came on their stdin.
-for my $p (qw(useradd usermod userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mysql
+for my $p (qw(useradd usermod userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb
               tgt-setup-lun tgtadm)) {
   put("$d/bin/$p", "#!/bin/sh\necho \"$p \$*\" >> $d/calls\ncat >> $d/calls\n[ -e $d/fail-$p ] && exit 4\nexit 0\n");
   chmod 0755, "$d/bin/$p";
@@ -568,11 +568,15 @@ is $calls, "exportfs -ra\n", 'nfs reexport';
 is $rc, 2, '...nothing else';
 
 ($rc, $calls) = run(qw(mysql databases));
-is $calls, "mysql --batch --skip-column-names -e SHOW DATABASES\n", 'mysql databases';
+is $calls, "mariadb --batch --skip-column-names -e SHOW DATABASES\n", 'mysql databases';
+($rc, $calls) = run(qw(query databases));
+is $calls, "mariadb --batch --skip-column-names -e SHOW DATABASES\n", 'query databases: the same list, as a query';
+($rc) = run(qw(query databases mysql));
+is $rc, 2, '...which takes nothing';
 ($rc, $calls) = run(qw(mysql create shop_1));
-is $calls, "mysql --batch --skip-column-names\nCREATE DATABASE IF NOT EXISTS `shop_1`;\n", 'mysql create';
+is $calls, "mariadb --batch --skip-column-names\nCREATE DATABASE IF NOT EXISTS `shop_1`;\n", 'mysql create';
 ($rc, $calls) = run(qw(mysql drop shop_1));
-is $calls, "mysql --batch --skip-column-names\nDROP DATABASE IF EXISTS `shop_1`;\n", 'mysql drop';
+is $calls, "mariadb --batch --skip-column-names\nDROP DATABASE IF EXISTS `shop_1`;\n", 'mysql drop';
 for my $bad ([qw(drop mysql)], [qw(drop information_schema)], ['create', 'a`b'], ['create', 'a;b'], ['create', ''],
              [qw(create a b)], [qw(shell x)], [qw(databases x)]) {
   ($rc, $calls) = run('mysql', @$bad);

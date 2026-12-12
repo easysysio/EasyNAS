@@ -47,8 +47,9 @@ Provides:       easynas(lxc-helper) = 7
 # reinstall (the console menu), and sudoers names the helpers instead of ALL;
 # 10: iscsi check, and iscsi create only on a volume that is root's alone;
 # 11: root-password (the console shell's password); 12: reset settings
-# (the console menu's reset to default settings)
-Provides:       easynas(root-helper) = 12
+# (the console menu's reset to default settings); 13: query databases (the
+# MariaDB page), and the mariadb client by its own name
+Provides:       easynas(root-helper) = 13
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -64,7 +65,7 @@ Conflicts:      easynas-fs-ssh < %{version}-5
 Conflicts:      easynas-fs-tftp < %{version}-8
 Conflicts:      easynas-mm-dlna < %{version}-8
 Conflicts:      easynas-srv-lxc < %{version}-15
-Conflicts:      easynas-srv-mariadb < %{version}-7
+Conflicts:      easynas-srv-mariadb < %{version}-8
 Conflicts:      easynas-srv-radius < %{version}-10
 Conflicts:      easynas-stg-iscsi < %{version}-9
 
@@ -559,11 +560,11 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 5
+Requires:       easynas(root-helper) >= 13
 Requires:       mariadb
 Requires:       mariadb-client
 
@@ -1363,6 +1364,16 @@ Polish Language for EasyNAS
     shares, add-ons, the host name and the root password are not touched. The
     v1 option ran files (settings.tar, reset_network.sh) that have not been
     in the package since the v1 layout went.
+  - MariaDB page (srv-mariadb 8, root-helper 13): the database list showed a
+    "database" reading "/usr/bin/mysql: Deprecated program name...". The
+    helper ran the client by its old name and the page read the warning with
+    the names. The helper runs /usr/bin/mariadb, and the list is now a query,
+    of which the page reads the output only.
+  - MariaDB keeps its databases on a volume only (srv-mariadb 8). The
+    "Internal (system disk)" storage choice is gone from the page and from
+    mariadb-storage.sh, and MariaDB can't be turned on before a volume is
+    chosen. An appliance whose databases are on the system disk keeps
+    running, with a warning; choosing a volume moves them there.
   - mariadb-storage.sh, which sudo runs, accepted any path under /mnt: a
     path with spaces became extra lines in /etc/fstab (a bind mount applied
     at the next boot, as root), "/mnt/../etc" was taken, and a link in the
