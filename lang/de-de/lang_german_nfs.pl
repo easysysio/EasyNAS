@@ -37,3 +37,8 @@ $TEXT{'nfs_help'} = "
 The NFS service allows you to share volumes with Unix based systems.<br><br>
 ON / OFF:  start or stop the NFS service<br>
 Shared Volumes: view and delete the volumes that have NFS share";
+
+$TEXT{'nfs_bad_input'} = "Wählen Sie ein Volume und einen Zugriffsmodus.";
+$TEXT{'nfs_failed'} = "Der NFS-Export konnte nicht gespeichert werden.";
+$TEXT{'nfs_owner_group'} = "Besitzer";
+$TEXT{'nfs_owner_note'} = "Besitz und Berechtigungen kommen vom Volume (in den Volume-Einstellungen); der Export stellt das Verzeichnis unverändert bereit.";

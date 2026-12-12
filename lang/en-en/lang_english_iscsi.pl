@@ -49,3 +49,10 @@ $TEXT{'iscsi_started'} = "iSCSI service started";
 $TEXT{'iscsi_stopped'} = "iSCSI service stopped";
 $TEXT{'iscsi_not_installed'} = "iSCSI not installed";
 $TEXT{'iscsi_deleted'} = "iSCSI share was deleted";
+
+$TEXT{'iscsi_bad_input'} = "Invalid target parameters.";
+$TEXT{'iscsi_disk'} = "Backing store";
+$TEXT{'iscsi_delete'} = "Delete target?";
+$TEXT{'iscsi_add'} = "Add Target";
+$TEXT{'iscsi_disk_name'} = "Disk file name";
+$TEXT{'iscsi_acl'} = "Allowed initiator IP (empty = all)";

@@ -55,3 +55,13 @@ WorkGroup Name - the windows network name.<br>
 Netbios Name - the EasyNAS name in the windows network<br><br>
 Shared Volumes:<br>
 view and delete the volumes that have SAMBA share";
+
+$TEXT{'samba_edit_smb'} = "Samba-Freigabe bearbeiten";
+$TEXT{'samba_edit'} = "Bearbeiten";
+$TEXT{'samba_share_edited'} = "Freigabe aktualisiert.";
+$TEXT{'samba_recycle'} = "Papierkorb";
+$TEXT{'samba_bad_name'} = "Ein Freigabename besteht aus Buchstaben, Ziffern, '.', '_' und '-'; wählen Sie ein Volume aus der Liste.";
+$TEXT{'samba_share_added'} = "Freigabe hinzugefügt.";
+$TEXT{'samba_share_failed'} = "Die Freigabe konnte nicht gespeichert werden.";
+$TEXT{'samba_owner'} = "Besitzer";
+$TEXT{'samba_owner_note'} = "Der Zugriff richtet sich nach der Besitzergruppe des Volumes: in den Volume-Einstellungen ändern und die Freigabe neu speichern.";

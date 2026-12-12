@@ -45,4 +45,18 @@ $TEXT{'minidlna_help'} = "O serviço miniDLNA permite que você compartilhe arqu
                       Intervalo de varredura: Definir o tempo em segundos que o servidor atualizará sua lista de arquivos multimídia<br>
                       Ações (Shares): Selecione NAS, Sistema de Arquivos ou um Volume";
 
-
+$TEXT{'dlna_failed'} = "Não foi possível salvar as configurações do DLNA.";
+$TEXT{'dlna_bad_input'} = "Configurações inválidas.";
+$TEXT{'dlna_media'} = "Mídia";
+$TEXT{'dlna_current'} = "Servindo";
+$TEXT{'dlna_all'} = "Todo o NAS";
+$TEXT{'dlna_fs'} = "Sistema de arquivos";
+$TEXT{'dlna_name'} = "Nome de exibição";
+$TEXT{'dlna_rescan'} = "Intervalo de notificação (s)";
+$TEXT{'dlna_max'} = "Máximo de conexões";
+$TEXT{'dlna'} = "DLNA";
+$TEXT{'dlna_on_off'} = "LIGA/DESLIGA";
+$TEXT{'dlna_settings'} = "Configurações";
+$TEXT{'dlna_port'} = "Porta HTTP";
+$TEXT{'dlna_vol'} = "Volume";
+$TEXT{'dlna_save'} = "Salvar";

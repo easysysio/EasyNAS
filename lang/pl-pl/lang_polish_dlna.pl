@@ -46,3 +46,13 @@ HTTP Port: zobacz HTTP port by zobaczyć status i udostępnione pliki<br>
 Host Name: Nazwa hosta dla innych urządzeń<br>
 Odstęp Skanowania: ustaw czas w  sekundach dla serwera w celu oświerzenia listy plików<br>
 Udostępnione: Wybierz NAS, system plików lub wolumin";
+
+$TEXT{'dlna_failed'} = "Nie udało się zapisać ustawień DLNA.";
+$TEXT{'dlna_bad_input'} = "Nieprawidłowe ustawienia.";
+$TEXT{'dlna_media'} = "Multimedia";
+$TEXT{'dlna_current'} = "Udostępniane";
+$TEXT{'dlna_all'} = "Cały NAS";
+$TEXT{'dlna_fs'} = "System plików";
+$TEXT{'dlna_name'} = "Nazwa wyświetlana";
+$TEXT{'dlna_rescan'} = "Częstotliwość powiadomień (s)";
+$TEXT{'dlna_max'} = "Maks. liczba połączeń";

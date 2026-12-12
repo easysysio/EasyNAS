@@ -45,5 +45,7 @@ $TEXT{'rsyncd_help'} = "Serviço RSYNCD permitirá sincronizar a partir de um si
                         Senha:  A senha que usará para conectar-se ao volume<br>
                         Volumes Compartilhados: Exiba e elimine os volumes que possuem o compartilhamento RSYNCD";
 
-
-
+$TEXT{'rsyncd_reset'} = "Limpar";
+$TEXT{'rsyncd_missing_name'} = "Falta o nome do compartilhamento rsync";
+$TEXT{'rsyncd_failed'} = "Não foi possível salvar o compartilhamento rsync.";
+$TEXT{'rsyncd_readonly'} = "Somente leitura";

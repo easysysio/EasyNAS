@@ -41,3 +41,7 @@ Radius 服务和客户端采用共享密钥<br><br>
 开 / 关:  打开或关闭 radius 服务<br>
 设置:  调整 radius 服务设置<br>
 客户端: 增加或删除 radius 客户端";
+
+$TEXT{'radius_failed'} = "无法保存 RADIUS 客户端。";
+$TEXT{'radius_bad_input'} = "客户端、IP 或密钥无效。";
+$TEXT{'radius_ip'} = "IP";

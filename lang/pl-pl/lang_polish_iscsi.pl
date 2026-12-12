@@ -48,3 +48,11 @@ $TEXT{'iscsi_started'} = "usługa iSCSI uruchomiona";
 $TEXT{'iscsi_stopped'} = "usługa iSCSI zatrzymana";
 $TEXT{'iscsi_not_installed'} = "iSCSI nie zainstalowane";
 $TEXT{'iscsi_deleted'} = "iSCSI udostępnienie skasowane";
+
+$TEXT{'iscsi_volume_unsafe'} = "Wolumin musi należeć do root i nie może być zapisywalny dla innych (strona Woluminy: właściciel root, tryb 755).";
+$TEXT{'iscsi_bad_input'} = "Nieprawidłowe parametry celu.";
+$TEXT{'iscsi_disk'} = "Plik magazynu";
+$TEXT{'iscsi_delete'} = "Usunąć cel?";
+$TEXT{'iscsi_add'} = "Dodaj cel";
+$TEXT{'iscsi_disk_name'} = "Nazwa pliku dysku";
+$TEXT{'iscsi_acl'} = "Dozwolony adres IP inicjatora (puste = wszystkie)";

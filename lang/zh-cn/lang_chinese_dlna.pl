@@ -46,3 +46,13 @@ HTTP 端口: 设置HTTP端口用于查看状态和共享文件<br>
 主机名: 设置一个主机名，可被其他设备看到<br>
 扫描间隔: 设置以秒为单位的时间间隔用于刷新多媒体文件<br>
 共享: 选择 NAS, 文件系统或卷";
+
+$TEXT{'dlna_failed'} = "无法保存 DLNA 设置。";
+$TEXT{'dlna_bad_input'} = "设置无效。";
+$TEXT{'dlna_media'} = "媒体";
+$TEXT{'dlna_current'} = "当前提供";
+$TEXT{'dlna_all'} = "整个 NAS";
+$TEXT{'dlna_fs'} = "文件系统";
+$TEXT{'dlna_name'} = "显示名称";
+$TEXT{'dlna_rescan'} = "通知间隔（秒）";
+$TEXT{'dlna_max'} = "最大连接数";

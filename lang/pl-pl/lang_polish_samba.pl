@@ -56,3 +56,12 @@ Nazwa Grupy Roboczej - nazwa sieci windows.<br>
 Nazwa Netbios - Nazwa EasyNAS w sieci windows<br><br>
 Udostępnione Woluminy:<br>
 zobacz i kasuj woluminy udostępnione w usłudze SAMBA";
+
+$TEXT{'samba_edit_smb'} = "Edytuj udział Samba";
+$TEXT{'samba_edit'} = "Edytuj";
+$TEXT{'samba_share_edited'} = "Zaktualizowano udział.";
+$TEXT{'samba_bad_name'} = "Nazwa udziału składa się z liter, cyfr, '.', '_' i '-'; wybierz wolumin z listy.";
+$TEXT{'samba_share_added'} = "Dodano udział.";
+$TEXT{'samba_share_failed'} = "Nie udało się zapisać udziału.";
+$TEXT{'samba_owner'} = "Właściciel";
+$TEXT{'samba_owner_note'} = "Dostęp wynika z grupy właściciela woluminu: zmień ją w ustawieniach woluminu, a potem zapisz udział ponownie.";

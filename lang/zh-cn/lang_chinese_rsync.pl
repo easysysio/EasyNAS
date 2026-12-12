@@ -43,3 +43,6 @@ ON / OFF:  Start or stop the Rsyncd service<br>
 Username:  The user you will use to connect to the volume<br>
 Password:  The password you will use to connect to the volume<br>
 Shared Volumes: view and delete the volumes that have Rsyncd share";
+
+$TEXT{'rsyncd_failed'} = "无法保存 rsync 共享。";
+$TEXT{'rsyncd_readonly'} = "只读";

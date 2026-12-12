@@ -43,3 +43,6 @@ WŁ / WYŁ:  Wącz lub wyłącz usługę Rsyncd<br>
 Użytkownik:  Użytkownik którego będziesz używać do łączenia się z woluminem<br>
 Hasło:  Hasło którego będziesz używać do łączenia się z woluminem<br>
 Udostępnione Woluminy: Zobacz i kasuj woluminy udostęnione dla usługi Rsyncd";
+
+$TEXT{'rsyncd_failed'} = "Nie udało się zapisać udziału rsync.";
+$TEXT{'rsyncd_readonly'} = "Tylko do odczytu";

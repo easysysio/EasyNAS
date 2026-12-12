@@ -43,3 +43,19 @@ ON / OFF:  start or stop the Rsyncd service<br>
 username:  the user you will use to connect to the volume<br>
 password:  the password you will use to connect to the volume<br>
 Shared Volumes: view and delete the volumes that have Rsync share";
+
+$TEXT{'rsyncd'} = "RSYNC";
+$TEXT{'rsyncd_on_off'} = "EIN/AUS";
+$TEXT{'rsyncd_shared_vol'} = "Freigegebene Volumes";
+$TEXT{'rsyncd_save'} = "Speichern";
+$TEXT{'rsyncd_reset'} = "Zurücksetzen";
+$TEXT{'rsyncd_add'} = "RSYNC-Freigabe hinzufügen";
+$TEXT{'rsyncd_exists'} = "Name der Freigabe existiert bereits";
+$TEXT{'rsyncd_missing_name'} = "Name der Rsync-Freigabe fehlt";
+$TEXT{'rsyncd_vol'} = "Volume";
+$TEXT{'rsyncd_share_name'} = "Name der Freigabe";
+$TEXT{'rsyncd_path'} = "Pfad";
+$TEXT{'rsyncd_actions'} = "Aktionen";
+$TEXT{'rsyncd_delete'} = "Löschen";
+$TEXT{'rsyncd_failed'} = "Die Rsync-Freigabe konnte nicht gespeichert werden.";
+$TEXT{'rsyncd_readonly'} = "Nur lesen";

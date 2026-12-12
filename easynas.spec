@@ -565,7 +565,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        15
+Release:        16
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -600,6 +600,10 @@ fi
 /easynas/addons/lxc.easynas
 /easynas/lib/EasyNAS/Controller/lxc.pm
 /easynas/lang/en-en/lang_english_lxc.pl
+/easynas/lang/de-de/lang_german_lxc.pl
+/easynas/lang/pl-pl/lang_polish_lxc.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_lxc.pl
+/easynas/lang/zh-cn/lang_chinese_lxc.pl
 /easynas/templates/easynas/lxc.html.ep
 /easynas/templates/easynas/lxc_create.html.ep
 /easynas/templates/easynas/lxc_storage.html.ep
@@ -611,7 +615,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -627,12 +631,16 @@ MariaDB addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/mariadb.pm
 /easynas/templates/easynas/mariadb.html.ep
 /easynas/lang/en-en/lang_english_mariadb.pl
+/easynas/lang/de-de/lang_german_mariadb.pl
+/easynas/lang/pl-pl/lang_polish_mariadb.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_mariadb.pl
+/easynas/lang/zh-cn/lang_chinese_mariadb.pl
 
 
 ##### phpMyAdmin #####
 %package        srv-phpmyadmin
 Version:        %{version}
-Release:        1
+Release:        2
 Summary:        phpMyAdmin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -651,6 +659,10 @@ port 8443, served apart from the web interface by its own user.
 /easynas/lib/EasyNAS/Controller/phpmyadmin.pm
 /easynas/templates/easynas/phpmyadmin.html.ep
 /easynas/lang/en-en/lang_english_phpmyadmin.pl
+/easynas/lang/de-de/lang_german_phpmyadmin.pl
+/easynas/lang/pl-pl/lang_polish_phpmyadmin.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_phpmyadmin.pl
+/easynas/lang/zh-cn/lang_chinese_phpmyadmin.pl
 /easynas/phpmyadmin
 /usr/lib/systemd/system/easynas-phpmyadmin.service
 /usr/lib/systemd/system/easynas-phpmyadmin-fpm.service
@@ -679,7 +691,7 @@ fi
 ##### TFTP #####
 %package        fs-tftp
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        TFTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -748,7 +760,7 @@ and act with its permissions.
 ##### FTP ####
 %package        fs-ftp
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        FTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -817,7 +829,7 @@ fi
 ##### NFS ####
 %package        fs-nfs
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        NFS addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -842,7 +854,7 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -868,7 +880,7 @@ SAMBA addon for EasyNAS
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        5
+Release:        6
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -883,6 +895,10 @@ SSH addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/ssh.pm
 /easynas/templates/easynas/ssh*
 /easynas/lang/en-en/lang_english_ssh.pl
+/easynas/lang/de-de/lang_german_ssh.pl
+/easynas/lang/pl-pl/lang_polish_ssh.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_ssh.pl
+/easynas/lang/zh-cn/lang_chinese_ssh.pl
 /easynas/conf/sshd_config
 /usr/lib/systemd/system/easynas-sshd.service
 
@@ -890,7 +906,7 @@ SSH addon for EasyNAS
 #### DLNA ####
 %package        mm-dlna
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        DLNA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -943,7 +959,7 @@ fi
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        RSyncd addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -997,7 +1013,7 @@ fi
 #### Radius ####
 %package        srv-radius
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        Radius addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1046,7 +1062,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        9
+Release:        10
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1062,6 +1078,9 @@ iSCSI addon for EasyNAS
 /easynas/templates/easynas/iscsi.html.ep
 /easynas/templates/easynas/iscsi_create.html.ep
 /easynas/lang/en-en/lang_english_iscsi.pl
+/easynas/lang/de-de/lang_german_iscsi.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_iscsi.pl
+/easynas/lang/zh-cn/lang_chinese_iscsi.pl
 /easynas/lang/pl-pl/lang_polish_iscsi.pl
 /usr/lib/systemd/system/easynas-tgtd.service
 
@@ -1085,7 +1104,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1101,7 +1120,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1117,7 +1136,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1133,7 +1152,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

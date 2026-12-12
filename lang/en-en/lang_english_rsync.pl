@@ -44,3 +44,5 @@ Username:  The user you will use to connect to the volume<br>
 Password:  The password you will use to connect to the volume<br>
 Shared Volumes: view and delete the volumes that have Rsyncd share";
 $TEXT{'rsyncd_failed'} = "The rsync share could not be saved.";
+
+$TEXT{'rsyncd_readonly'} = "Read only";

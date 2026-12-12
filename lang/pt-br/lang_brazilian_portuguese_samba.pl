@@ -55,3 +55,12 @@ $TEXT{'samba_help'} = "O serviço SAMBA permite que você compartilhe volumes co
                         Volumes Compartilhados:<br>
                           Exibe e elimina os volumes que tem o compartilhamento SAMBA";
 
+$TEXT{'samba_edit_smb'} = "Editar compartilhamento Samba";
+$TEXT{'samba_edit'} = "Editar";
+$TEXT{'samba_share_edited'} = "Compartilhamento atualizado.";
+$TEXT{'samba_recycle'} = "Lixeira";
+$TEXT{'samba_bad_name'} = "O nome de um compartilhamento tem letras, dígitos, '.', '_' e '-'; escolha um volume da lista.";
+$TEXT{'samba_share_added'} = "Compartilhamento adicionado.";
+$TEXT{'samba_share_failed'} = "Não foi possível salvar o compartilhamento.";
+$TEXT{'samba_owner'} = "Proprietário";
+$TEXT{'samba_owner_note'} = "O acesso segue o grupo proprietário do volume: altere nas configurações do volume e salve o compartilhamento novamente.";

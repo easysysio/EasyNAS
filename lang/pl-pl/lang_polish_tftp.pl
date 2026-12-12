@@ -37,3 +37,7 @@ $TEXT{'tftp_help'} = "
 Usługa TFTP pozwala pobierać i wgrywać pliki bez uwierzytelnienia.<br><br>
 WŁ / WYŁ:  włącz lub wyłącz usługę TFTP<br>
 Udostępnione Woluminy: Zobacz i kasuj woluminy udostęnione dla usługi TFTP";
+
+$TEXT{'tftp_failed'} = "Nie udało się zapisać ustawień TFTP.";
+$TEXT{'tftp_no_vol'} = "Wybierz wolumin.";
+$TEXT{'tftp_current'} = "Udostępniane";

@@ -39,3 +39,8 @@ $TEXT{'nfs_help'} = "
 Usługa NFS pozwala na udostępnianie woluminów w oparciu o systemy Unix.<br><br>
 WŁ / WYŁ:  włącza lub wyłącza usługę NFS<br>
 Udostępnione Woluminy: widok i kasowanie udostępninych woluminów NFS";
+
+$TEXT{'nfs_bad_input'} = "Wybierz wolumin i tryb dostępu.";
+$TEXT{'nfs_failed'} = "Nie udało się zapisać eksportu NFS.";
+$TEXT{'nfs_owner_group'} = "Właściciel";
+$TEXT{'nfs_owner_note'} = "Właściciel i uprawnienia pochodzą z woluminu (ustawienia woluminu); eksport udostępnia katalog bez zmian.";

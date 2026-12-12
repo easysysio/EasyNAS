@@ -27,4 +27,5 @@ $TEXT{'pureftpd_settings'} = "Configuraçõ";
 $TEXT{'pureftpd_help'} = "O serviço PureFTPD permite baixar e subir arquivos para os volumes.<br><br>
                      ON / OFF: Inicia ou para o serviço PureFTPD";
 
-
+$TEXT{'ftp'} = "FTP";
+$TEXT{'ftp_on_off'} = "LIGA/DESLIGA";

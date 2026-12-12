@@ -41,3 +41,6 @@ ON / OFF:  start or stop the NFS service<br>
 Shared Volumes: view and delete the volumes that have NFS share";
 $TEXT{'nfs_bad_input'} = "Select a volume and an access mode.";
 $TEXT{'nfs_failed'} = "The NFS export could not be saved.";
+
+$TEXT{'nfs_owner_group'} = "Owner";
+$TEXT{'nfs_owner_note'} = "Ownership and permissions come from the volume (set in Volume settings); the export serves the directory as-is.";

@@ -37,3 +37,7 @@ $TEXT{'tftp_help'} = "
 The TFTP service allows you to download and upload files from volumes with no authentication.<br><br>
 ON / OFF:  start or stop the TFTP service<br>
 Shared Volumes: view and delete the volumes that have TFTP share";
+
+$TEXT{'tftp_failed'} = "无法保存 TFTP 设置。";
+$TEXT{'tftp_no_vol'} = "请选择卷。";
+$TEXT{'tftp_current'} = "当前提供";

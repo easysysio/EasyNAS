@@ -40,3 +40,22 @@ $TEXT{'nfsd_help'} = "O serviço NFSD permite compartilhar volumes com sistemas 
                         ON / OFF: Inicia ou para o serviço NFSD<br>
                         Volumes Compartilhados: Exibir e eliminar os volumes que possuem compartilhamento NFSD";
 
+$TEXT{'nfs_bad_input'} = "Selecione um volume e um modo de acesso.";
+$TEXT{'nfs_failed'} = "Não foi possível salvar a exportação NFS.";
+$TEXT{'nfs_owner_group'} = "Proprietário";
+$TEXT{'nfs_owner_note'} = "A propriedade e as permissões vêm do volume (nas configurações do volume); a exportação serve o diretório como está.";
+$TEXT{'nfs'} = "NFS";
+$TEXT{'nfs_on_off'} = "LIGA/DESLIGA";
+$TEXT{'nfs_shared_vol'} = "Volumes compartilhados";
+$TEXT{'nfs_vol_name'} = "Nome do volume";
+$TEXT{'nfs_path'} = "Caminho";
+$TEXT{'nfs_actions'} = "Ações";
+$TEXT{'nfs_add_nfs'} = "Adicionar compartilhamento NFS";
+$TEXT{'nfs_delete'} = "Excluir";
+$TEXT{'nfs_vol'} = "Volume";
+$TEXT{'nfs_perm'} = "Permissão";
+$TEXT{'nfs_readonly'} = "Somente leitura";
+$TEXT{'nfs_read_write'} = "Leitura e escrita";
+$TEXT{'nfs_save'} = "Salvar";
+$TEXT{'nfs_reset'} = "Limpar";
+$TEXT{'nfs_exists'} = "Já existe um compartilhamento NFS com esse nome";

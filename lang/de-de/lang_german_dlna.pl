@@ -42,3 +42,13 @@ HTTP Port: set the HTTP port to see the status and shared files<br>
 Host Name: set the host name other multimedia will see<br>
 Scan Interval: set the time in seconds the server will refresh his multimedia file list<br>
 Shares: Select NAS, Filesystem or a volume";
+
+$TEXT{'dlna_failed'} = "Die DLNA-Einstellungen konnten nicht gespeichert werden.";
+$TEXT{'dlna_bad_input'} = "Ungültige Einstellungen.";
+$TEXT{'dlna_media'} = "Medien";
+$TEXT{'dlna_current'} = "Freigegeben wird";
+$TEXT{'dlna_all'} = "Gesamtes NAS";
+$TEXT{'dlna_fs'} = "Dateisystem";
+$TEXT{'dlna_name'} = "Anzeigename";
+$TEXT{'dlna_rescan'} = "Benachrichtigungsintervall (s)";
+$TEXT{'dlna_max'} = "Maximale Verbindungen";

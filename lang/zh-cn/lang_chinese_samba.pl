@@ -56,3 +56,12 @@ WorkGroup Name - the windows network name.<br>
 Netbios Name - the EasyNAS name in the windows network<br><br>
 Shared Volumes:<br>
 view and delete the volumes that have SAMBA share";
+
+$TEXT{'samba_edit_smb'} = "编辑 Samba 共享";
+$TEXT{'samba_edit'} = "编辑";
+$TEXT{'samba_share_edited'} = "共享已更新。";
+$TEXT{'samba_bad_name'} = "共享名由字母、数字、'.'、'_' 和 '-' 组成；请从列表中选择卷。";
+$TEXT{'samba_share_added'} = "共享已添加。";
+$TEXT{'samba_share_failed'} = "无法保存共享。";
+$TEXT{'samba_owner'} = "所有者";
+$TEXT{'samba_owner_note'} = "访问权限取决于卷的所有者组：请在卷设置中修改，然后重新保存共享。";

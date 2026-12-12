@@ -41,3 +41,7 @@ The Radius service and the client will share a secret<br><br>
 ON / OFF:  start or stop radius service<br>
 Settings:  Ajusts radius service setting<br>
 Clients: Add or remove radius clients";
+
+$TEXT{'radius_failed'} = "Der RADIUS-Client konnte nicht gespeichert werden.";
+$TEXT{'radius_bad_input'} = "Ungültiger Client, IP oder Secret.";
+$TEXT{'radius_ip'} = "IP";

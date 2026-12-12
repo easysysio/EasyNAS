@@ -41,3 +41,7 @@ Usługa Radius i klient może zostać udostęnione z sekretnym hasłem.<br><br>
 WŁ / WYŁ:  włączenie lub wyłączenie usługi radius<br>
 Ustawienia:  dotyczące usługi radius<br>
 Klienci: dodaj lub usuń klienta radius";
+
+$TEXT{'radius_failed'} = "Nie udało się zapisać klienta RADIUS.";
+$TEXT{'radius_bad_input'} = "Nieprawidłowy klient, adres IP lub sekret.";
+$TEXT{'radius_ip'} = "IP";

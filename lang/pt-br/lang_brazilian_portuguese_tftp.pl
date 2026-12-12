@@ -37,5 +37,12 @@ $TEXT{'atftpd_help'} = "O serviço ATFTPD permite que você baixe e suba arquivo
                       Volumes Compartilhados: Exibir e eliminar os volumes que têm compartilhamento ATFTPD";
 $TEXT{'tftp_beware'} = "Cuidado o ATFTPD não é um protocolo seguro e não requer qualquer autenticação.";
 
-
-
+$TEXT{'tftp_failed'} = "Não foi possível salvar as configurações do TFTP.";
+$TEXT{'tftp_no_vol'} = "Selecione um volume.";
+$TEXT{'tftp_current'} = "Servindo";
+$TEXT{'tftp'} = "TFTP";
+$TEXT{'tftp_on_off'} = "LIGA/DESLIGA";
+$TEXT{'tftp_shared_vol'} = "Volumes compartilhados";
+$TEXT{'tftp_save'} = "Salvar";
+$TEXT{'tftp_vol'} = "Volume";
+$TEXT{'tftp_delete'} = "Excluir";

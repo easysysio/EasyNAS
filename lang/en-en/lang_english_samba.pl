@@ -62,3 +62,6 @@ Netbios Name - the EasyNAS name in the windows network<br><br>
 Shared Volumes:<br>
 view and delete the volumes that have SAMBA share";
 $TEXT{'samba_share_failed'} = "The share could not be saved.";
+
+$TEXT{'samba_owner'} = "Owner";
+$TEXT{'samba_owner_note'} = "Access follows the volume's owner group -- change it in Volume settings, then re-save the share.";

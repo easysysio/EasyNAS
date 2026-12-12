@@ -48,3 +48,11 @@ Scan Interval: set the time in seconds the server will refresh his multimedia fi
 Shares: Select NAS, Filesystem or a volume";
 $TEXT{'dlna_failed'} = "The DLNA settings could not be saved.";
 $TEXT{'dlna_bad_input'} = "Invalid settings.";
+
+$TEXT{'dlna_media'} = "Media";
+$TEXT{'dlna_current'} = "Serving";
+$TEXT{'dlna_all'} = "Whole NAS";
+$TEXT{'dlna_fs'} = "File system";
+$TEXT{'dlna_name'} = "Friendly name";
+$TEXT{'dlna_rescan'} = "Notify interval (s)";
+$TEXT{'dlna_max'} = "Max connections";

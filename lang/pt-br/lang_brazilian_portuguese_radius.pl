@@ -40,5 +40,8 @@ $TEXT{'radius_help'} = "Radius é um serviço de rede que permite autenticar cli
                         Configurações:  Ajusta as configurações do serviço Radius<br>
                         Clientes: Adiciona ou remove clientes Radius";
 
-
-
+$TEXT{'radius_failed'} = "Não foi possível salvar o cliente RADIUS.";
+$TEXT{'radius_bad_input'} = "Cliente, IP ou segredo inválido.";
+$TEXT{'radius_ip'} = "IP";
+$TEXT{'radius_save'} = "Salvar";
+$TEXT{'radius_reset'} = "Limpar";

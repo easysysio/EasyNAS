@@ -39,3 +39,8 @@ $TEXT{'nfs_help'} = "
 NFS 服务允许共享类Unix系统卷service allows you to share volumes with Unix based systems.<br><br>
 开 / 关:  打开或关闭 NFS 服务<br>
 共享卷: 查看和删除现有 NFS 共享卷";
+
+$TEXT{'nfs_bad_input'} = "请选择卷和访问模式。";
+$TEXT{'nfs_failed'} = "无法保存 NFS 导出。";
+$TEXT{'nfs_owner_group'} = "所有者";
+$TEXT{'nfs_owner_note'} = "所有权和权限来自卷（在卷设置中修改）；导出按原样提供该目录。";
