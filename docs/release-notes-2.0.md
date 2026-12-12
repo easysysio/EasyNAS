@@ -36,10 +36,9 @@ else.
   it from the console after the update: until then there is no root shell at
   all. Scripts of your own that ran `sudo` as the `easynas` account will no
   longer work.
-- **Console menu option 4 (Reset to default settings) works differently.** It
-  resets the web interface and the network, not everything (see
-  [Factory reset](administration.md#factory-reset)): your data, users, shares
-  and add-ons stay.
+- **Console menu option 4 is now Factory reset.** It deletes users, groups,
+  shares and add-on settings and keeps your volumes and files (see
+  [Factory reset](administration.md#factory-reset)).
 - **LXC is root on the appliance.** The containers are privileged, and the web
   terminal is a root shell inside one. Give the LXC add-on only to people you
   would give root.

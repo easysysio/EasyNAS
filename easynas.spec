@@ -48,8 +48,9 @@ Provides:       easynas(lxc-helper) = 7
 # 10: iscsi check, and iscsi create only on a volume that is root's alone;
 # 11: root-password (the console shell's password); 12: reset settings
 # (the console menu's reset to default settings); 13: query databases (the
-# MariaDB page), and the mariadb client by its own name
-Provides:       easynas(root-helper) = 13
+# MariaDB page), and the mariadb client by its own name; 14: reset factory,
+# in place of reset settings
+Provides:       easynas(root-helper) = 14
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -1473,14 +1474,15 @@ Polish Language for EasyNAS
     t/sudoers.t). The console menu and power.sh go through the root helper
     too (power, zypper update-easynas and reinstall, easynas.socket and
     network.service). Console menu option 9 (Shell) can no longer use sudo
-    for a root shell; it asks for the root password instead (below). Option 4 (Reset to default
-    settings) is the root helper's `reset settings` (root-helper 12), from the
-    console only: the web administrator's password (set again at once), the
-    port, language and certificate, DHCP on every interface and the stable
-    update channel go back to their defaults. Volumes and their data, users,
-    shares, add-ons, the host name and the root password are not touched. The
-    v1 option ran files (settings.tar, reset_network.sh) that have not been
-    in the package since the v1 layout went.
+    for a root shell; it asks for the root password instead (below). Option 4 is
+    now Factory reset, the root helper's `reset factory` (root-helper 14), from
+    the console only: NAS users and groups, shares, add-on settings and
+    scheduled jobs are deleted and the add-on services turned off; the web
+    administrator's password (set again at once), the port, language and
+    certificate, DHCP on every interface and the stable update channel go back
+    to their defaults. File systems, volumes and what is on them, the installed
+    add-ons, the host name and the root password are kept. The console starts
+    the new menu by itself after an update.
   - MariaDB page (srv-mariadb 8, root-helper 13): the database list showed a
     "database" reading "/usr/bin/mysql: Deprecated program name...". The
     helper ran the client by its old name and the page read the warning with

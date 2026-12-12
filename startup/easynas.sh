@@ -105,6 +105,11 @@ first_time_setup() {
 }
 first_time_setup
 
+# An update replaces this script while the console keeps running the copy it
+# started with: start the new one, so the menu matches the installed EasyNAS.
+SELF=${BASH_SOURCE[0]}
+SELF_ID=$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)
+
 while [[ true ]] ; do
     IP_ADDR=$(/usr/sbin/ip address | grep " inet " | cut -d'/' -f1 | awk '{print $2}' | grep -m 1 -v 127.0.0.1)
     PORT=$(/bin/grep '^EASYNAS_PORT=' /etc/easynas/easynas.conf 2>/dev/null | cut -d= -f2)
@@ -124,7 +129,7 @@ while [[ true ]] ; do
     echo " 1. Change admin password"
     echo " 2. Start/Stop EasyNAS"
     echo " 3. Restart network"
-    echo " 4. Reset to default settings"
+    echo " 4. Factory reset"
     echo " 5. Check for EasyNAS updates"
     echo " 6. Reinstall EasyNAS"
     echo " 7. Restart"
@@ -134,6 +139,9 @@ while [[ true ]] ; do
     echo ""
     echo "Selection (1-10) :"
     read CHOOSE
+    if [ -x "$SELF" ] && [ "$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)" != "$SELF_ID" ] ; then
+        exec "$SELF"
+    fi
 
     case "$CHOOSE" in
 
@@ -168,21 +176,25 @@ while [[ true ]] ; do
 	;;
 
 	"4" )
-	    echo "Reset to default settings"
+	    echo "Factory reset"
 	    echo
-	    echo "This sets back to their defaults:"
+	    echo "This DELETES:"
+	    echo "  - every user and group"
+	    echo "  - every share and the add-ons' settings (their services are turned off)"
+	    echo "  - the scheduled jobs (snapshots, scrubs)"
 	    echo "  - the web administrator's password (you set a new one now)"
+	    echo "and sets back to their defaults:"
 	    echo "  - the web interface's port, language and certificate"
 	    echo "  - the network (every interface uses DHCP)"
 	    echo "  - the update channel (stable)"
 	    echo
-	    echo "Your data, users, shares, add-ons, host name and the root password"
-	    echo "are not touched."
+	    echo "Kept: the file systems, volumes and files (with databases and containers),"
+	    echo "the installed add-ons, the host name and the root password."
 	    echo
 	    read -r -p "Type RESET to continue: " ANSWER
 	    if [ "$ANSWER" = "RESET" ] ; then
-		if $ROOT reset settings ; then
-		    echo "Settings were reset."
+		if $ROOT reset factory ; then
+		    echo "EasyNAS was reset."
 		else
 		    echo "Not everything could be reset (see above)."
 		fi

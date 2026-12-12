@@ -61,19 +61,33 @@ console menu's shell, option 9, or over SSH).
 
 ## Factory reset
 
-The console menu's option 4 (Reset to default settings) puts EasyNAS's own
-settings back to what a new appliance has. It asks you to type `RESET` first,
-and it only works from the console, never from the web interface.
+The console menu's option 4 (Factory reset) makes EasyNAS as it was when new,
+and keeps your files. It asks you to type `RESET` first, and it only works from
+the console, never from the web interface.
 
-It resets:
+It deletes:
 
-- the web administrator's password: it is cleared, and the console asks for a
-  new one straight away (this is also the way back in if you forget it);
+- every NAS user and group (every account on the Users page);
+- every Samba, NFS and rsync share, including the copies kept in the volumes;
+- the add-ons' settings (DLNA, TFTP, iSCSI targets, RADIUS clients). Their
+  services are stopped and no longer start at boot;
+- the scheduled jobs, such as snapshots and scrubs;
+- the web administrator's password: the console asks for a new one straight
+  away (this is also the way back in if you forget it).
+
+It sets back to their defaults:
+
 - the web interface's port, language and certificate (a new certificate is
   made, so browsers will ask you to trust it again);
 - the network: every interface goes back to DHCP;
 - the update channel: stable.
 
-It does not touch your data pools, volumes or what is on them, users and
-groups, shares, add-ons and their settings, the host name or the root
-password. To remove those, delete them on their own pages first.
+It keeps the file systems, the volumes and everything in them (including
+MariaDB databases and LXC containers, and the volume chosen for them), the
+installed add-ons, the host name and the root password.
+
+Files keep the numeric owner of the deleted user or group, and a user you
+create afterwards can get the same number: check the owner of each volume on
+the Volumes page before you share it again. A file system that is not mounted
+during the reset keeps the share copies in its volumes, so its shares return
+when you add it again.

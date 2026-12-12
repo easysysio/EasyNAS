@@ -1295,21 +1295,65 @@ sub root_password_cmd {
   exit 0;
 }
 
-# reset settings: the appliance's own settings back to what a new one has,
-# for the console menu's "Reset to default settings". Only from the console
-# (like the root password): the web interface cannot wipe its own sign-in.
+# reset factory: EasyNAS as on a new appliance, for the console menu's
+# "Factory reset". Only from the console (like the root password): the web
+# interface cannot wipe the appliance it serves.
+#   - the add-ons' services are stopped and disabled;
+#   - the shares and the add-ons' settings go back to what an install writes,
+#     with the share markers in the volumes;
+#   - the NAS users and groups are deleted;
 #   - the web administrator's password is cleared (the console asks for a new
-#     one at once), with the setup wizard's mark, the language, the port and
-#     the TLS certificate and key (firstboot.sh makes them again);
-#   - every network interface goes back to DHCP;
-#   - the update channel goes back to stable.
-# Not touched: the volumes and what is on them, users, groups, shares, the
-# add-ons and their settings, the root password and the host name.
-my @RESET_FILES = qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key);
+#     one at once), with the setup wizard's mark, the language, the port, the
+#     TLS certificate and key, and the scheduled jobs (firstboot.sh makes them
+#     again);
+#   - every network interface goes back to DHCP, the update channel to stable.
+# Not touched: the file systems, the volumes and what is on them (with the
+# databases and containers kept there, and where they are kept), the installed
+# add-ons, the root password and the host name.
+my @RESET_FILES = qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images);
+
+# The settings files as the add-ons' %post first writes them (easynas.spec).
+my %FACTORY = (
+  '/etc/easynas/minidlna' => "# EasyNAS DLNA (minidlna) config. The DLNA page sets media_dir, port,\n# friendly_name, notify_interval and max_connections; the rest is set here.\n"
+    . "port=8200\nfriendly_name=EasyNAS\ndb_dir=/var/lib/minidlna\nlog_dir=/var/log/minidlna\ninotify=yes\nnotify_interval=900\n",
+  '/etc/easynas/tgt/targets.conf' => "# EasyNAS iSCSI targets: written by the iSCSI page (tgt-admin --dump).\n",
+  '/etc/easynas/rsyncd/rsyncd.secrets' => '',
+);
+
+# A NAS account or group, as the Users page lists them.
+sub nas_ids {
+  my ($file) = @_;
+  my @n;
+  for (lines_of("$PREFIX$file")) {
+    chomp;
+    my @f = split /:/;
+    push @n, $f[0] if defined $f[2] && $f[2] =~ /^\d+$/ && $f[2] >= 1000 && $f[2] < 65000
+      && $f[0] =~ /^[^-]/ && $f[0] !~ /^(?:easynas|nobody|users)$/;
+  }
+  return @n;
+}
+
+sub dirs_in {
+  my ($d) = @_;
+  opendir(my $dh, $d) or return ();
+  return sort grep { !/^\./ && !-l "$d/$_" && -d _ } readdir $dh;
+}
+
+# $edit gets the file's text and gives back the new one.
+sub edit_config {
+  my ($file, $edit) = @_;
+  my $real = "$PREFIX$file";
+  return unless -e $real || -l $real;
+  my $old = read_config($real);
+  my $new = $edit->($old);
+  replace_file($real, $new) if $new ne $old;
+}
+
 sub reset_cmd {
   my ($what) = @_;
-  refuse("usage: reset settings") unless defined $what && $what eq 'settings' && @ARGV == 0;
+  refuse("usage: reset factory") unless defined $what && $what eq 'factory' && @ARGV == 0;
   refuse("the reset is made from the console, not the web interface") if from_web_service();
+  $| = 1;
   my @failed;
   my $try = sub {   # a step that failing does not stop the others
     my ($name, @cmd) = @_;
@@ -1317,10 +1361,71 @@ sub reset_cmd {
     push @failed, $name unless $rc == 0;
     return $rc == 0;
   };
+  my $step = sub {   # the same for our own code, which may exit
+    my ($name, $code) = @_;
+    my $pid = fork();
+    if (defined $pid && !$pid) { $code->(); exit 0 }
+    push @failed, $name unless defined $pid && waitpid($pid, 0) == $pid && $? == 0;
+  };
 
-  # The web interface's own files: gone, then made again as on a new one.
-  for my $f (@RESET_FILES) {
-    my $path = "$PREFIX/etc/easynas/$f";
+  # The add-ons' services first: none of them serves what is being removed.
+  # Never the network's.
+  my %units = map { $_ => 1 } grep { $_ ne 'NetworkManager.service' } addon_units();
+  $units{'nmb.service'} = 1 if $units{'smb.service'};
+  $units{'easynas-tftp.socket'} = 1 if $units{'easynas-tftp.service'};
+  $try->("service $_", $SYSTEMCTL, 'disable', '--now', $_) for sort keys %units;
+
+  # The shares: EasyNAS's sections and lines only.
+  $step->('Samba shares', sub {
+    edit_config('/etc/samba/smb.conf', sub {
+      my ($t) = @_;
+      $t =~ s/^#### ([A-Za-z0-9._-]+) ####[ \t]*\n.*?^comment = \1[ \t]*(?:\n|\z)//msg;
+      return $t;
+    });
+  });
+  $step->('NFS exports', sub {
+    edit_config('/etc/exports', sub { join '', grep { !m{^\s*/mnt/} } split /^/, $_[0] });
+  });
+  $step->('rsync shares', sub {
+    edit_config('/etc/easynas/rsyncd/rsyncd.conf', sub { my ($t) = @_; $t =~ s/^[ \t]*\[.*//ms; return $t });
+  });
+  $step->('RADIUS clients', sub {
+    my $clients = "$PREFIX/etc/raddb/clients.conf";
+    edit_config('/etc/easynas/raddb/clients.conf', sub { read_config($clients) }) if -f $clients;
+  });
+  for my $f (sort keys %FACTORY) {
+    $step->($f, sub { edit_config($f, sub { $FACTORY{$f} }) });
+  }
+  my $tftp = "$PREFIX/etc/easynas/tftp";
+  push @failed, 'TFTP' if (-e $tftp || -l $tftp) && !unlink($tftp);
+
+  # The share markers in the volumes, or the shares would come back.
+  for my $fs (dirs_in("$PREFIX/mnt")) {
+    next unless $fs =~ /^$NAME_RE$/;
+    for my $vol (dirs_in("$PREFIX/mnt/$fs")) {
+      next unless $vol =~ /^$VOL_RE$/;
+      $step->("share markers in /mnt/$fs/$vol", sub {
+        my ($dh, $dir) = marker_dir("/mnt/$fs/$vol", 0);
+        return unless $dh;
+        for my $type (qw(smb nfs rsyncd)) {
+          my $m = "$dir/$type.share";
+          unlink($m) or exit 1 if lstat($m);
+        }
+      });
+    }
+  }
+
+  # The NAS accounts, then the groups they were in.
+  for my $u (nas_ids('/etc/passwd')) {
+    $try->("Samba user $u", bin('smbpasswd'), '-x', $u) if -x bin('smbpasswd') && smb_user($u);
+    $try->("user $u", bin('userdel'), '-f', '--', $u);
+  }
+  $try->("group $_", bin('groupdel'), '--', $_) for nas_ids('/etc/group');
+
+  # The web interface's own files and the scheduled jobs: gone, then made
+  # again as on a new one.
+  for my $f ((map { "/etc/easynas/$_" } @RESET_FILES), '/etc/cron.d/easynas.cron') {
+    my $path = "$PREFIX$f";
     push @failed, $f if (-e $path || -l $path) && !unlink($path);
   }
   $try->('first-boot setup', bin('firstboot'));

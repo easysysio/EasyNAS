@@ -956,23 +956,66 @@ for my $bad ([], [qw(unlock)], [qw(set extra)], [qw(status extra)]) {
 }
 unlink "$r/etc/shadow";
 
-# ===================== reset settings =====================
+# ===================== reset factory =====================
 # firstboot makes the files again; the fake records that it ran and what was gone by then.
 put("$d/bin/firstboot", "#!/bin/sh\necho \"firstboot\" >> $d/calls\nfor f in admin.conf easynas.cert easynas.conf; do [ -e $r/etc/easynas/\$f ] && echo \"still-there \$f\" >> $d/calls; done\n[ -e $d/fail-firstboot ] && exit 4\nexit 0\n");
 chmod 0755, "$d/bin/firstboot";
-sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key easynas.other) }
+sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key session.secret easynas.other) }
 sub left_in_conf { opendir(my $dh, "$r/etc/easynas") or return ''; join ' ', sort grep { !/^\./ } readdir $dh }
 mkdir "$r/sys/class/net/eth1";
 unlink "$d/lr";
 cgroup('/user.slice/user-1000.slice/session-3.scope');
 
+put("$d/addons/tftp.easynas", "<addon>\n <service>easynas-tftp.service</service>\n</addon>\n");
+mkdir $_ for map { "$r$_" } qw(/etc/cron.d /etc/raddb /etc/easynas/raddb /etc/easynas/tgt /etc/easynas/rsyncd /mnt/data/vol/.easynas /mnt/data/plain /elsewhere /elsewhere/.easynas);
+put("$r/etc/passwd", "root:x:0:0::/root:/bin/bash\neasynas:x:1000:1000::/easynas:/x\nalice:x:1001:100::/mnt:/bin/bash\nbob:x:1002:100::/mnt:/bin/bash\nnobody:x:65534:65534::/:/x\ndaemon:x:2:2::/:/x\n");
+put("$r/etc/group", "root:x:0:\nusers:x:100:\neasynas:x:1000:\nstaff:x:1003:alice\nnogroup:x:65534:\n");
+sub seed_shares {
+  put("$r/etc/samba/smb.conf", "[global]\nworkgroup = WORKGROUP\n#### one ####\n[one]\npath = /mnt/data/vol\ncomment = one\n#### two ####\n[two]\npath = /mnt/data/vol\ncomment = two\n[mine]\npath = /srv\n");
+  put("$r/etc/exports", "# exports\n/mnt/data/vol *(rw,sync,no_subtree_check)\n/srv/other *(ro)\n");
+  put("$r/etc/easynas/rsyncd/rsyncd.conf", "use chroot = yes\n[backup]\npath = /mnt/data/vol\n");
+  put("$r/etc/easynas/rsyncd/rsyncd.secrets", "u:p\n");
+  put("$r/etc/easynas/raddb/clients.conf", "client ap {\n}\n");
+  put("$r/etc/raddb/clients.conf", "# shipped\n");
+  put("$r/etc/easynas/minidlna", "media_dir=/mnt/data\n");
+  put("$r/etc/easynas/tgt/targets.conf", "<target x>\n</target>\n");
+  put("$r/etc/easynas/tftp", "TFTP_DIRECTORY=/mnt/data\n");
+  put("$r/etc/cron.d/easynas.cron", "0 1 * * * root x\n");
+  put("$r/mnt/data/vol/.easynas/$_.share", "x\n") for qw(smb nfs rsyncd);
+  put("$r/elsewhere/.easynas/smb.share", "x\n");
+}
+symlink "$r/elsewhere", "$r/mnt/data/link";
+
 seed_conf();
-($rc, $calls) = run(qw(reset settings));
-is $rc, 0, 'reset settings: from the console';
-unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key)\b/, '...the web interface\'s own files are gone';
+seed_shares();
+($rc, $calls) = run(qw(reset factory));
+is $rc, 0, 'reset factory: from the console';
+unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key|session\.secret|tftp)\b/, '...the web interface\'s own files are gone';
 like left_in_conf(), qr/\beasynas\.other\b/, '...others stay';
 like $calls, qr/^firstboot$/m, '...first-boot setup makes them again';
 unlike $calls, qr/still-there/, '...after they were removed';
+like $calls, qr/^disable --now smb\.service$/m, '...add-on services are turned off';
+like $calls, qr/^disable --now nmb\.service$/m, '...with Samba\'s browsing';
+like $calls, qr/^disable --now easynas-tftp\.socket$/m, '...and TFTP\'s socket';
+unlike $calls, qr/disable --now NetworkManager/, '...never the network';
+is slurp("$r/etc/samba/smb.conf"), "[global]\nworkgroup = WORKGROUP\n[mine]\npath = /srv\n", '...EasyNAS\'s Samba shares go, the rest stays';
+is slurp("$r/etc/exports"), "# exports\n/srv/other *(ro)\n", '...its NFS exports';
+is slurp("$r/etc/easynas/rsyncd/rsyncd.conf"), "use chroot = yes\n", '...rsync modules';
+is slurp("$r/etc/easynas/rsyncd/rsyncd.secrets"), '', '...rsync secrets';
+is slurp("$r/etc/easynas/raddb/clients.conf"), "# shipped\n", '...RADIUS clients';
+is slurp("$r/etc/easynas/tgt/targets.conf"), "# EasyNAS iSCSI targets: written by the iSCSI page (tgt-admin --dump).\n", '...iSCSI targets';
+like slurp("$r/etc/easynas/minidlna"), qr/^port=8200\nfriendly_name=EasyNAS\n/m, '...DLNA settings';
+ok !-e "$r/etc/cron.d/easynas.cron", '...scheduled jobs';
+SKIP: {
+  skip 'share markers open the directory through /proc/self/fd (Linux)', 1 unless -d '/proc/self/fd';
+  ok !(grep { -e "$r/mnt/data/vol/.easynas/$_.share" } qw(smb nfs rsyncd)), '...the share markers';
+}
+ok -e "$r/elsewhere/.easynas/smb.share", '...not through a link';
+like $calls, qr/^userdel -f -- alice$/m, '...the NAS users are deleted';
+like $calls, qr/^userdel -f -- bob$/m, '...all of them';
+unlike $calls, qr/^userdel .* (?:root|easynas|nobody|daemon)$/m, '...not the system\'s';
+like $calls, qr/^groupdel -- staff$/m, '...the NAS groups';
+unlike $calls, qr/^groupdel -- (?:root|users|easynas|nogroup)$/m, '...not the system\'s';
 like $calls, qr/^nmcli con mod eth0 ipv4\.method auto ipv4\.gateway  ipv4\.addresses  ipv4\.dns $/m, '...DHCP on eth0';
 like $calls, qr/^nmcli con up eth0$/m, '...and up';
 like $calls, qr/^nmcli con mod eth1 ipv4\.method auto/m, '...every interface';
@@ -980,10 +1023,18 @@ unlike $calls, qr/nmcli con (?:mod|up) lo\b/, '...but not lo';
 unlike $calls, qr/(?:addrepo|removerepo)/, '...the stable channel stays as it is';
 like $calls, qr/--no-block restart easynas\.service/, '...the web interface restarts, queued';
 
+# the factory texts are the ones an install writes
+{
+  my $spec = slurp("$FindBin::Bin/../easynas.spec");
+  my ($dlna) = $spec =~ /cat > \/etc\/easynas\/minidlna << 'DLCONF'\n(.*?)DLCONF\n/s;
+  is slurp("$r/etc/easynas/minidlna"), $dlna, 'DLNA: as the add-on\'s %post writes it';
+  like $spec, qr/echo "# EasyNAS iSCSI targets: written by the iSCSI page \(tgt-admin --dump\)\."/, 'iSCSI too';
+}
+
 # On the testing channel: stable is added first, then testing goes
 put("$d/lr", "1 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
 seed_conf();
-($rc, $calls) = run(qw(reset settings));
+($rc, $calls) = run(qw(reset factory));
 is $rc, 0, 'on the testing channel';
 like $calls, qr{^$Z --quiet removerepo EasyNAS\n$Z --quiet addrepo --refresh https://repo\.easysys\.io/easynas/stable/RPMS/ EasyNAS\n$Z --quiet removerepo EasyNAS_Beta$}m,
      '...the stable repo is added, then the testing one removed';
@@ -992,14 +1043,14 @@ unlink "$d/lr";
 # A step failing does not stop the others, and is reported
 put("$d/fail-firstboot", '');
 seed_conf();
-($rc, $calls) = run(qw(reset settings));
+($rc, $calls) = run(qw(reset factory));
 is $rc, 1, 'a step that failed: 1';
 like $calls, qr/restart easynas\.service/, '...the others still ran';
 unlink "$d/fail-firstboot";
 put("$d/lr", "1 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
 put("$d/zst", "5");
 seed_conf();
-($rc, $calls) = run(qw(reset settings));
+($rc, $calls) = run(qw(reset factory));
 is $rc, 1, 'the stable repo could not be added: 1';
 unlike $calls, qr/removerepo EasyNAS_Beta/, '...the testing one is kept';
 unlink "$d/zst", "$d/lr";
@@ -1008,13 +1059,15 @@ unlink "$d/zst", "$d/lr";
 for my $web ('/system.slice/easynas.service', '/system.slice/easynas.service/child') {
   cgroup($web);
   seed_conf();
-  ($rc, $calls) = run(qw(reset settings));
+  seed_shares();
+  ($rc, $calls) = run(qw(reset factory));
   is $rc, 2, "refused for the web interface ($web)";
   is $calls, '', '...nothing was run';
   like left_in_conf(), qr/\badmin\.conf\b/, '...nothing was removed';
+  like slurp("$r/etc/samba/smb.conf"), qr/^\[one\]$/m, '...the shares stay';
 }
 cgroup('/user.slice/user-1000.slice/session-3.scope');
-for my $bad ([], ['all'], [qw(settings now)], ['settings;id']) {
+for my $bad ([], ['all'], ['settings'], [qw(factory now)], ['factory;id']) {
   ($rc, $calls) = run('reset', @$bad);
   is $rc, 2, "refused: reset @$bad";
 }
