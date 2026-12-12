@@ -1,0 +1,12 @@
+<addon>
+ <name>phpmyadmin</name>
+ <enable>true</enable>
+ <description>phpmyadmin</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>services</type>
+ <program>phpmyadmin</program>
+ <config>/etc/phpMyAdmin/config.inc.php</config>
+ <service>easynas-phpmyadmin.service</service>
+ <icon>fa-table</icon>
+</addon>

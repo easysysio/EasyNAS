@@ -20,6 +20,7 @@ my %addon_icon = (
  tftp    => "fa-file-code",         dlna   => "fa-file-video",
  lxc     => "fa-desktop",           mariadb => "fa-database",
  radius  => "fa-circle",            iscsi  => "fa-external-link",
+ phpmyadmin => "fa-table",
 );
 
 # Flag per language add-on, keyed by its package name (easynas-lang-<name>).

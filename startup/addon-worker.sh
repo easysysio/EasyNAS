@@ -76,13 +76,19 @@ while :; do
     if [ "$op" = "install" ]; then
         zypper -n --gpg-auto-import-keys install "$pkg" >>"$LOG" 2>&1
     else
-        zypper -n --gpg-auto-import-keys update "$pkg" >>"$LOG" 2>&1
+        # phpMyAdmin is the distro's package: updating the add-on alone
+        # would leave it, and what serves it, as they are.
+        extra=
+        [ "$pkg" = easynas-srv-phpmyadmin ] && extra="phpMyAdmin nginx php8-fpm"
+        zypper -n --gpg-auto-import-keys update "$pkg" $extra >>"$LOG" 2>&1
     fi
     rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "[addon-worker] $op $pkg failed (rc=$rc)" >>"$LOG"
     else
         did_change=1
+        [ "$pkg" = easynas-srv-phpmyadmin ] &&
+            /usr/bin/systemctl try-restart easynas-phpmyadmin-fpm.service easynas-phpmyadmin.service
     fi
 
     # Reflect the new state: refresh this addon's info and the pending-update

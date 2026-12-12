@@ -36,7 +36,14 @@ updates.
 |---|---|
 | `srv-lxc` | Linux containers with web terminal |
 | `srv-mariadb` | MariaDB database server |
+| `srv-phpmyadmin` | phpMyAdmin, to manage the MariaDB databases in the browser |
 | `srv-radius` | FreeRADIUS server |
+
+**phpMyAdmin** runs apart from the web interface, over HTTPS on port 8443, and
+is off until you turn it on. Sign in with a MariaDB account (`root`, with the
+password set on the MariaDB page). Its page has its own update button:
+phpMyAdmin, its web server and PHP are openSUSE's packages, which updating
+EasyNAS alone does not update.
 
 ### Languages
 

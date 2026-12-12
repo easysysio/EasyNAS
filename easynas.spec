@@ -83,7 +83,7 @@ mkdir -p %{buildroot}/etc/sudoers.d
 mkdir -p %{buildroot}/var/log/easynas
 mkdir -p %{buildroot}/usr/lib/systemd/system
 
-cp -a addons lib templates public script startup lang t %{buildroot}/easynas/
+cp -a addons lib templates public script startup lang phpmyadmin t %{buildroot}/easynas/
 cp easy_n_a_s.yml %{buildroot}/easynas/
 
 # The web interface and the console menu run as "easynas". They may run the
@@ -122,11 +122,62 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-mm-dlna" summary="DLNA addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-lxc" summary="Virtualization addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-mariadb" summary="MariaDB addon for EasyNAS" kind="package"/>
+<solvable status="not-installed" name="easynas-srv-phpmyadmin" summary="phpMyAdmin addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-radius" summary="Radius addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-stg-iscsi" summary="iSCSI Initiator addon for EasyNAS" kind="package"/>
 </solvable-list>
 </search-result>
 </stream>
+EOF
+
+# srv-phpmyadmin: phpMyAdmin on its own nginx and php-fpm, as easynas-pma,
+# apart from the web interface. The page starts and stops the first unit; the
+# second follows it.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-phpmyadmin.service << 'EOF'
+[Unit]
+Description=EasyNAS phpMyAdmin (web server)
+Requires=easynas-phpmyadmin-fpm.service
+After=easynas-phpmyadmin-fpm.service network.target
+
+[Service]
+User=easynas-pma
+Group=easynas-pma
+# "+": as root, the one step that needs it (the certificate's copy)
+ExecStartPre=+/easynas/phpmyadmin/tls.sh
+ExecStart=/usr/sbin/nginx -e stderr -c /easynas/phpmyadmin/nginx.conf -g "daemon off;"
+Restart=on-failure
+StateDirectory=easynas-phpmyadmin
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > %{buildroot}/usr/lib/systemd/system/easynas-phpmyadmin-fpm.service << 'EOF'
+[Unit]
+Description=EasyNAS phpMyAdmin (PHP)
+PartOf=easynas-phpmyadmin.service
+
+[Service]
+User=easynas-pma
+Group=easynas-pma
+# the distro's /etc/phpMyAdmin may be for the www group only
+SupplementaryGroups=www
+RuntimeDirectory=easynas-phpmyadmin
+StateDirectory=easynas-phpmyadmin
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/mkdir -p /var/lib/easynas-phpmyadmin/tmp /var/lib/easynas-phpmyadmin/sessions
+ExecStart=/usr/sbin/php-fpm --nodaemonize --fpm-config /easynas/phpmyadmin/php-fpm.conf
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
 EOF
 
 # srv-lxc: load LXC's AppArmor profiles before lxc.service autostarts containers.
@@ -577,6 +628,53 @@ MariaDB addon for EasyNAS
 /easynas/templates/easynas/mariadb.html.ep
 /easynas/lang/en-en/lang_english_mariadb.pl
 
+
+##### phpMyAdmin #####
+%package        srv-phpmyadmin
+Version:        %{version}
+Release:        1
+Summary:        phpMyAdmin addon for EasyNAS
+Group:          easynas/addon
+Requires:       easynas >= %{version}
+Requires:       easynas(root-helper) >= 13
+Requires:       easynas-srv-mariadb >= %{version}
+Requires:       phpMyAdmin
+Requires:       php8-fpm
+Requires:       nginx
+
+%description srv-phpmyadmin
+phpMyAdmin for EasyNAS: the MariaDB databases in the browser, over HTTPS on
+port 8443, served apart from the web interface by its own user.
+
+%files srv-phpmyadmin
+/easynas/addons/phpmyadmin.easynas
+/easynas/lib/EasyNAS/Controller/phpmyadmin.pm
+/easynas/templates/easynas/phpmyadmin.html.ep
+/easynas/lang/en-en/lang_english_phpmyadmin.pl
+/easynas/phpmyadmin
+/usr/lib/systemd/system/easynas-phpmyadmin.service
+/usr/lib/systemd/system/easynas-phpmyadmin-fpm.service
+
+%pre srv-phpmyadmin
+/usr/bin/getent group easynas-pma >/dev/null || /usr/sbin/groupadd -r easynas-pma
+/usr/bin/getent passwd easynas-pma >/dev/null || /usr/sbin/useradd -r -g easynas-pma -d /var/lib/easynas-phpmyadmin -s /usr/sbin/nologin easynas-pma
+
+%post srv-phpmyadmin
+/easynas/phpmyadmin/setup.sh || :
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+/usr/bin/systemctl try-restart easynas-phpmyadmin-fpm.service easynas-phpmyadmin.service 2>/dev/null || true
+
+%preun srv-phpmyadmin
+# On final removal (not upgrade): no unit left running, and the distro's own
+# config file back.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-phpmyadmin.service 2>/dev/null || true
+  /usr/bin/systemctl stop easynas-phpmyadmin-fpm.service 2>/dev/null || true
+  if [ -e /etc/phpMyAdmin/config.inc.php.distro ] ; then
+    mv -f /etc/phpMyAdmin/config.inc.php.distro /etc/phpMyAdmin/config.inc.php
+  fi
+  rm -rf /run/easynas-phpmyadmin-tls
+fi
 
 ##### TFTP #####
 %package        fs-tftp
@@ -1369,6 +1467,11 @@ Polish Language for EasyNAS
     helper ran the client by its old name and the page read the warning with
     the names. The helper runs /usr/bin/mariadb, and the list is now a query,
     of which the page reads the output only.
+  - New add-on, phpMyAdmin (srv-phpmyadmin): over HTTPS on port 8443, on its
+    own nginx and php-fpm as the user easynas-pma, off until turned on. Sign
+    in with a MariaDB account. Its page has an update button: phpMyAdmin,
+    nginx and PHP are the distro's packages, which updating EasyNAS alone
+    leaves as they are.
   - MariaDB keeps its databases on a volume only (srv-mariadb 8). The
     "Internal (system disk)" storage choice is gone from the page and from
     mariadb-storage.sh, and MariaDB can't be turned on before a volume is

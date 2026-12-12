@@ -62,6 +62,8 @@ else.
 - **MariaDB** (add-on). Create and drop databases, set the root password, and
   keep the data on one of your volumes. You choose the volume before MariaDB
   can be turned on.
+- **phpMyAdmin** (add-on). The MariaDB databases in the browser, on port 8443,
+  off until you turn it on.
 - **Update channels.** Settings switches between Stable and Testing, adding
   the new channel's repository and refreshing it before removing the old one.
   "Check for updates" and failed updates say what the package manager said.

@@ -730,6 +730,7 @@ $TEXT{'about_iscsi'} = "iSCSI target: publish disk images stored on a volume as 
 $TEXT{'about_radius'} = "FreeRADIUS server: central authentication for network devices such as Wi-Fi access points and switches.";
 $TEXT{'about_lxc'} = "Linux containers (LXC): run lightweight containers on the appliance with a web terminal.";
 $TEXT{'about_mariadb'} = "MariaDB database server for applications that need SQL storage.";
+$TEXT{'about_phpmyadmin'} = "Manage the MariaDB databases in the browser with phpMyAdmin.";
 $TEXT{'about_german'} = "German translation pack for the EasyNAS interface.";
 $TEXT{'about_polish'} = "Polish translation pack for the EasyNAS interface.";
 $TEXT{'about_chinese'} = "Simplified Chinese translation pack for the EasyNAS interface.";
