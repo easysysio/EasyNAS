@@ -71,6 +71,7 @@ $TEXT{'lxc_no_vol'} = "Nenhum volume disponível. Crie um volume primeiro.";
 $TEXT{'lxc_bad_vol'} = "Escolha um volume.";
 $TEXT{'lxc_storage_saved'} = "Armazenamento dos contêineres alterado.";
 $TEXT{'lxc_storage_failed'} = "O armazenamento não foi alterado. Pare todos os contêineres primeiro; veja /var/log/easynas/lxc.log.";
+$TEXT{'lxc_volume_unsafe'} = "O volume dos contêineres precisa pertencer ao root, e ninguém mais pode gravar nele. Na página Volumes, abra as configurações do volume e defina o proprietário como root, e o grupo e os outros como somente leitura. Os compartilhamentos nesse volume ficam somente leitura, por isso o melhor é um volume só para contêineres.";
 $TEXT{'lxc_internal_warning'} = "Os contêineres estão no disco do sistema, que uma atualização de firmware apaga.";
 $TEXT{'lxc_choose_volume'} = "Mantê-los em um volume";
 $TEXT{'lxc_kept_on'} = "Os contêineres ficam em";

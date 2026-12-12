@@ -71,6 +71,7 @@ $TEXT{'lxc_no_vol'} = "No volumes available. Create a volume first.";
 $TEXT{'lxc_bad_vol'} = "Pick a volume.";
 $TEXT{'lxc_storage_saved'} = "Container storage changed.";
 $TEXT{'lxc_storage_failed'} = "Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.";
+$TEXT{'lxc_volume_unsafe'} = "The containers' volume must belong to root, and nobody else may write to it. On the Volumes page, open the volume's settings and set the owner to root, and the group and others to read only. Shares on that volume become read only, so a volume just for containers is best.";
 $TEXT{'lxc_internal_warning'} = "Containers are kept on the system disk, which a firmware update wipes.";
 $TEXT{'lxc_choose_volume'} = "Keep them on a volume";
 $TEXT{'lxc_kept_on'} = "Containers are kept on";

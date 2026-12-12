@@ -13,6 +13,12 @@ my %TEXT=get_lang_text($addon->{'name'});
 my $mount_dir=get_mount_dir();
 my $conf_cron=get_conf_cron();
 
+# Who a volume can belong to: the NAS's users or groups, then root, which the
+# add-ons that run as root need (containers, MariaDB, iSCSI targets).
+sub owners (%known) {
+  return [(grep { $_ ne 'root' } sort keys %known), 'root'];
+}
+
 sub view ($self) {
   if (!($self->session('is_auth'))) {
         $self->redirect_to('login');
@@ -59,8 +65,8 @@ sub view ($self) {
    my %fs=fs_info();
    
    if (keys %fs) {
-    $self->stash(users => \%users,
-	        groups => \%groups,
+    $self->stash(users => owners(%users),
+	        groups => owners(%groups),
 		filesystems => \%fs);
     $self->render(template => 'easynas/volume_create');
     return;
@@ -79,8 +85,8 @@ sub view ($self) {
    my %groups=groups_info();
    my $vol=$self->param("vol");
    my $fs=$self->param("fs");
-   $self->stash(users => \%users,
-                groups => \%groups,
+   $self->stash(users => owners(%users),
+                groups => owners(%groups),
 		vol => $vol,
                 fs => $fs);
    $self->render(template => 'easynas/volume_create_snapshot');
@@ -147,14 +153,18 @@ sub view ($self) {
     ### get current owner ###
     $userid  = (stat($dirname))[4];
     $groupid = (stat($dirname))[5];
-    $uowner  = (getpwuid $userid)[0];
-    $gowner  = (getgrgid $groupid)[0];
+    $uowner  = (getpwuid $userid)[0] // '';
+    $gowner  = (getgrgid $groupid)[0] // '';
+    # An owner the list doesn't have (a deleted user's number): root, rather
+    # than whoever happens to be first.
+    $uowner  = 'root' unless $users{$uowner};
+    $gowner  = 'root' unless $groups{$gowner};
 
 
   $self->stash(vol =>$vol,
   	       fs =>$fs,
-       	       users => \%users,
-               groups => \%groups,
+       	       users => owners(%users),
+               groups => owners(%groups),
        	       uowner => $uowner,
 	       gowner => $gowner,
        	       userp => $userp,

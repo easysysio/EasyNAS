@@ -71,6 +71,7 @@ $TEXT{'lxc_no_vol'} = "Keine Volumes vorhanden. Legen Sie zuerst ein Volume an."
 $TEXT{'lxc_bad_vol'} = "Wählen Sie ein Volume.";
 $TEXT{'lxc_storage_saved'} = "Container-Speicher geändert.";
 $TEXT{'lxc_storage_failed'} = "Der Container-Speicher wurde nicht geändert. Stoppen Sie zuerst alle Container; siehe /var/log/easynas/lxc.log.";
+$TEXT{'lxc_volume_unsafe'} = "Das Volume der Container muss root gehören, und niemand sonst darf darauf schreiben. Öffnen Sie auf der Seite Volumes die Einstellungen des Volumes und setzen Sie den Besitzer auf root sowie Gruppe und Andere auf nur Lesen. Freigaben auf diesem Volume sind dann schreibgeschützt; am besten ist ein eigenes Volume nur für Container.";
 $TEXT{'lxc_internal_warning'} = "Die Container liegen auf der Systemplatte, die ein Firmware-Update löscht.";
 $TEXT{'lxc_choose_volume'} = "Auf einem Volume ablegen";
 $TEXT{'lxc_kept_on'} = "Container liegen auf";

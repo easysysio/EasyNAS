@@ -114,6 +114,10 @@ is scalar(@SYS), 0, 'not a volume: nothing ran';
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/data' })
   ->content_like(qr/Container storage was not changed/, 'the volume could not be set up: says so');
 is_deeply $helper->(), [['storage', '/mnt/pool/data']];
+@RC = (3 << 8);
+$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/data' })
+  ->content_like(qr/volume must belong to root/, 'refused over its owner: says what to change')
+  ->content_unlike(qr/Stop every container/);
 ok !grep({ ($_->[2] // '') eq 'create-bg' } @SYS), '...and creates nothing';
 @SYS = ();
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', network => 'lan', autostart => 1, vol => 'pool/data' })
@@ -151,6 +155,10 @@ $t->post_ok('/lxc' => form => { action => 'start', name => 'db' });
 is_deeply $helper->(), [['delete', 'db'], ['autostart', 'db', 1], ['start', 'db']], 'helper calls';
 @RC = (256);
 $t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_like(qr/reason is in \/var\/log\/easynas\/lxc\.log/, 'a failed start says where to look');
+@RC = (3 << 8);
+$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_like(qr/volume must belong to root/, 'a start refused over the volume says what to change');
+@RC = (256);
+$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_unlike(qr/volume must belong to root/, '...and only then');
 @RC = (256);
 $t->post_ok('/lxc' => form => { action => 'delete', name => 'db' })->content_like(qr/That did not work/, 'a failure is reported');
 

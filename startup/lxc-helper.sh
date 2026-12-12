@@ -75,6 +75,7 @@ running()   { [ "$(lxc-info -n "$1" -s -H 2>/dev/null)" = "RUNNING" ]; }
 # A real directory (never a link) that belongs to whoever runs this (root) and
 # that no one else can write in.
 safe_dir() {
+    unsafe="$1"
     [ -d "$1" ] && [ ! -L "$1" ] || return 1
     st=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
     [ "${st%% *}" = "$(id -u)" ] && [ $(( 0${st#* } & 0022 )) -eq 0 ]
@@ -88,7 +89,12 @@ storage_ok() {
     vol=$(dirname "$src")
     safe_dir "$src" && safe_dir "$vol" && safe_dir "$(dirname "$vol")"
 }
-storage_die() { die "the containers' volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)"; }
+# Exit code 3, so that the page can say what to do about it.
+storage_die() {
+    log "the containers' volume must belong to root and not be writable by others (Volumes page: owner root, mode 755); the one that isn't: $unsafe ($(stat -c 'owner %U, mode %a' "$unsafe" 2>/dev/null || echo missing))"
+    echo "the containers' volume must belong to root and not be writable by others" >&2
+    exit 3
+}
 
 # create's arguments: name dist release arch network autostart
 check_create() {
@@ -166,6 +172,8 @@ create-bg)
     [ $# -eq 6 ] || die "usage: create-bg <name> <dist> <release> <arch> <nat|lan> <0|1>"
     check_create "$@"
     exists "$1" && die "container $1 already exists"
+    # (Said now, while the page is waiting; "create" checks it again.)
+    if mountpoint -q "$LXCPATH"; then storage_ok || storage_die; fi
     case "$0" in /*) self="$0" ;; *) self="$(pwd)/$0" ;; esac
     exec systemd-run --collect --quiet "--unit=easynas-lxc-create-$1" "$self" create "$@"
     ;;
@@ -235,6 +243,7 @@ storage)
     case "$target" in "$MNT"/*) ;; *) die "bad storage target (a volume, $MNT/<filesystem>/<volume>)" ;; esac
     rest=${target#"$MNT"/}
     echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || die "bad storage target"
+    [ -d "$target" ] || die "no volume $rest"
     safe_dir "$MNT/${rest%%/*}" && safe_dir "$target" || storage_die
     for c in $(lxc-ls -1 2>/dev/null); do
         running "$c" && die "stop the running containers first ($c is running)"

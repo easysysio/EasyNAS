@@ -26,7 +26,7 @@
          <div class="form-group">
            <label><%= ($TEXT->{'vol_user_owner'}) %></label>
            <select name="user" class="form-control">
-           % foreach my $user (keys (%$users)) {
+           % foreach my $user (@$users) {
             <option><%= $user %></option>
            %}
            </select>
@@ -34,7 +34,7 @@
 	 <div class="form-group">
            <label><%= ($TEXT->{'vol_group_owner'}) %></label>
            <select name="group" class="form-control">
-           % foreach my $group (keys (%$groups)) {
+           % foreach my $group (@$groups) {
             <option><%= $group %></option>
            %}
            </select>

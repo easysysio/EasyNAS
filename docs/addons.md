@@ -74,7 +74,11 @@ After installing a language pack, select the language in **Admin → Settings**.
 2. The first time, also pick the **volume** containers are kept on (create
    one on the Volumes page if there is none). Every container goes there, so
    they survive firmware updates, which wipe the system disk; *Change* on the
-   containers page moves them all to another volume (stop them first).
+   containers page moves them all to another volume (stop them first). The
+   volume must belong to root, with no one else allowed to write: on the
+   Volumes page, owner `root`, user *read & write*, group and others *read
+   only* or *deny*. Use a volume just for containers; shares on it would be
+   read only.
 3. Downloading takes a few minutes; the list shows it as *Creating...* and
    updates by itself.
 

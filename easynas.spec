@@ -566,7 +566,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1489,6 +1489,12 @@ Polish Language for EasyNAS
     set, and the page did not show that saving had failed. Connections are
     now looked up by interface. The reset no longer touches the containers'
     bridge (lxcbr0), and the Network page no longer lists it.
+  - Volumes page: root can be picked as a volume's owner and group. The list
+    had only the NAS's own users, so the volume containers, MariaDB and iSCSI
+    ask for (owner root) could not be made there once a user existed, and
+    saving the settings of a root volume gave it to one of them. The LXC page
+    (srv-lxc 17) says what to change when it refuses a volume, and lxc.log
+    names the directory and its owner.
   - The German, Polish, Portuguese and Chinese translations cover what 2.0
     added. The update check (cron, as root) no longer goes through sudo.
   - MariaDB page (srv-mariadb 8, root-helper 13): the database list showed a

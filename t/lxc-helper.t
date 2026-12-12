@@ -103,14 +103,15 @@ for my $unsafe (["$d/mnt/pool/data", 0777, 'the volume'], ["$d/mnt/pool/data", 0
   my ($dir, $mode, $what) = @$unsafe;
   chmod $mode, $dir;
   ($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
-  is $rc, 1, "create: refused when $what is writable by others";
+  is $rc, 3, "create: refused when $what is writable by others";
+  like slurp("$d/lxc.log"), qr/the one that isn't: \Q$dir\E \(/, '...the log names the directory';
   unlike $calls, qr/lxc-create/, '...nothing downloaded';
   chmod 0755, $dir;
 }
 rename "$d/mnt/pool/data/lxc", "$d/mnt/pool/data/lxc.real";
 symlink "$d/mnt/pool/data/lxc.real", "$d/mnt/pool/data/lxc";
 ($rc, $calls) = run(qw(create web debian trixie arm64 nat 1));
-is $rc, 1, 'create: refused when lxc is a link';
+is $rc, 3, 'create: refused when lxc is a link';
 unlink "$d/mnt/pool/data/lxc";
 rename "$d/mnt/pool/data/lxc.real", "$d/mnt/pool/data/lxc";
 run(qw(delete web));
@@ -201,14 +202,17 @@ mkdir "$d/mnt/pool/odd2"; chmod 0755, "$d/mnt/pool/odd2";
 symlink "$d/etc-elsewhere", "$d/mnt/pool/odd2/lxc";
 for my $bad (qw(shared group link odd odd2)) {
   ($rc, $calls) = run('storage', "$d/mnt/pool/$bad");
-  is $rc, 1, "storage refuses a volume: $bad";
+  is $rc, ($bad =~ /^odd/ ? 1 : 3), "storage refuses a volume: $bad";
   unlike $calls, qr/^(?:cp|mount|umount) /m, '...nothing copied or mounted';
 }
 is slurp("$d/fstab"), $before, '...and the bind line is as it was';
 ok !-e "$d/etc-elsewhere", '...nothing made through the link';
 chmod 0777, "$d/mnt/pool/data2";
 ($rc) = run(qw(start web));
-is $rc, 1, 'start: refused once the volume is writable by others';
+is $rc, 3, 'start: refused once the volume is writable by others';
+($rc, $calls) = run(qw(create-bg fresh debian trixie arm64 nat 0));
+is $rc, 3, 'create-bg: refused at once too, not only in its unit';
+unlike $calls, qr/systemd-run/, '...and no unit started';
 chmod 0755, "$d/mnt/pool/data2";
 
 # ---- attach (the web terminal)
@@ -289,7 +293,7 @@ is $rc, 1, 'stop: a name is needed';
 
 ($rc, $calls) = run(qw(create-bg box debian trixie arm64 nat 1));
 is $rc, 0, 'create-bg';
-is $calls, "systemd-run --collect --quiet --unit=easynas-lxc-create-box $helper create box debian trixie arm64 nat 1\n",
+is $calls =~ s/^mountpoint .*\n//r, "systemd-run --collect --quiet --unit=easynas-lxc-create-box $helper create box debian trixie arm64 nat 1\n",
    '...runs create in its own unit, by the same script';
 for my $bad ([qw(web debian trixie arm64 nat 1)], ['../x', qw(debian trixie arm64 nat 1)], ['box', 'deb;ian', qw(trixie arm64 nat 1)],
              [qw(box debian -x arm64 nat 1)], [qw(box debian trixie i386 nat 1)], [qw(box debian trixie arm64 wifi 1)],

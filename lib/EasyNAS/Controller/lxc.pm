@@ -103,7 +103,13 @@ sub storage_vol {
 }
 
 # (The path spelled out, as in every sudo of a helper: t/sudo-calls.t looks for it.)
-sub helper (@args) { return system("/usr/bin/sudo", "/easynas/startup/lxc-helper.sh", @args) == 0 ? 1 : 0; }
+# $UNSAFE: the last one was refused over who the containers' volume belongs to.
+my $UNSAFE = 0;
+sub helper (@args) {
+  my $rc = system("/usr/bin/sudo", "/easynas/startup/lxc-helper.sh", @args);
+  $UNSAFE = ($rc >> 8) == 3 ? 1 : 0;
+  return $rc == 0 ? 1 : 0;
+}
 
 # A volume ("pool/vol") from the Volumes page, as the path lxc-helper.sh
 # takes; undef for anything else.
@@ -122,6 +128,11 @@ sub view ($self) {
   my $post   = ($self->req->method eq "POST");
   my $named  = ($name =~ $NAME_RE);
   my $T = sub ($key, $default) { $TEXT{$key} || $default };
+  # Why the helper refused: the volume's owner, or the reason given.
+  my $why = sub ($key, $default) {
+    return $T->($key, $default) unless $UNSAFE;
+    return $T->('lxc_volume_unsafe', "The containers' volume must belong to root, and nobody else may write to it. On the Volumes page, open the volume's settings and set the owner to root, and the group and others to read only. Shares on that volume become read only, so a volume just for containers is best.");
+  };
 
   ##### start / stop #####
   if ($post && $action eq "start" && $named) {
@@ -130,7 +141,7 @@ sub view ($self) {
       write_log("lxc","INFO","Container $name started");
     } else {
       $result = "fail";
-      $msg = $T->('lxc_start_failed', "The container didn't start. The reason is in /var/log/easynas/lxc.log.");
+      $msg = $why->('lxc_start_failed', "The container didn't start. The reason is in /var/log/easynas/lxc.log.");
     }
   }
   if ($post && $action eq "stop" && $named) {
@@ -176,9 +187,9 @@ sub view ($self) {
       $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a volume.');
     } elsif ($new_storage ne "" && !helper("storage", $new_storage)) {
       $result = "fail";
-      $msg = $T->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
+      $msg = $why->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
     } elsif (!helper("create-bg", $name, $dist, $rel, lxc_arch(), $net, $auto)) {   # in its own unit
-      $result = "fail"; $msg = $T->('lxc_failed', 'That did not work. See /var/log/easynas/lxc.log.');
+      $result = "fail"; $msg = $why->('lxc_failed', 'That did not work. See /var/log/easynas/lxc.log.');
     } else {
       write_log("lxc","INFO","Container storage set to $new_storage") if $new_storage ne "";
       write_log("lxc","INFO","Creating container $name from $dist $rel");
@@ -197,7 +208,7 @@ sub view ($self) {
       $result = "success"; $msg = $T->('lxc_storage_saved', 'Container storage changed.');
     } else {
       $result = "fail";
-      $msg = $T->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
+      $msg = $why->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
     }
   }
 

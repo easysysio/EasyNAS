@@ -14,7 +14,7 @@
          <div class="form-group">
            <label><%= ($TEXT->{'vol_user_owner'}) %></label>
            <select name="user" class="form-control">
-           % foreach my $user (keys (%$users)) {
+           % foreach my $user (@$users) {
 	    %if ($uowner eq $user){
 	    <option selected><%= $user %></option>
 	    %}
@@ -27,7 +27,7 @@
 	 <div class="form-group">
            <label><%= ($TEXT->{'vol_group_owner'}) %></label>
            <select name="group" class="form-control">
-           % foreach my $group (keys (%$groups)) {
+           % foreach my $group (@$groups) {
 	    %if ($gowner eq $group){
             <option selected><%= $group %></option>
 	    %}

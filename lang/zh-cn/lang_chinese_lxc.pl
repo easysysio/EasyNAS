@@ -71,6 +71,7 @@ $TEXT{'lxc_no_vol'} = "没有可用的卷。请先创建卷。";
 $TEXT{'lxc_bad_vol'} = "请选择卷。";
 $TEXT{'lxc_storage_saved'} = "容器存储已更改。";
 $TEXT{'lxc_storage_failed'} = "容器存储未更改。请先停止所有容器；参见 /var/log/easynas/lxc.log。";
+$TEXT{'lxc_volume_unsafe'} = "容器所在的卷必须属于 root，且其他任何人都不能写入。请在“卷”页面打开该卷的设置，将所有者设为 root，并将组和其他用户设为只读。该卷上的共享会因此变为只读，所以最好为容器单独使用一个卷。";
 $TEXT{'lxc_internal_warning'} = "容器位于系统盘上，固件更新会清除该盘。";
 $TEXT{'lxc_choose_volume'} = "改存到卷上";
 $TEXT{'lxc_kept_on'} = "容器保存于";

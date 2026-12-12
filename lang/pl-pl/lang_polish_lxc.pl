@@ -71,6 +71,7 @@ $TEXT{'lxc_no_vol'} = "Brak woluminów. Najpierw utwórz wolumin.";
 $TEXT{'lxc_bad_vol'} = "Wybierz wolumin.";
 $TEXT{'lxc_storage_saved'} = "Zmieniono magazyn kontenerów.";
 $TEXT{'lxc_storage_failed'} = "Nie zmieniono magazynu kontenerów. Najpierw zatrzymaj wszystkie kontenery; zobacz /var/log/easynas/lxc.log.";
+$TEXT{'lxc_volume_unsafe'} = "Wolumin kontenerów musi należeć do root i nikt inny nie może na nim zapisywać. Na stronie Woluminy otwórz ustawienia woluminu i ustaw właściciela na root, a grupę i innych na tylko odczyt. Udziały na tym woluminie będą wtedy tylko do odczytu, więc najlepszy jest osobny wolumin tylko na kontenery.";
 $TEXT{'lxc_internal_warning'} = "Kontenery są na dysku systemowym, który aktualizacja firmware czyści.";
 $TEXT{'lxc_choose_volume'} = "Przenieś na wolumin";
 $TEXT{'lxc_kept_on'} = "Kontenery są na";
