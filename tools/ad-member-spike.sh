@@ -8,16 +8,25 @@
 # how the real Directory page writes its configuration.
 #
 # This is a test harness, NOT appliance code. It changes Samba, DNS and the
-# account lookup on the machine it runs on (--undo puts them back). The domain
-# side is tools/realm-dc-spike.sh, on a VM of its own.
+# account lookup on the machine it runs on (--undo puts them back).
+#
+# Any domain controller will do (Samba on Ubuntu or Debian, Windows, or
+# tools/realm-dc-spike.sh on a VM of its own). It needs a test group and two
+# test users, one in the group and one not. On a Samba controller:
+#   samba-tool group add staff
+#   samba-tool user create alice 'Alice-P4ss!'
+#   samba-tool user create bob 'Bob-P4ss!'
+#   samba-tool group addmembers staff alice
 #
 # Usage (as root):
-#   DC_IP=192.168.1.50 ./ad-member-spike.sh --yes     join + checks
+#   DC_IP=192.168.1.50 REALM=EASYNAS.LAN ./ad-member-spike.sh --yes
+#                                                     join + checks; asks for the
+#                                                     domain administrator's password
 #   ./ad-member-spike.sh --validate-only              just the checks (after a reboot)
 #   ./ad-member-spike.sh --undo                       leave the domain, restore the files
 #
 # Tunables (env): REALM ADMIN ADMINPASS TESTUSER TESTPASS TESTGROUP DENYUSER
-#                 DENYPASS. The defaults are realm-dc-spike.sh's test accounts.
+#                 DENYPASS. The defaults are the test accounts above.
 #
 # [PASS]/[FAIL] lines must all pass. [INFO] lines are questions: either answer
 # is fine, but the design needs to know it.
@@ -33,7 +42,7 @@ DC_IP="${DC_IP:-}"
 REALM="${REALM:-EASYNAS.LAN}"
 DOMAIN="${DOMAIN:-}"                         # found from the DC
 ADMIN="${ADMIN:-Administrator}"
-ADMINPASS="${ADMINPASS:-EasyNAS-Adm1n!}"
+ADMINPASS="${ADMINPASS:-}"                   # asked for when it isn't set
 TESTUSER="${TESTUSER:-alice}"
 TESTPASS="${TESTPASS:-Alice-P4ss!}"
 TESTGROUP="${TESTGROUP:-staff}"              # TESTUSER is in it, DENYUSER isn't
@@ -61,6 +70,13 @@ step() { echo ; echo "=== $* ===" ; }
 check()  { local d="$1" ; shift ; if "$@" >/dev/null 2>&1 ; then ok "$d" ; else bad "$d" ; fi ; }
 refuse() { local d="$1" ; shift ; if "$@" >/dev/null 2>&1 ; then bad "$d" ; else ok "$d" ; fi ; }
 tell()   { local d="$1" ; shift ; if "$@" >/dev/null 2>&1 ; then info "$d: yes" ; else info "$d: NO" ; fi ; }
+
+ask_password() {
+    [ -n "$ADMINPASS" ] && return
+    [ -t 0 ] || die "set ADMINPASS, or run this in a terminal"
+    read -rsp "Password of $ADMIN in $REALM: " ADMINPASS ; echo
+    [ -n "$ADMINPASS" ] || die "no password"
+}
 
 ### ===== JOIN =====
 keep() {   # keep <file>: what it was before, once
@@ -90,6 +106,8 @@ join() {
         command -v "$c" >/dev/null || die "'$c' is missing: run this on an EasyNAS VM"
     done
     [ ! -f /var/lib/samba/private/sam.ldb ] || die "this machine is a domain controller; use another VM"
+    REALM="${REALM^^}"
+    ask_password
     mkdir -p "$STATE" ; chmod 700 "$STATE"
     for f in "$SMB_CONF" "$DIR_CONF" "$NM_CONF" "$NSS" ; do keep "$f" ; done
 
@@ -103,6 +121,9 @@ join() {
     net ads lookup -S "$DC_IP" 2>&1 | tee "$STATE/lookup"
     [ -n "$DOMAIN" ] || DOMAIN="$(sed -nE 's/^[[:space:]]*Pre-Win2k Domain:[[:space:]]*//p' "$STATE/lookup" | head -1)"
     [ -n "$DOMAIN" ] || die "no answer from a domain controller at $DC_IP"
+    local dns
+    dns="$(sed -nE 's/^[[:space:]]*Domain:[[:space:]]*//p' "$STATE/lookup" | head -1)"
+    [ -z "$dns" ] || [ "${dns^^}" = "$REALM" ] || die "the controller's domain is $dns, not $REALM: run again with REALM=${dns^^}"
     echo "realm $REALM, domain $DOMAIN, this machine $(hostname -s)"
     [ "$(hostname -s | wc -c)" -le 16 ] || die "the host name is longer than 15 characters"
     { echo "DC_IP=$DC_IP" ; echo "REALM=$REALM" ; echo "DOMAIN=$DOMAIN" ; } > "$STATE/env"
@@ -268,6 +289,7 @@ validate() {
 ### ===== UNDO =====
 undo() {
     [ -d "$STATE/orig" ] || die "nothing to undo"
+    ask_password
     PASSWD_FD=3 net ads leave -U "$ADMIN" 3< <(printf '%s' "$ADMINPASS") </dev/null
     systemctl disable --now winbind 2>/dev/null
     local f

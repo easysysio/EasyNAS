@@ -41,8 +41,8 @@ and local accounts work whether or not the domain answers.
 that name (`winbind use default domain`), while the file system's lookup takes the
 local one.
 
-**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC in a VM
-(`tools/realm-dc-spike.sh`); 2. join, leave, status and re-apply at boot in the
+**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC on
+Ubuntu; 2. join, leave, status and re-apply at boot in the
 root helper, and the Directory page; 3. Users, Groups, volume owners, web sign-in
 and file manager; 4. Samba and SSH; 5. NFS, RADIUS, FTP with TLS.
 
