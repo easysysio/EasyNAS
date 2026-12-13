@@ -1,4 +1,4 @@
-# EasyNAS 2.0
+# EasyNAS 2.0.0
 
 2.0 is a large step: a first-run wizard, a file manager in the browser,
 containers, a built-out MariaDB add-on, update channels, and a much smaller
@@ -38,7 +38,7 @@ else.
   longer work.
 - **Console menu option 4 is now Factory reset.** It deletes users, groups,
   shares and add-on settings and keeps your volumes and files (see
-  [Factory reset](administration.md#factory-reset)).
+  [Factory reset](https://easynas.org/administration/#factory-reset)).
 - **LXC is root on the appliance.** The containers are privileged, and the web
   terminal is a root shell inside one. Give the LXC add-on only to people you
   would give root.
@@ -75,6 +75,10 @@ else.
   no longer show as garbage, and going back to a language you used before
   (English after German) works.
 - **Raspberry Pi** has its own image and its own update manifest.
+- **ARM64 installer.** Generic ARM64 boards and virtual machines with UEFI
+  firmware have an install ISO, as PCs do.
+- **Secure Boot.** The x86_64 and ARM64 install ISOs start with Secure Boot on
+  or off. The x86_64 one still starts on a legacy BIOS.
 
 ## Security
 
