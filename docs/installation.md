@@ -4,15 +4,15 @@
 
 ## 1. Download
 
-The current release is **EasyNAS 2.0.0**
-([what's new](https://github.com/easysysio/EasyNAS/releases/tag/v2.0.0)).
+The current release is **EasyNAS 2.0.1**
+([what's new](https://github.com/easysysio/EasyNAS/releases/tag/v2.0.1)).
 
 | Platform | Image | Checksum |
 |---|---|---|
-| x86_64 PC | [EasyNAS.x86_64-2.0.0.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.0.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.0.install.iso.sha256) |
-| Raspberry Pi | [EasyNAS-RPi.aarch64-2.0.0.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.0.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.0.raw.xz.sha256) |
-| Generic ARM64 (UEFI) — installer | [EasyNAS.aarch64-2.0.0.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.0.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.0.install.iso.sha256) |
-| Generic ARM64 (UEFI) — flash | [EasyNAS.aarch64-2.0.0.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.0.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.0.raw.xz.sha256) |
+| x86_64 PC | [EasyNAS.x86_64-2.0.1.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.1.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.1.install.iso.sha256) |
+| Raspberry Pi | [EasyNAS-RPi.aarch64-2.0.1.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.1.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.1.raw.xz.sha256) |
+| Generic ARM64 (UEFI) — installer | [EasyNAS.aarch64-2.0.1.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.1.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.1.install.iso.sha256) |
+| Generic ARM64 (UEFI) — flash | [EasyNAS.aarch64-2.0.1.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.1.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.1.raw.xz.sha256) |
 
 To check a download, put its `.sha256` file in the same folder and run
 `sha256sum -c <file>.sha256`. Other versions are in the
