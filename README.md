@@ -45,8 +45,8 @@ compression, snapshots, and self-healing pools that survive an OS reinstall.
   an HTTPS interface (self-signed certificate generated on first boot).
 - **Console menu** — a text menu on the local console for IP/status, factory
   reset, reinstall, restart, shutdown, and a root shell.
-- **First-boot wizard** — timezone, license agreement, and network setup on the
-  very first power-on.
+- **First-boot wizard** — language, license agreement, and timezone on the very
+  first power-on (x86_64). The network starts by itself, with DHCP.
 - **Multi-architecture** — x86_64, Raspberry Pi, and generic ARM64 boards, plus a
   ready-to-run virtual-machine image.
 - **Stable & testing channels** — signed zypper repositories with automatic
@@ -86,7 +86,7 @@ Install them from the **Add-ons** page in the web interface.
    ```
 3. Boot the target machine from it. The x86_64 installer copies EasyNAS to the
    internal disk and reboots; ARM images boot directly from the written media.
-4. Complete the **first-boot wizard** (timezone, license, network).
+4. On x86_64, complete the **first-boot wizard** (language, license, timezone).
 
 ## Getting started
 
