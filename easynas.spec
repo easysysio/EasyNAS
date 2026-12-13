@@ -41,6 +41,8 @@ Provides:       easynas(user-layout)
 # lxc-helper.sh: 7 adds list, stop and create-bg (the page no longer runs lxc-ls,
 # lxc-stop or systemd-run itself) and a volume that only root can change
 Provides:       easynas(lxc-helper) = 7
+# jellyfin-helper.sh, which the sudoers rule below names
+Provides:       easynas(jellyfin-helper) = 1
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -96,7 +98,7 @@ cp easy_n_a_s.yml %{buildroot}/easynas/
 # no wildcards. A command with no arguments listed takes any (the helpers
 # check them); t/sudoers.t holds this rule to that.
 cat > %{buildroot}/etc/sudoers.d/easynas << 'EOF'
-easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh
+easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh
 EOF
 chmod 440 %{buildroot}/etc/sudoers.d/easynas
 
@@ -124,6 +126,7 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-lang-polish" summary="Polish Language for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-lang-portuguese" summary="Portuguese Language for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-dlna" summary="DLNA addon for EasyNAS" kind="package"/>
+<solvable status="not-installed" name="easynas-mm-jellyfin" summary="Jellyfin addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-lxc" summary="Virtualization addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-mariadb" summary="MariaDB addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-phpmyadmin" summary="phpMyAdmin addon for EasyNAS" kind="package"/>
@@ -365,6 +368,37 @@ RuntimeDirectory=minidlna
 ExecStart=/usr/sbin/minidlnad -f /etc/easynas/minidlna -P /run/minidlna/minidlna.pid -S
 Restart=on-failure
 RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Jellyfin: its project's container image, in Podman, all set up by
+# jellyfin-helper.sh run (which checks the volumes again each time). The rest
+# is as Podman's own units have it: it tells systemd when the container is up,
+# and its processes are in this unit's own control group.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-jellyfin.service << 'EOF'
+[Unit]
+Description=EasyNAS Jellyfin media server
+Documentation=https://jellyfin.org/docs/
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+Environment=PODMAN_SYSTEMD_UNIT=%n
+ExecStart=/easynas/startup/jellyfin-helper.sh run
+ExecStop=/easynas/startup/jellyfin-helper.sh stop
+ExecStopPost=-/easynas/startup/jellyfin-helper.sh stop
+KillMode=mixed
+Delegate=yes
+# 143: stopped, as asked
+SuccessExitStatus=143
+TimeoutStartSec=300
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
@@ -960,6 +994,55 @@ if [ "$1" = 0 ] ; then
 fi
 
 
+#### Jellyfin ####
+# Not an openSUSE package: the page downloads the project's container image
+# (startup/jellyfin-helper.sh), which Podman runs.
+%package        mm-jellyfin
+Version:        %{version}
+Release:        1
+Summary:        Jellyfin addon for EasyNAS
+Group:          easynas/addon
+Requires:       easynas >= %{version}
+Requires:       easynas(root-helper) >= 1
+Requires:       easynas(jellyfin-helper) >= 1
+Requires:       podman
+# The kernel has AppArmor on: Podman loads its container profile with it
+Requires:       apparmor-parser
+
+%description mm-jellyfin
+Jellyfin for EasyNAS: films, series, music and pictures on the NAS, in the
+browser and on TVs and phones. It runs in a container, as its own user, and
+only reads the media.
+
+%files mm-jellyfin
+/easynas/addons/jellyfin.easynas
+/easynas/lib/EasyNAS/Controller/jellyfin.pm
+/easynas/templates/easynas/jellyfin.html.ep
+/easynas/lang/en-en/lang_english_jellyfin.pl
+/easynas/lang/de-de/lang_german_jellyfin.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_jellyfin.pl
+/easynas/lang/zh-cn/lang_chinese_jellyfin.pl
+/easynas/lang/pl-pl/lang_polish_jellyfin.pl
+/usr/lib/systemd/system/easynas-jellyfin.service
+
+%pre mm-jellyfin
+/usr/bin/getent group easynas-jellyfin >/dev/null || /usr/sbin/groupadd -r easynas-jellyfin
+/usr/bin/getent passwd easynas-jellyfin >/dev/null || /usr/sbin/useradd -r -g easynas-jellyfin -d /nonexistent -s /usr/sbin/nologin easynas-jellyfin
+
+%post mm-jellyfin
+/easynas/startup/conf-perms.sh || :
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun mm-jellyfin
+# On final removal (not upgrade): no unit left running, and the image gone from
+# the volume. The library (config) stays there.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl stop easynas-jellyfin-job.service 2>/dev/null || true
+  /usr/bin/systemctl disable --now easynas-jellyfin.service 2>/dev/null || true
+  /easynas/startup/jellyfin-helper.sh remove 2>/dev/null || true
+fi
+
+
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
@@ -1108,7 +1191,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1124,7 +1207,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1140,7 +1223,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1156,7 +1239,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

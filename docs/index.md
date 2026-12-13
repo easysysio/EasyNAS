@@ -153,6 +153,7 @@ Get started
 <li><code>fs-rsyncd</code> for backups and replication</li>
 <li><code>stg-iscsi</code> for block storage a hypervisor can boot from</li>
 <li><code>mm-dlna</code> for TVs and media players</li>
+<li><code>mm-jellyfin</code> — films, series and music in the browser and on TVs (from 2.1)</li>
 </ul>
 </div>
 <div class="es-card en-group">

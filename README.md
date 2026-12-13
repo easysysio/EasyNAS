@@ -60,7 +60,7 @@ Install them from the **Add-ons** page in the web interface.
 | Category | Add-ons |
 |----------|---------|
 | **File sharing** | Samba, NFS, FTP, TFTP, rsync, SSH, File Manager |
-| **Media** | DLNA |
+| **Media** | DLNA, Jellyfin |
 | **Services** | LXC containers, MariaDB, phpMyAdmin, RADIUS |
 | **Storage** | iSCSI target |
 | **Languages** | German, Portuguese, Chinese, Polish |

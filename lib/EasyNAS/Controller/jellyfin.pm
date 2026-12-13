@@ -1,0 +1,141 @@
+package EasyNAS::Controller::Jellyfin;
+use lib '/easynas/lib/EasyNAS/Controller';
+use Mojo::Base 'Mojolicious::Controller', -signatures;
+use easynas;
+
+# Jellyfin runs in a container (easynas-jellyfin.service). Everything about it
+# that needs root is in startup/jellyfin-helper.sh: where it is kept, which
+# volumes it may read, downloading and updating it. Its own settings, library
+# and accounts are in its own web interface, on port 8096.
+
+my $msg;
+my $result;
+my $addon = get_addon_info("jellyfin");
+my $service = ($addon->{service});
+my %TEXT=get_lang_text($addon->{'name'});
+
+our $PORT = 8096;
+my $VOL_RE = qr{^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$};
+
+##### helper #####
+# LIST form, no shell. The helper's exit status: 0 done, 3 the volume Jellyfin
+# is kept on is not root's alone, anything else failed.
+sub helper {
+ return system("/usr/bin/sudo","/easynas/startup/jellyfin-helper.sh",@_) >> 8;
+}
+
+##### status #####
+# (volume => "fs/vol" or "", version => , media => [...], state => )
+sub status {
+ my %s=(volume=>"", version=>"", media=>[], state=>"idle");
+ foreach (`/usr/bin/sudo /easynas/startup/jellyfin-helper.sh status 2>/dev/null`) {
+  chomp;
+  my ($k,$v)=/^(volume|version|media|state)=(.*)$/ or next;
+  if ($k eq "media") { push @{$s{media}}, $v; } else { $s{$k}=$v; }
+ }
+ return %s;
+}
+
+##### readable #####
+# Whether Jellyfin can read the volume: it has the rights of the volume's
+# group, and of everyone (startup/jellyfin-helper.sh, "run").
+sub readable {
+ my ($vol)=@_;
+ my @st=stat(get_mount_dir()."/$vol") or return 0;
+ my ($mode,$gid)=@st[2,5];
+ return 1 if ($mode & 0005) == 0005;
+ return ($gid != 0 && ($mode & 0050) == 0050) ? 1 : 0;
+}
+
+##### view #####
+sub view ($self) {
+  if (!($self->session('is_auth'))) {
+        $self->redirect_to('login');
+        return;
+  }
+  my $action=$self->param('action') // "";
+  $msg="";
+  $result="";
+  $self->stash(addon => $addon,
+                TEXT =>\%TEXT);
+
+ if ($action eq "jellyfinon") {
+  if (service_ctl('start',$service)) {
+   service_ctl('enable',$service);
+   write_log($addon->{"name"},"INFO","Jellyfin started");
+  } else {
+   $result="fail"; $msg=$TEXT{'jellyfin_start_failed'};
+  }
+ }
+ elsif ($action eq "jellyfinoff") {
+  service_ctl('stop',$service);
+  service_ctl('disable',$service);
+  write_log($addon->{"name"},"INFO","Jellyfin stopped");
+ }
+ elsif ($action eq "install") { install($self); }
+ elsif ($action eq "setmedia") {
+  if (set_media($self)) { $result="success"; $msg=$TEXT{'jellyfin_media_saved'}; }
+ }
+ elsif ($action eq "update") {
+  my $rc=helper('update');
+  if ($rc==0) { write_log($addon->{"name"},"INFO","Jellyfin update started"); }
+  else { $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : 'jellyfin_update_failed'}; }
+ }
+
+  my %s=status();
+  my %vol=vol_info();
+  # A volume Jellyfin was given stays on the list while its pool is away, so
+  # that saving the list doesn't drop it unseen.
+  my %media=map { $_ => 1 } @{$s{media}};
+  my @volumes=sort keys %{{ map { $_ => 1 } grep({ /$VOL_RE/ } keys %vol), keys %media }};
+
+  # The address the browser used for EasyNAS, with Jellyfin's port.
+  my $host=$self->req->url->to_abs->host // "";
+  $host="[$host]" if $host =~ /:/ && $host !~ /^\[/;
+
+  $self->stash(service_active => get_service_status($service),
+	       jelly => \%s,
+	       busy => $s{state} =~ /^(?:downloading|moving)$/ ? 1 : 0,
+	       volumes => [grep { $vol{$_} } @volumes],
+	       media_volumes => \@volumes,
+	       media => \%media,
+	       unreadable => [grep { !readable($_) } sort keys %media],
+	       url => "http://$host:$PORT/",
+	       port => $PORT,
+	       result => $result,
+	       msg => $msg);
+  $self->render(template => 'easynas/jellyfin');
+}
+
+##### set_media #####
+# The ticked volumes, in place of the ones before. 1 when saved.
+sub set_media($self) {
+ my @media=@{$self->every_param('media')};
+ if (grep { !/$VOL_RE/ } @media) {
+  $result="fail"; $msg=$TEXT{'jellyfin_bad_vol'}; return 0;
+ }
+ if (helper('media',@media) != 0) {
+  $result="fail"; $msg=$TEXT{'jellyfin_media_failed'}; return 0;
+ }
+ write_log($addon->{"name"},"INFO","Jellyfin media volumes: ".(join(", ",@media) || "none"));
+ return 1;
+}
+
+##### install #####
+# The volume to keep Jellyfin on: the first one (with the media picked in the
+# same form), another one, or the same again after a download that failed.
+sub install($self) {
+ my $vol=$self->param("vol") // "";
+ if ($vol !~ $VOL_RE) {
+  $result="fail"; $msg=$TEXT{'jellyfin_bad_vol'}; return;
+ }
+ return if $self->param("first") && !set_media($self);
+ my $rc=helper('install',$vol);
+ if ($rc==0) {
+  write_log($addon->{"name"},"INFO","Jellyfin is being set up on $vol");
+ } else {
+  $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : 'jellyfin_install_failed'};
+ }
+}
+
+1;

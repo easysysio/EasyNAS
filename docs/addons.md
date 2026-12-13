@@ -31,6 +31,27 @@ updates.
 | Add-on | Provides |
 |---|---|
 | `mm-dlna` | DLNA media server (minidlna) |
+| `mm-jellyfin` | Jellyfin media server (from EasyNAS 2.1) |
+
+**Jellyfin** (from EasyNAS 2.1) shows your films, series, music and photos in
+the browser and in Jellyfin's apps for TVs and phones. On its page:
+
+1. Pick the **volume to keep it on**. Its library and the program itself (about
+   2 GB) go there. Like the one for containers, the volume must belong to root,
+   with no one else allowed to write.
+2. Tick the **volumes with media**. Jellyfin can only read them, and only what
+   everyone, or the volume's group, may read.
+3. **Download and turn on**, which takes a few minutes.
+4. **Open Jellyfin** (`http://<the NAS>:8096`) right away and create its
+   administrator account: until you do, anyone on your network can. When it
+   asks for your media, your volumes are in `/media`.
+
+It runs in a container, as a user of its own. It has its own accounts, and its
+address is plain HTTP, so use it on your own network. A graphics chip that can
+convert video is passed on to it; turn it on in Jellyfin under *Dashboard →
+Playback*. Updating EasyNAS does not update Jellyfin: its page has a button for
+that. Problems are logged in `/var/log/easynas/jellyfin.log` and in
+`journalctl -u easynas-jellyfin`.
 
 ### Services
 

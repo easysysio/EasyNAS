@@ -1,0 +1,12 @@
+<addon>
+ <name>jellyfin</name>
+ <enable>true</enable>
+ <description>jellyfin</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>multimedia</type>
+ <program>jellyfin</program>
+ <config>/etc/easynas/jellyfin.conf</config>
+ <service>easynas-jellyfin.service</service>
+ <icon>fa-film</icon>
+</addon>

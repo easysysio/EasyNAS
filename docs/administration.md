@@ -83,7 +83,8 @@ It sets back to their defaults:
 - the update channel: stable.
 
 It keeps the file systems, the volumes and everything in them (including
-MariaDB databases and LXC containers, and the volume chosen for them), the
+MariaDB databases, LXC containers and Jellyfin's library, and the volume chosen
+for them), the
 installed add-ons, the host name and the root password.
 
 Files keep the numeric owner of the deleted user or group, and a user you

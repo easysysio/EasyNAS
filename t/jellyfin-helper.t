@@ -1,0 +1,243 @@
+#!/usr/bin/perl
+# Tests for startup/jellyfin-helper.sh, which sets up and runs the Jellyfin
+# container as root: what it accepts (it comes through sudo), where it keeps
+# things, and what the container is given. Against fake podman, systemctl and
+# systemd-run commands and paths in a temp dir.
+#
+# Run: prove -v t/jellyfin-helper.t      (core Perl, a POSIX shell, GNU stat)
+use strict;
+use warnings;
+use Test::More;
+use File::Temp qw(tempdir);
+use Cwd qw(abs_path);
+use File::Basename qw(dirname);
+
+`stat -c %u / 2>&1`;
+plan skip_all => 'needs GNU stat' unless $? == 0;
+
+my $script = abs_path(dirname(__FILE__) . '/../startup/jellyfin-helper.sh');
+my $d = abs_path(tempdir(CLEANUP => 1));
+sub put { my ($f, $s) = @_; open my $fh, '>', $f or die "$f: $!"; print $fh $s; close $fh }
+sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s = <$fh>; close $fh; $s }
+mkdir "$d/$_" or die "$_: $!" for qw(bin mnt etc dri mnt/pool mnt/open);
+for my $v (qw(pool/apps pool/apps2 pool/films pool/music pool/shared open/vol)) { mkdir "$d/mnt/$v"; chmod 0755, "$d/mnt/$v" }
+chmod 0755, "$d/mnt", "$d/mnt/pool";
+chmod 0777, "$d/mnt/open", "$d/mnt/pool/shared";
+symlink "$d/mnt/pool/films", "$d/mnt/pool/link";
+
+# Every fake logs "<tool> <args>" to calls.
+my ($uid, $gid) = ($<, (split ' ', $()[0]);
+put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n[ -e $d/fail-$_ ] && exit 1\nexit 0\n") for qw(systemd-run chown);
+put("$d/bin/systemctl", <<"SH");
+#!/bin/sh
+echo "systemctl \$*" >> $d/calls
+case "\$*" in
+  *is-active*-job*) [ -e $d/job ] ;;
+  *is-active*) [ -e $d/active ] ;;
+  *) [ ! -e $d/fail-systemctl ] ;;
+esac
+SH
+put("$d/bin/podman", <<"SH");
+#!/bin/sh
+echo "podman \$*" >> $d/calls
+echo "TMPDIR=\$TMPDIR" >> $d/calls
+case "\$*" in
+  *" pull "*) [ ! -e $d/fail-pull ] || exit 125; [ ! -e $d/newer ] || echo new > $d/image ;;
+  *image.version*) echo 12.4 ;;
+  *"{{.Id}}"*) cat $d/image ;;
+esac
+exit 0
+SH
+put("$d/bin/id", "#!/bin/sh\ncase \"\$*\" in '-u easynas-jellyfin') echo $uid ;; '-g easynas-jellyfin') echo $gid ;; *) PATH=/usr/bin:/bin exec id \"\$@\" ;; esac\n");
+chmod 0755, glob("$d/bin/*");
+put("$d/image", "old\n");
+
+$ENV{EASYNAS_TEST_PATH}      = "$d/bin:$ENV{PATH}";
+$ENV{EASYNAS_MNT}            = "$d/mnt";
+$ENV{EASYNAS_JELLYFIN_CONF}  = "$d/etc/jellyfin.conf";
+$ENV{EASYNAS_JELLYFIN_STATE} = "$d/run";
+$ENV{EASYNAS_JELLYFIN_LOG}   = "$d/log";
+$ENV{EASYNAS_DRI}            = "$d/dri";
+my $conf = "$d/etc/jellyfin.conf";
+
+sub run {
+  unlink "$d/calls";
+  my $pid = open(my $o, '-|') // die "fork: $!";
+  if (!$pid) { open STDERR, '>&', \*STDOUT; exec '/bin/sh', $script, @_ }
+  my $out = do { local $/; <$o> } // '';
+  close $o;
+  return ($? >> 8, slurp("$d/calls") // '', $out);
+}
+sub status { my (undef, undef, $o) = run('status'); return $o }
+my ($rc, $calls, $out);
+
+# ---- nothing yet
+is status(), "volume=\nversion=\nstate=idle\n", 'status: nothing set up';
+($rc) = run('run');    is $rc, 1, 'run: refused without a volume';
+($rc) = run('update'); is $rc, 1, 'update: refused without a volume';
+($rc, $calls) = run('stop');   is "$rc$calls", '0', 'stop: nothing to do';
+($rc, $calls) = run('remove'); is "$rc$calls", '0', 'remove: nothing to do';
+
+# ---- refused: shape (nothing runs, nothing is saved)
+for my $bad ('', '/etc', 'pool', 'pool/', '/pool/apps', '../etc', 'pool/..', 'pool/.', 'pool/../pool', 'pool/ap ps', "pool/apps\nx",
+             "x\npool/apps", 'pool/apps/x', 'pool/$(id)', 'pool/apps;id', '-n', 'pool/-v', 'pool/apps:/etc') {
+  (my $show = $bad) =~ s/\n/\\n/g;
+  for my $cmd ('install', 'job-install', 'media') {
+    ($rc, $calls) = run($cmd, $bad);
+    ok $rc == 2 && $calls eq '', "$cmd refuses '$show'" or diag "$rc $calls";
+  }
+}
+($rc) = run('install');                             is $rc, 2, 'install: needs a volume';
+($rc) = run('install', 'pool/apps', 'pool/apps2');  is $rc, 2, '...just one';
+($rc) = run('nosuch');                              is $rc, 2, 'an unknown command';
+ok !-e $conf, 'nothing was saved';
+
+# ---- refused: a volume that isn't root's alone
+for my $v ('pool/shared', 'open/vol', 'pool/link', 'pool/none') {
+  ($rc, $calls) = run('install', $v);
+  is $rc, 3, "install: $v refused, with the exit code the page explains";
+  is $calls, '', '...nothing run';
+}
+
+# ---- the media volumes
+($rc) = run('media', 'pool/music', 'pool/films', 'pool/shared', 'pool/music');
+is $rc, 0, 'media';
+is slurp($conf), "# EasyNAS Jellyfin: written by jellyfin-helper.sh\nmedia=pool/films\nmedia=pool/music\nmedia=pool/shared\n", '...saved, each once';
+for my $v ('pool/link', 'open/vol', 'pool/none') {
+  ($rc) = run('media', $v);
+  is $rc, 1, "media: $v refused (a link, or where others could put one)";
+}
+like slurp($conf), qr/^media=pool\/films$/m, '...the list stays';
+
+# ---- the first install: queued, then done
+($rc, $calls) = run('install', 'pool/apps');
+is $rc, 0, 'install';
+like $calls, qr{^systemd-run --collect --quiet --unit=easynas-jellyfin-job\.service \Q$script\E job-install pool/apps$}m, '...in its own unit';
+put("$d/job", '');
+like status(), qr/^state=downloading$/m, 'downloading meanwhile';
+($rc) = run('install', 'pool/apps'); is $rc, 1, 'a second one is refused';
+($rc) = run('media', 'pool/films');  is $rc, 1, '...and a change of the media (the job writes the settings too)';
+unlink "$d/job";
+like status(), qr/^state=failed$/m, 'a job cut short shows as failed';
+
+($rc, $calls) = run('job-install', 'pool/apps');
+is $rc, 0, 'the job';
+my $home = "$d/mnt/pool/apps/jellyfin";
+is sprintf('%o', (stat $home)[2] & 07777), '755', 'its directory in the volume';
+is sprintf('%o', (stat "$home/$_")[2] & 07777), '700', "...$_" for qw(config cache containers tmp);
+my $pod = qr{podman --root \Q$home\E/containers --runroot \Q$d\E/run/podman --tmpdir \Q$d\E/run/libpod --storage-driver overlay};
+like $calls, qr{^$pod pull --quiet docker\.io/jellyfin/jellyfin:12$}m, 'the image goes to the volume';
+like $calls, qr{^TMPDIR=\Q$home\E/tmp$}m, '...and is unpacked there';
+unlike $calls, qr{^TMPDIR=$}m, '...always';
+like $calls, qr/^systemctl enable easynas-jellyfin\.service\nsystemctl restart easynas-jellyfin\.service$/m, 'and Jellyfin is turned on';
+is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nmedia=pool/music\nmedia=pool/shared\nstate=idle\n", 'status: all of it';
+
+# ---- what the container is given
+chmod 0750, "$d/mnt/pool/music";
+($rc, $calls) = run('run');
+is $rc, 0, 'run';
+my ($line) = $calls =~ /^($pod run .*)$/m;
+ok $line, 'podman run, from the same storage' or diag $calls;
+$line //= '';
+like $line, qr/ docker\.io\/jellyfin\/jellyfin:12$/, '...the image, with no command of ours';
+like $line, qr/ --user $uid:$gid /, 'as its own account';
+like $line, qr/ --cap-drop all /, 'with no capabilities';
+like $line, qr/ --security-opt no-new-privileges /, '...and no way to get any';
+like $line, qr/ --pull never /, 'never downloading at boot';
+like $line, qr/ --sdnotify conmon /, 'systemd is told when it is up';
+is_deeply [sort $line =~ / --volume (\S+)/g],
+  [sort "$home/config:/config", "$home/cache:/cache", map { "$d/mnt/$_:/media/$_:ro" } qw(pool/films pool/music pool/shared)],
+  'its own two directories, and the media read-only';
+unlike $line, qr/ --(?:privileged|device|cap-add|pid|ipc)\b/, 'nothing more';
+my $g = (stat "$d/mnt/pool/films")[5];
+like $line, qr/ --group-add $g /, 'with the rights of the volumes\' group' if $g;
+
+put("$d/dri/renderD128", '');
+($rc, $calls) = run('run');
+like $calls, qr{ --device \Q$d\E/dri --group-add \d+ }, 'a graphics chip is passed on';
+unlink "$d/dri/renderD128";
+
+rename "$d/mnt/pool/music", "$d/music";
+($rc, $calls) = run('run');
+is $rc, 0, 'a media volume that is missing does not stop it';
+unlike $calls, qr{pool/music}, '...it is left out';
+rename "$d/music", "$d/mnt/pool/music";
+
+# The settings file can hold anything: it is checked again.
+my $saved = slurp($conf);
+put($conf, "volume=pool/apps\nversion=12.4\nmedia=../etc\nmedia=/etc\nmedia=pool/films:/x\nmedia=pool/link\nmedia=pool/films\n");
+($rc, $calls) = run('run');
+is_deeply [$calls =~ m{ --volume (\S+:/media/\S+)}g], ["$d/mnt/pool/films:/media/pool/films:ro"], 'only real volumes are taken from the file';
+put($conf, "volume=../../etc\n");
+($rc, $calls) = run('run');
+is $rc, 1, '...and no other place to keep it';
+put($conf, $saved);
+chmod 0777, "$d/mnt/pool/apps";
+($rc, $calls) = run('run');
+ok $rc == 3 && $calls !~ /podman/, 'run: not from a volume others can change';
+chmod 0755, "$d/mnt/pool/apps";
+
+# ---- stopping
+($rc, $calls) = run('stop');
+like $calls, qr{^$pod rm --force --time 60 --ignore easynas-jellyfin$}m, 'stop';
+
+# ---- media while it runs
+put("$d/active", '');
+($rc, $calls) = run('media', 'pool/films');
+like $calls, qr/^systemctl --no-block restart easynas-jellyfin\.service$/m, 'new media: restarted';
+($rc) = run('media');
+is $rc, 0, 'no media at all';
+unlike slurp($conf), qr/^media=/m, '...saved';
+like slurp($conf), qr/^volume=pool\/apps\nversion=12\.4$/m, '...the rest kept';
+run('media', 'pool/films');
+
+# ---- updates
+($rc, $calls) = run('update');
+like $calls, qr/^systemd-run .* job-update$/m, 'update: in its own unit';
+($rc, $calls) = run('job-update');
+is $rc, 0, 'the update job';
+unlike $calls, qr/restart/, 'the same image: nothing restarted';
+put("$d/newer", '');
+($rc, $calls) = run('job-update');
+like $calls, qr/^systemctl try-restart easynas-jellyfin\.service\npodman .* image prune --force$/m, 'a new one: restarted, then the old image goes';
+put("$d/fail-pull", '');
+($rc, $calls) = run('job-update');
+is $rc, 1, 'a download that fails';
+unlike $calls, qr/restart|prune/, '...changes nothing';
+is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nstate=failed\n", '...and is said';
+unlink "$d/fail-pull";
+
+# ---- another volume
+put("$home/config/library.db", "the library\n");
+($rc, $calls) = run('install', 'pool/apps2');
+like $calls, qr/^systemd-run .* job-install pool\/apps2$/m, 'another volume';
+put("$d/job", ''); like status(), qr/^state=moving$/m, '...moving'; unlink "$d/job";
+($rc, $calls) = run('job-install', 'pool/apps2');
+is $rc, 0, 'the move';
+is slurp("$d/mnt/pool/apps2/jellyfin/config/library.db"), "the library\n", 'the library is copied';
+is slurp("$home/config/library.db"), "the library\n", '...and the old one stays';
+like $calls, qr/^systemctl stop easynas-jellyfin\.service\n.*^systemctl restart easynas-jellyfin\.service$/ms, 'stopped for it, then on again';
+like $calls, qr{^$pod image rm --all --force$}m, 'the old volume\'s image goes';
+is status(), "volume=pool/apps2\nversion=12.4\nmedia=pool/films\nstate=idle\n", 'and it is kept there now';
+put("$d/mnt/pool/apps2/jellyfin/config/library.db", "more films\n");
+unlink "$d/active";
+($rc, $calls) = run('job-install', 'pool/apps');
+is slurp("$home/config/library.db"), "more films\n", 'moved back: with the library as it is now';
+my @aside = glob "$home/config.*";
+is slurp("$aside[0]/library.db"), "the library\n", '...the older one is set aside';
+unlike $calls, qr/systemctl (?:enable|restart)/, 'one that was off stays off';
+
+# ---- a link where its directory goes
+symlink '/etc', "$d/mnt/pool/films/jellyfin";
+($rc, $calls) = run('job-install', 'pool/films');
+is $rc, 1, 'a link in the volume: refused';
+unlike $calls, qr/podman|chown|systemctl stop/, '...nothing run';
+like status(), qr{^volume=pool/apps$}m, '...and it stays where it was';
+
+# ---- removing the package
+($rc, $calls) = run('remove');
+like $calls, qr{^$pod image rm --all --force$}m, 'remove: the image goes';
+ok -e "$home/config/library.db", '...the library stays';
+like status(), qr{^volume=pool/apps\nversion=\n}m, '...and where it is';
+
+done_testing;
