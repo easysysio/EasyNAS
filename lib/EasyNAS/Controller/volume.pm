@@ -217,7 +217,8 @@ sub createvol($self) {
  }
  $user  = "root" if (!defined $user  || $user  eq "");
  $group = "root" if (!defined $group || $group eq "");
- if (!getpwnam($user) || !getgrnam($group))
+ # (defined: they give the account's number here, and root's is 0.)
+ if (!defined getpwnam($user) || !defined getgrnam($group))
  {
   $result="fail";
   $msg=$TEXT{'vol_bad_owner'} || "The owner must be an existing user and group.";
