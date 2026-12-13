@@ -45,11 +45,13 @@ unshift @INC, "$stub";
 
 # Whoever runs the test owns the directory; these say who that is.
 our ($OWNER, $GROUP);
+# As the real ones: the number alone in scalar context, and root's is 0.
+sub account { my ($id, $name) = @_; return wantarray ? (defined $id ? ($name, 'x', $id) : ()) : $id }
 BEGIN {
   *CORE::GLOBAL::getpwuid = sub { defined $OWNER ? ($OWNER) : () };
   *CORE::GLOBAL::getgrgid = sub { defined $GROUP ? ($GROUP) : () };
-  *CORE::GLOBAL::getpwnam = sub { ($_[0] // '') =~ /^(?:root|alice|zoe)$/ ? ($_[0], 'x', 1000) : () };
-  *CORE::GLOBAL::getgrnam = sub { ($_[0] // '') =~ /^(?:root|users)$/ ? ($_[0], 'x', 100) : () };
+  *CORE::GLOBAL::getpwnam = sub { my %id = (root => 0, alice => 1000, zoe => 1001); account($id{$_[0] // ''}, @_) };
+  *CORE::GLOBAL::getgrnam = sub { my %id = (root => 0, users => 100); account($id{$_[0] // ''}, @_) };
 }
 require "$root/lib/EasyNAS/Controller/volume.pm";
 
@@ -81,5 +83,20 @@ for (['zoe', 'users', 'zoe', 'users', 'a user'], ['root', 'root', 'root', 'root'
 $t->post_ok('/volume' => form => {action => 'savevol', fs => 'pool', vol => 'data', user => 'root', group => 'root',
   user_perm => 'read&write', group_perm => 'read', others_perm => 'read'})->status_is(200);
 is_deeply \@easynas::DID, [[qw(vol owner pool data root root 755)]], 'owner root, mode 755';
+
+# ...and for a new volume.
+for (['root', 'root'], ['alice', 'users']) {
+  my ($u, $g) = @$_;
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => $u, group => $g,
+    user_perm => 'read&write', group_perm => 'read', others_perm => 'deny'})->status_is(200)->element_exists('.alert-success');
+  is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new), $u, $g, '750']], "a new volume of $u:$g";
+}
+for (['nobody-here', 'users'], ['alice', 'no-such']) {
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => $_->[0], group => $_->[1]})
+    ->text_like('.alert-danger', qr/existing user and group/);
+  is_deeply \@easynas::DID, [], "$_->[0]:$_->[1]: no such account, nothing made";
+}
 
 done_testing;
