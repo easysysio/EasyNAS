@@ -257,6 +257,7 @@ sub networks_info
          }
 	 if ($_ =~ /IP4.GATEWAY/s) {
             (undef,$gateway) = split(" ",$_);
+            $gateway="" if (($gateway // "") eq "--");   # nmcli's way to say none
          }
 	 if ($_ =~ /IP4.DNS.1./s) {
             (undef,$dns1) = split(" ",$_);

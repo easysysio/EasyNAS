@@ -39,108 +39,12 @@
    <div class="form-group">
     <label><%= ($TEXT->{'network_subnet'}) %></label>
     <select class="form-control" id="subnet" name="subnet">
-     %if ($networks->{$interface}[5] eq "16") {
-      <option value="16" selected>255.255.0.0</option>
-     %}
-     %else {
-      <option value="16">255.255.0.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "17") {
-      <option value="17" selected>255.255.128.0</option>
-     %}
-     %else {
-      <option value="17">255.255.128.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "18") {
-      <option value="18" selected>255.255.192.0</option>
-     %}
-     %else {
-      <option value="18">255.255.192.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "19") {
-      <option value="19" selected>255.255.224.0</option>
-     %}
-     %else {
-      <option value="19">255.255.224.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "20") {
-      <option value="20" selected>255.255.240.0</option>
-     %}
-     %else {
-      <option value="20">255.255.240.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "21") {
-      <option value="21" selected>255.255.248.0</option>
-     %}
-     %else {
-      <option value="21">255.255.248.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "22") {
-      <option value="22" selected>255.255.252.0</option>
-     %}
-     %else {
-      <option value="22">255.255.252.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "23") {
-      <option value="23" selected>255.255.254.0</option>
-     %}
-     %else {
-      <option value="23">255.255.254.0</option>
-     %}	
-     %if ($networks->{$interface}[5] eq "24") {
-      <option value="24" selected>255.255.255.0</option>
-     %}
-     %else {
-      <option value="24">255.255.255.0</option>
-     %}
-     %if ($networks->{$interface}[5] eq "25") {
-      <option value="25" selected>255.255.255.128</option>
-     %}
-     %else {
-      <option value="25">255.255.255.128</option>
-     %}
-     %if ($networks->{$interface}[5] eq "26") {
-      <option value="26" selected>255.255.255.192</option>
-     %}
-     %else {
-      <option value="26">255.255.255.192</option>
-     %}
-     %if ($networks->{$interface}[5] eq "27") {
-      <option value="27" selected>255.255.255.224</option>
-     %}
-     %else {
-      <option value="27">255.255.255.224</option>
-     %}
-     %if ($networks->{$interface}[5] eq "28") {
-      <option value="28" selected>255.255.255.240</option>
-     %}
-     %else {
-      <option value="28">255.255.255.240</option>
-     %}
-     %if ($networks->{$interface}[5] eq "29") {
-      <option value="29 selected">255.255.255.248</option>
-     %}
-     %else {
-      <option value="29">255.255.255.248</option>
-     %}
-     %if ($networks->{$interface}[5] eq "30") {
-      <option value="30" selected>255.255.255.252</option>
-     %}
-     %else {
-      <option value="30">255.255.255.252</option>
-     %}
-     %if ($networks->{$interface}[5] eq "31") {
-     <option value="31" selected>255.255.255.254</option>
-     %}
-     %else {
-      <option value="31">255.255.255.254</option>
-     %}
-     %if ($networks->{$interface}[5] eq "32") {
-      <option value="32" selected>255.255.255.255</option>
-     %}
-     %else {
-      <option value="32">255.255.255.255</option>
-     %}
+     %# An interface with no address yet starts at the usual home network's.
+     % my $prefix = $networks->{$interface}[5] || 24;
+     % for my $p (8 .. 32) {
+     %  my $mask = join '.', unpack 'C4', pack 'N', (0xffffffff << (32 - $p)) & 0xffffffff;
+      <option value="<%= $p %>"<%= $p == $prefix ? ' selected' : '' %>><%= $mask %></option>
+     % }
      </select>
    </div>
    <div class="form-group">
@@ -167,49 +71,14 @@
 </div>
 
 <script>
+ // The address is typed in for a static one, and comes from the network for DHCP.
  const form = document.getElementById('networkedit');
  const dhcp = document.getElementById('dhcp');
- const static = document.getElementById('static');
- const ip = document.getElementById('ip');
- const subnet = document.getElementById('subnet');
- const gateway = document.getElementById('gateway');
- const dns1 = document.getElementById('dns1');
- const dns2 = document.getElementById('dns2');
- const domain = document.getElementById('domain');
+ const fields = ['ip', 'subnet', 'gateway', 'dns1', 'dns2'].map((id) => document.getElementById(id));
+ const update = () => fields.forEach((field) => { field.disabled = dhcp.checked; });
 
- if (dhcp.checked) {
-  ip.disabled = true;
-  subnet.disabled = true;
-  gateway.disabled = true;
-  dns1.disabled = true;
-  dns2.disabled = true;
-  domain.disabled = true;
- }
- if (static.checked) {
-  ip.disabled = false;
-  subnet.disabled = false;
-  gateway.disabled = false;
-  dns1.disabled = false;
-  dns2.disabled = false;
-  domain.disabled = false;
- }
-
- form.addEventListener('change', (event) => {
-  if (event.target === dhcp) {
-    ip.disabled = true;
-    subnet.disabled = true;
-    gateway.disabled = true;
-    dns1.disabled = true;
-    dns2.disabled = true;
-    domain.disabled = true;
-  } else if (event.target === static) {
-    ip.disabled = false;
-    subnet.disabled = false;
-    gateway.disabled = false;
-    dns1.disabled = false;
-    dns2.disabled = false;
-    domain.disabled = false;
-  }
-});
-
+ update();
+ form.addEventListener('change', update);
+ // Reset puts the connection type back only after this event.
+ form.addEventListener('reset', () => setTimeout(update));
 </script>
