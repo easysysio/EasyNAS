@@ -1,17 +1,22 @@
 # Installation
 
-<!-- TODO: add download links / mirror table once 2.0 images are published -->
+<!-- The versions and links under "1. Download" change with every stable release. -->
 
 ## 1. Download
 
-Get the image for your platform from the [downloads page](https://repo.easysys.io/easynas){ .md-button }
+The current release is **EasyNAS 2.0.0**
+([what's new](https://github.com/easysysio/EasyNAS/releases/tag/v2.0.0)).
 
-| Platform | File |
-|---|---|
-| x86_64 PC | `EasyNAS.x86_64-<version>.install.iso` |
-| Raspberry Pi | `EasyNAS-RPi.aarch64-<version>.raw.xz` |
-| Generic ARM64 (UEFI) — flash | `EasyNAS.aarch64-<version>.raw.xz` |
-| Generic ARM64 (UEFI) — installer | `EasyNAS.aarch64-<version>.install.iso` |
+| Platform | Image | Checksum |
+|---|---|---|
+| x86_64 PC | [EasyNAS.x86_64-2.0.0.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.0.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.x86_64-2.0.0.install.iso.sha256) |
+| Raspberry Pi | [EasyNAS-RPi.aarch64-2.0.0.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.0.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS-RPi.aarch64-2.0.0.raw.xz.sha256) |
+| Generic ARM64 (UEFI) — installer | [EasyNAS.aarch64-2.0.0.install.iso](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.0.install.iso) | [sha256](https://repo.easysys.io/easynas/stable/ISO/EasyNAS.aarch64-2.0.0.install.iso.sha256) |
+| Generic ARM64 (UEFI) — flash | [EasyNAS.aarch64-2.0.0.raw.xz](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.0.raw.xz) | [sha256](https://repo.easysys.io/easynas/stable/RAW/EasyNAS.aarch64-2.0.0.raw.xz.sha256) |
+
+To check a download, put its `.sha256` file in the same folder and run
+`sha256sum -c <file>.sha256`. Other versions are in the
+[download folders](https://repo.easysys.io/easynas/).
 
 ## 2. Install
 

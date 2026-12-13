@@ -285,7 +285,7 @@ Get started
 <p class="es-cta-text">Two disks and a spare box are enough for a mirrored pool with snapshots and network shares. Free software under the GPL v3, developed in the open.</p>
 </div>
 <div class="es-cta-actions">
-<a class="es-btn es-btn--primary es-btn--lg" href="https://repo.easysys.io/easynas" target="_blank" rel="noopener noreferrer">Download</a>
+<a class="es-btn es-btn--primary es-btn--lg" href="installation/#1-download">Download</a>
 <a class="es-btn es-btn--on-dark es-btn--lg" href="https://github.com/easysysio/EasyNAS" target="_blank" rel="noopener noreferrer">GitHub</a>
 </div>
 </div>

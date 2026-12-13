@@ -75,7 +75,7 @@ Install them from the **Add-ons** page in the web interface.
 
 ## Installation
 
-1. Download the image for your platform from **[repo.easysys.io/easynas](https://repo.easysys.io/easynas)**.
+1. Download the image for your platform from the **[installation page](https://easynas.org/installation/#1-download)**.
 2. Write it to a USB stick or disk:
    ```bash
    # x86_64 installer ISO
