@@ -7,14 +7,19 @@
     <label><%= $interface %></label>
    </div>
    <BR>
-   <form role="form" id="networkedit" method="post" action="/network">
+   <div class="alert alert-info" id="moving" hidden>
+    <i class="fa fa-spinner fa-spin"></i>
+    <span id="moving-static" hidden><%= ($TEXT->{'network_moving'}) %> <a id="moving-link"></a><BR><%= ($TEXT->{'network_moving_sign_in'}) %></span>
+    <span id="moving-dhcp" hidden><%= ($TEXT->{'network_moving_dhcp'}) %></span>
+   </div>
+   <form role="form" id="networkedit" method="post" action="/network" data-here="<%= $here %>">
    <input type=hidden name="interface" value="<%= $interface %>">
    <input type=hidden name="action" value="save">
    <div class="form-group">
    <label><%= ($TEXT->{'network_connection_type'}) %></label>
     <BR> 
     <label class="radio-inline">
-     %if ($networks->{$interface}[10] eq "manual") {
+     %if (($networks->{$interface}[10] // "") eq "manual") {
       <input type="radio" name="network" id="static" value="manual" checked>
      %}
      %else {
@@ -23,7 +28,7 @@
      <%= ($TEXT->{'network_static'}) %>
     </label>
     <label class="radio-inline">
-     %if ($networks->{$interface}[10] eq "auto") {
+     %if (($networks->{$interface}[10] // "") eq "auto") {
       <input type="radio" name="network" id="dhcp" value="auto" checked>
      %}
      %else {
@@ -81,4 +86,38 @@
  form.addEventListener('change', update);
  // Reset puts the connection type back only after this event.
  form.addEventListener('reset', () => setTimeout(update));
+
+ // When this page was opened at the address being changed, the NAS is gone from
+ // it before it can answer. So the form is sent from here, and the page goes to
+ // the new address itself. Any other change is an ordinary form.
+ const MOVE_AFTER = 8000;   // ms: for the NAS to take the new address
+ const here = form.dataset.here;
+ form.addEventListener('submit', (event) => {
+  const address = document.getElementById('ip').value.trim();
+  if (!here || (!dhcp.checked && (address === here || !/^\d{1,3}(\.\d{1,3}){3}$/.test(address)))) return;
+  event.preventDefault();
+  const body = new URLSearchParams(new FormData(form));
+  const target = dhcp.checked ? null
+   : location.protocol + '//' + address + (location.port ? ':' + location.port : '') + '/network';
+  let moved;
+  if (target) {
+   const link = document.getElementById('moving-link');
+   link.href = target;
+   link.textContent = target;
+   moved = setTimeout(() => location.assign(target), MOVE_AFTER);
+  }
+  document.getElementById(target ? 'moving-static' : 'moving-dhcp').hidden = false;
+  document.getElementById('moving').hidden = false;
+  form.hidden = true;
+  // An answer does come when the change was refused, or DHCP gave the same address.
+  // (form.action would be the field of that name.)
+  fetch(form.getAttribute('action'), {method: 'POST', body: body}).then((r) => r.text()).then((html) => {
+   const saved = new DOMParser().parseFromString(html, 'text/html').getElementById('network-saved');
+   if (target && saved) return;
+   clearTimeout(moved);
+   document.open();
+   document.write(html);
+   document.close();
+  }).catch(() => {});
+ });
 </script>

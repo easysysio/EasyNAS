@@ -37,8 +37,13 @@ sub view ($self) {
   if (defined $action && $action eq "editmenu") {
    my $interface=$self->param("interface");
    my %networks=networks_info();
+   # The browser came in on this interface's own address: changing it cuts the
+   # page off before the answer, so the page follows the NAS by itself.
+   my $address=($networks{$interface // ""} // [])->[4] // "";
+   (my $reached=$self->tx->local_address // "") =~ s/^::ffff://i;
    $self->stash(networks => \%networks,
-	        interface => $interface);
+	        interface => $interface,
+	        here => ($address ne "" && $address eq $reached) ? $address : "");
    $self->render(template => 'easynas/network_edit');
    return;
   }

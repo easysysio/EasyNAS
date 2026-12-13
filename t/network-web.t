@@ -56,7 +56,7 @@ for my $if (qw(eth0 eth1 eth2)) {
   # An element the script can't find stops it, and the fields stay locked.
   my $page = $t->tx->res->dom;
   my $script = $page->find('script')->map('all_text')->join("\n")->to_string;
-  my @ids = $script =~ /getElementById\('([^']+)'\)/g;
+  my @ids = $script =~ /document\.getElementById\('([^']+)'\)/g;
   my ($list) = $script =~ /const fields = \[([^\]]*)\]/;
   push @ids, ($list // '') =~ /'([^']+)'/g;
   ok @ids >= 7, "$if: the script's elements found";
@@ -72,9 +72,22 @@ is_deeply $mask->(), ['255.255.255.248'], 'a /29 is shown as one';
 $t->get_ok('/network?action=editmenu&interface=eth2');
 is_deeply $mask->(), ['255.255.255.0'], 'no address yet: the usual mask';
 
+# The page follows the NAS only when it was opened at the address being changed
+# (the test's own connection is to 127.0.0.1).
+$t->get_ok('/network?action=editmenu&interface=eth0')->element_exists('form[data-here=""]', 'opened at another address: an ordinary form');
+{
+  local $easynas::NET{eth0}[4] = '127.0.0.1';
+  $t->get_ok('/network?action=editmenu&interface=eth0')->element_exists('form[data-here="127.0.0.1"]', 'opened at this one: the page follows');
+  $t->text_like('#moving-static', qr/new one in a few seconds/)->element_exists('#moving[hidden]', '...and says so only when it does');
+}
+for my $bad ('', 'nope') {
+  $t->get_ok("/network?action=editmenu&interface=$bad")->element_exists('form[data-here=""]', "no such interface ('$bad')");
+}
+
 @easynas::DID = ();
 $t->post_ok('/network' => form => {action => 'save', interface => 'eth0', network => 'manual',
-  ip => '192.168.1.50', subnet => 24, gateway => '192.168.1.1', dns1 => '192.168.1.1', dns2 => ''})->status_is(200);
+  ip => '192.168.1.50', subnet => 24, gateway => '192.168.1.1', dns1 => '192.168.1.1', dns2 => ''})->status_is(200)
+  ->element_exists('#network-saved', 'the answer says it was saved, where the script looks for it');
 $t->post_ok('/network' => form => {action => 'save', interface => 'eth0', network => 'auto'})->status_is(200);
 is_deeply \@easynas::DID, [[qw(net eth0 manual 192.168.1.50 24 192.168.1.1 192.168.1.1 -)], [qw(net eth0 auto)]],
   'static and DHCP, as the root helper takes them';
