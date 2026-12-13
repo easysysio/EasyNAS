@@ -16,7 +16,7 @@
 #   ./realm-dc-spike.sh --validate-only       just re-run the checks (post-reboot)
 #
 # Tunables (env): REALM DOMAIN ADMINPASS FORWARDER TESTUSER TESTPASS TESTGROUP
-#                 UID_BASE GID_BASE
+#                 DENYUSER DENYPASS UID_BASE GID_BASE
 #
 # What it proves (the two risks the design flags):
 #   1. internal DNS coexists with NetworkManager and survives a reboot
@@ -34,6 +34,8 @@ FORWARDER="${FORWARDER:-1.1.1.1}"            # upstream DNS the DC forwards to
 TESTUSER="${TESTUSER:-alice}"
 TESTPASS="${TESTPASS:-Alice-P4ss!}"
 TESTGROUP="${TESTGROUP:-staff}"
+DENYUSER="${DENYUSER:-bob}"                  # not in TESTGROUP (ad-member-spike.sh)
+DENYPASS="${DENYPASS:-Bob-P4ss!}"
 UID_BASE="${UID_BASE:-10000}"                # RFC2307 uidNumber for the test user
 GID_BASE="${GID_BASE:-10000}"                # RFC2307 gidNumber for Domain Users
 GID_STAFF="${GID_STAFF:-10001}"
@@ -190,6 +192,9 @@ EOF
         --login-shell=/bin/bash --unix-home="/home/$TESTUSER" \
         || echo "[WARN] user create with RFC2307 flags failed -- check samba-tool version"
     samba-tool group addmembers "$TESTGROUP" "$TESTUSER" 2>/dev/null
+    samba-tool user create "$DENYUSER" "$DENYPASS" \
+        --uid-number="$((UID_BASE + 1))" --gid-number="$GID_BASE" \
+        || echo "[WARN] could not create $DENYUSER"
 }
 
 ### ===== VALIDATE =====

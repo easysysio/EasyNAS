@@ -1,15 +1,50 @@
 # EasyNAS Identity / Directory Design
 
-Status: **Parked** — the service plane (realm add-on, AD DC / AD join / LDAP
-backends) was removed while the core is stabilized. Users and groups are local
-accounts only; the management plane (§2) is unchanged. To bring it back, revert
-the commit that removed it (`git log -- lib/EasyNAS/Controller/realm.pm`) and
-resume from §7 / §10. `tools/realm-dc-spike.sh` is kept for that.
+Status: **In progress for 2.1, Active Directory member only** (§0). The first
+version of the service plane (realm add-on, AD DC / AD join / LDAP backends,
+§3 onwards) was removed before 2.0 and is history: `git show 0f3a5e4`. The
+management plane (§2) is unchanged.
 Author: Yariv Hakim
 
 How EasyNAS manages the appliance administrator and the users that access
 services, and how that fits the immutable-OS model (see
 [immutable-design.md](immutable-design.md)).
+
+---
+
+## 0. 2.1: join an Active Directory domain
+
+**Scope.** EasyNAS joins an existing AD domain as a member. Not in 2.1: hosting a
+domain controller, plain LDAP servers (Samba can't check a password against
+one), several domains.
+
+**What it gives.** Domain users and groups next to the local ones, read-only, for
+Samba, SSH/SFTP, web sign-in and the file manager, volume owners, NFS ownership
+and RADIUS; FTP once it has TLS. rsync only over SSH. MariaDB and iSCSI keep
+accounts of their own; DLNA, TFTP and LXC have no user sign-in. The web `admin`
+and local accounts work whether or not the domain answers.
+
+**What changes from the removed version:**
+
+- Everything goes through `easynas-root`, which checks its arguments. The join
+  password comes on stdin, never as an argument.
+- `smb.conf` is not rewritten. The member settings are in a file of their own,
+  included at the end of `[global]`, so shares and other settings stay.
+- Ids are 1000000 + the account's RID (winbind `rid`): the same after a
+  reinstall, and clear of the local accounts' 1000-64999. Every place that checks
+  that range has to know the second one.
+- DNS goes through NetworkManager's global DNS, not a hand-written `resolv.conf`.
+- Only ids in the domain's range may sign in through winbind, so a domain account
+  named `root` or `easynas` never becomes the local one.
+
+**To watch:** a share's `@group` means the domain's group where both have one of
+that name (`winbind use default domain`), while the file system's lookup takes the
+local one.
+
+**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC in a VM
+(`tools/realm-dc-spike.sh`); 2. join, leave, status and re-apply at boot in the
+root helper, and the Directory page; 3. Users, Groups, volume owners, web sign-in
+and file manager; 4. Samba and SSH; 5. NFS, RADIUS, FTP with TLS.
 
 ---
 
