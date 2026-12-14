@@ -41,26 +41,11 @@ sub view ($self) {
   }
   my $action=$self->param('action') // "";
 
-  # Progress for the update banner every page shows while the queue runs (see
-  # layouts/default.html.ep): a percentage from zypper's step counters in
-  # update.log -- "Retrieving package ... (n/m)" is the download half (0-50%),
-  # "( n/m) Installing:" the install half (50-100%). The worker appends to the
-  # log, so the last counters in it are the running op's.
+  # Polled by the update banner every page shows while the queue runs (see
+  # layouts/default.html.ep), which also passes it on to this page's tiles.
   if ($action eq "progress") {
-    my $state = get_update_state();
-    my ($pct,$phase) = (0,"");
-    if ($state eq "updating") {
-      my $log = "";
-      if (open(my $fh, '<', '/var/log/easynas/update.log')) { local $/; $log = <$fh> // ""; close $fh; }
-      my ($r_n,$r_m,$i_n,$i_m);
-      while ($log =~ /Retrieving(?: package)?:?\s+\S+\s+\(\s*(\d+)\/(\d+)\)/g) { ($r_n,$r_m)=($1,$2); }
-      while ($log =~ /\(\s*(\d+)\/(\d+)\)\s+Installing:/g)                    { ($i_n,$i_m)=($1,$2); }
-      if    (defined $i_n && $i_m) { $pct = 50 + int($i_n / $i_m * 50); $phase = "installing";  }
-      elsif (defined $r_n && $r_m) { $pct = int($r_n / $r_m * 50);      $phase = "downloading"; }
-      else                         { $pct = 3;                          $phase = "preparing";   }
-      $pct = 99 if ($pct > 99);   # 100% only when the state flips off "updating"
-    }
-    $self->render(json => { state => $state, percent => $pct, phase => $phase });
+    my %finished = finished_ops();
+    $self->render(json => { %{update_progress()}, queue => { %finished, queue_state() } });
     return;
   }
 
@@ -139,14 +124,14 @@ sub view ($self) {
   else                 { push @{$by_cat{"easynas"}},$etile; }
  }
  # Per-package queue state (installing/updating/waiting) for the tile badges;
- # the page auto-refreshes while anything is queued.
+ # the banner's polling keeps them current.
  my %qstate = queue_state();
  $self->stash(result => $result,
               msg => $msg,
               updates => \@updates,
               by_cat => \%by_cat,
               qstate => \%qstate,
-              qactive => (scalar keys %qstate ? 1 : 0));
+              qactive => ((%qstate || get_update_state() eq 'updating') ? 1 : 0));
  $self->render(template => 'easynas/addons');
 }
 
@@ -182,16 +167,29 @@ sub start_worker {
 }
 
 # Per-package queue state for the grid: package -> "installing"/"updating"
-# (the one running now) or "waiting" (still queued). Empty when idle.
+# (the one running now) or "waiting" (still queued). Empty when idle. The last
+# op stays in addonq.cur while the web interface restarts: not running anymore.
 sub queue_state {
  my %st;
- if (open(my $c,'<','/run/easynas/addonq.cur')) {
+ my $finished=0;
+ if (open(my $d,'<',"$easynas::UPDATE_RUN/addonq.done")) { $finished++ while <$d>; close $d; }
+ if (open(my $c,'<',"$easynas::UPDATE_RUN/addonq.cur")) {
   my $l=<$c>; close $c;
-  if (defined $l && $l=~/^(\w+)\t(\S+)/) { $st{$2}=($1 eq 'install')?'installing':'updating'; }
+  if (defined $l && $l=~/^(\w+)\t(\S+)(?:\t\d+\t(\d+))?/ && $finished <= ($3 // 0)) { $st{$2}=($1 eq 'install')?'installing':'updating'; }
  }
- if (open(my $q,'<','/run/easynas/addonq')) {
+ if (open(my $q,'<',"$easynas::UPDATE_RUN/addonq")) {
   while (my $l=<$q>) { $st{$2}||='waiting' if ($l=~/^(\w+)\t(\S+)/); }
   close $q;
+ }
+ return %st;
+}
+
+# What the running queue has finished so far: package -> "done" or "failed".
+sub finished_ops {
+ my %st;
+ if (open(my $d,'<',"$easynas::UPDATE_RUN/addonq.done")) {
+  while (my $l=<$d>) { $st{$1}=$2 if ($l=~/^(\S+)\t(done|failed)$/); }
+  close $d;
  }
  return %st;
 }
@@ -248,7 +246,7 @@ sub update_all($self) {
 # Queue the install; the worker (startup/addon-worker.sh) processes the queue
 # one op at a time in click order. The page returns immediately -- the grid
 # shows this tile "installing" (or "waiting" behind another op) and the global
-# banner shows overall progress; both refresh until the queue drains.
+# banner shows overall progress; both follow it until the queue drains.
 sub install_addon($self) {
  my $package=$self->param("package");
  # The package name reaches a root command -- whitelist its shape.

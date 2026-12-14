@@ -15,16 +15,25 @@
 # /etc/easynas: easynas makes files there, and could leave a link where root
 # is about to write.
 #   addonq      pending ops, one "<op>\t<package>" line per op, in order
-#   addonq.cur  the op currently running (absent when idle)
-#   update.status  "updating" while the queue is active (drives the banner)
+#   addonq.cur  the op currently running (absent when idle):
+#               "<op>\t<package>\t<size of update.log when it started>\t<ops
+#               done before it>", for update_progress() in easynas.pm
+#   addonq.done the ops this run has finished, "<package>\t<done|failed>"
+#   update.status  "updating" while the queue is active (drives the banner),
+#               until the web interface has been restarted: a page reloads once
+#               when it goes, and by then there is something to answer it
 # The catalog (<package>.addon, easynas.updates) is in /etc/easynas/addons,
 # root's too.
 set -u
-DIR=/run/easynas
+DIR=${EASYNAS_ADDONQ_DIR:-/run/easynas}
 QUEUE="$DIR/addonq"
 CUR="$DIR/addonq.cur"
-LOG=/var/log/easynas/update.log
-ADDONDIR=/etc/easynas/addons
+DONE="$DIR/addonq.done"
+LOG=${EASYNAS_UPDATE_LOG:-/var/log/easynas/update.log}
+ADDONDIR=${EASYNAS_ADDONS_DIR:-/etc/easynas/addons}
+SYSTEMCTL=${EASYNAS_SYSTEMCTL:-/usr/bin/systemctl}
+# The progress bar reads zypper's output, so it has to be in English.
+export LC_ALL=C.UTF-8
 mkdir -p -m 0755 "$DIR"
 
 valid_pkg() { case "$1" in easynas|easynas-[a-z0-9-]*) return 0 ;; *) return 1 ;; esac; }
@@ -47,10 +56,17 @@ flock -n 9 || exit 0
 repo=EasyNAS
 zypper --quiet lr -E 2>/dev/null | grep -q '\bEasyNAS_Beta\b' && repo=EasyNAS_Beta
 
+# Take the next op. It is in addonq.cur before it leaves the queue, so whoever
+# counts the two never finds an op missing.
+finished=0
 pop() {
     ( flock 8
       [ -s "$QUEUE" ] || exit 1
-      head -n1 "$QUEUE"
+      next=$(head -n1 "$QUEUE")
+      size=$(wc -c < "$LOG" 2>/dev/null | tr -d ' ')
+      printf '%s\t%s\t%s\n' "$next" "${size:-0}" "$finished" > "$CUR.new"
+      mv -f "$CUR.new" "$CUR"
+      printf '%s\n' "$next"
       tail -n +2 "$QUEUE" > "$QUEUE.new" 2>/dev/null
       mv -f "$QUEUE.new" "$QUEUE" 2>/dev/null
     ) 8>>"$QUEUE.lock"
@@ -62,15 +78,16 @@ pop() {
 # loads only at startup -- so without the restart an updated addon keeps running
 # its OLD code and typically breaks.
 did_change=0
+rm -f "$DONE"
 
 while :; do
+  while :; do
     line=$(pop) || break
     [ -n "$line" ] || break
     op=${line%%	*}
     pkg=${line#*	}
     valid_pkg "$pkg" || continue
 
-    printf '%s\t%s\n' "$op" "$pkg" > "$CUR"
     echo updating > "$DIR/update.status"
 
     if [ "$op" = "install" ]; then
@@ -83,26 +100,35 @@ while :; do
         zypper -n --gpg-auto-import-keys update "$pkg" $extra >>"$LOG" 2>&1
     fi
     rc=$?
-    if [ "$rc" -ne 0 ]; then
-        echo "[addon-worker] $op $pkg failed (rc=$rc)" >>"$LOG"
-    else
+    # Installed all the same: a reboot or zypper restart is advised (102, 103),
+    # another repository was skipped (106), a package's script failed (107).
+    case "$rc" in 0|102|103|106|107) result=done ;; *) result=failed ;; esac
+    [ "$rc" -eq 0 ] || echo "[addon-worker] $op $pkg: zypper ended with $rc ($result)" >>"$LOG"
+    if [ "$result" = done ]; then
         did_change=1
         [ "$pkg" = easynas-srv-phpmyadmin ] &&
-            /usr/bin/systemctl try-restart easynas-phpmyadmin-fpm.service easynas-phpmyadmin.service
+            "$SYSTEMCTL" try-restart easynas-phpmyadmin-fpm.service easynas-phpmyadmin.service
     fi
 
     # Reflect the new state: refresh this addon's info and the pending-update
     # list so the grid and the sidebar badge are correct on the next reload.
     zypper --xmlout info "$pkg" > "$ADDONDIR/$pkg.addon" 2>/dev/null
     zypper --quiet --xmlout lu -a --repo "$repo" > "$ADDONDIR/easynas.updates" 2>/dev/null
+    printf '%s\t%s\n' "$pkg" "$result" >> "$DONE"
+    finished=$((finished + 1))
+  done
+
+  # Restart the web app once, after the whole queue drains, if anything
+  # installed or updated -- so new routes register AND updated controller/
+  # template code is actually loaded (Mojolicious reads controllers only at
+  # startup). This worker runs in its own transient systemd unit (systemd-run
+  # --collect), so it survives the restart and still exits cleanly.
+  [ "$did_change" = 1 ] && "$SYSTEMCTL" restart easynas.service
+  did_change=0
+
+  # An op queued meanwhile: its own worker left at the drain-lock above.
+  [ -s "$QUEUE" ] || break
 done
 
-# Queue drained: clear the current-op and the banner flag.
-rm -f "$CUR" "$DIR/update.status"
-
-# Restart the web app once, after the whole queue drains, if anything installed
-# or updated -- so new routes register AND updated controller/template code is
-# actually loaded (Mojolicious reads controllers only at startup). This worker
-# runs in its own transient systemd unit (systemd-run --collect), so it survives
-# the restart and still exits cleanly.
-[ "$did_change" = 1 ] && /usr/bin/systemctl restart easynas.service
+# All done: clear the current op and the banner flag.
+rm -f "$CUR" "$DONE" "$DIR/update.status"

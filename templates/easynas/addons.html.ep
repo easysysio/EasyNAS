@@ -1,5 +1,16 @@
 % layout 'default';
 
+%# A queued package's badge. The script at the end keeps it current.
+% my %qlook = (waiting    => ['default', 'fa-clock-o',           'Waiting'],
+%              installing => ['info',    'fa-spinner fa-spin',   'Installing'],
+%              updating   => ['info',    'fa-spinner fa-spin',   'Updating'],
+%              done       => ['success', 'fa-check',             'Done'],
+%              failed     => ['danger',  'fa-times',             'Failed']);
+% my $badge = begin
+% my ($pkg, $qs) = @_;
+<span class="addon-q label label-<%= $qlook{$qs}[0] %>" data-pkg="<%= $pkg %>" data-state="<%= $qs %>" style="display:inline-block;margin-top:4px"><i class="fa <%= $qlook{$qs}[1] %>"></i> <%= ($TEXT->{"addons_q_$qs"} || $qlook{$qs}[2]) %></span>
+% end
+
 %if ($result eq "fail"){
 <div class="alert alert-danger alert-dismissible">
  <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
@@ -66,9 +77,7 @@
    <div><small class="text-muted"><%= ($TEXT->{"addons_$a->{cat}"} || ucfirst $a->{cat}) %></small></div>
    <div><small><%= $a->{version} %> &rarr; <b><%= $a->{newver} %></b></small></div>
 % if (my $qs = $qstate->{$a->{pkg}}) {
-   <span class="label label-<%= $qs eq 'waiting' ? 'default' : 'info' %>" style="display:inline-block;margin-top:4px">
-    <i class="fa <%= $qs eq 'waiting' ? 'fa-clock-o' : 'fa-spinner fa-spin' %>"></i>
-    <%= ($TEXT->{"addons_q_$qs"} || ($qs eq 'waiting' ? 'Waiting' : $qs eq 'installing' ? 'Installing' : 'Updating')) %></span>
+   <%= $badge->($a->{pkg}, $qs) %>
 % } else {
    <a data-post class="btn btn-success btn-xs" style="margin-top:4px"
       onclick="return easynasBusy(this,'<%= ($TEXT->{'addons_updating_one'} || 'Updating') %>')"
@@ -104,9 +113,7 @@
    <div><small class="text-muted"><%= ($TEXT->{'addons_notinst'} || 'not installed') %></small></div>
 % }
 % if (my $qs = $qstate->{$a->{pkg}}) {
-   <span class="label label-<%= $qs eq 'waiting' ? 'default' : 'info' %>" style="display:inline-block;margin-top:4px">
-    <i class="fa <%= $qs eq 'waiting' ? 'fa-clock-o' : 'fa-spinner fa-spin' %>"></i>
-    <%= ($TEXT->{"addons_q_$qs"} || ($qs eq 'waiting' ? 'Waiting' : $qs eq 'installing' ? 'Installing' : 'Updating')) %></span>
+   <%= $badge->($a->{pkg}, $qs) %>
 % } elsif ($a->{installed}) {
 %   if (!$a->{core}) {
 %     if ($a->{program} ne "") {
@@ -169,10 +176,21 @@
 </style>
 
 <script>
+// Stay at the same place in the grid when the page loads again.
+function keepScroll(){ try { sessionStorage.setItem('addons-scroll', window.scrollY); } catch (e) {} }
+document.addEventListener('DOMContentLoaded', function () {
+  try {
+    var y = sessionStorage.getItem('addons-scroll');
+    sessionStorage.removeItem('addons-scroll');
+    if (y) window.scrollTo(0, +y);
+  } catch (e) {}
+});
+
 // Flip an action button to a spinner + label and block re-clicks while the
 // page navigates to run the (synchronous) zypper action. Returns true so the
 // link's navigation still proceeds.
 function easynasBusy(el,label){
+  keepScroll();
   el.innerHTML='<i class="fa fa-spinner fa-spin"></i> '+label;
   el.style.pointerEvents='none';
   el.classList.add('disabled');
@@ -198,9 +216,27 @@ document.addEventListener('click', function(e){
 </script>
 
 % if ($qactive) {
+%# What a badge can become: the script copies from these.
+<div id="addon-q-looks" style="display:none">
+% for my $qs (sort keys %qlook) {
+ <%= $badge->('', $qs) %>
+% }
+</div>
 <script>
-// An install/update queue is running: refresh so each tile's badge tracks
-// waiting -> installing -> done as the worker drains the queue.
-setTimeout(function(){ location.replace(location.pathname + location.search); }, 4000);
+// An install/update queue is running: the banner's polling says how each
+// package stands, and the badges follow it in place. The page loads again
+// once, when everything is done, with the new versions and menu.
+document.addEventListener('easynas-update', function (e) {
+  if (e.detail.state !== 'updating') { setTimeout(function () { keepScroll(); location.replace(location.pathname); }, 1000); return; }
+  document.querySelectorAll('.addon-q').forEach(function (b) {
+    var now = (e.detail.queue || {})[b.dataset.pkg];
+    if (!b.dataset.pkg || !now || now === b.dataset.state) return;
+    var look = document.querySelector('#addon-q-looks [data-state="' + now + '"]');
+    if (!look) return;
+    b.className = look.className;
+    b.innerHTML = look.innerHTML;
+    b.dataset.state = now;
+  });
+});
 </script>
 % }

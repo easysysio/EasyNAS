@@ -9,7 +9,7 @@
  my @menu = get_menu();
  # Only surface the update banner to a signed-in admin (the login page uses
  # this layout too).
- my $update_state = $username ? get_update_state() : "";
+ my $update = $username ? update_progress() : { state => "" };
  # Pending EasyNAS package updates, for the sidebar Addons badge.
  my $addon_updates = $username ? get_update_count() : 0;
 
@@ -206,34 +206,54 @@
                 <div class="container-fluid">
 
 %# ---- global system-update banner (shown on every page) ----
-% if ($update_state eq "updating") {
-                    <div class="alert alert-info" style="margin-top:40px">
+% if ($update->{state} eq "updating") {
+                    <div class="alert alert-info" id="upd-banner" style="margin-top:40px">
                       <i class="fa fa-spinner fa-spin"></i>
                       <%= ($TEXT->{'firmware_updating'} || 'System update running in the background...') %>
                       <span id="upd-phase" class="text-muted"></span>
                       <div class="progress" style="margin:8px 0 0">
                         <div id="upd-bar" class="progress-bar progress-bar-striped active"
                              role="progressbar" aria-valuemin="0" aria-valuemax="100"
-                             style="width:3%;min-width:2.5em">0%</div>
+                             aria-valuenow="<%= $update->{percent} %>"
+                             style="width:<%= $update->{percent} %>%;min-width:2.5em"><%= $update->{percent} %>%</div>
                       </div>
                     </div>
                     <script>
-                    // While updating, poll the progress endpoint to drive the
-                    // bar, and reload once the queue has drained.
-                    (function poll(){
+                    // While updating, ask how far it is and move the bar, which
+                    // only ever goes forward. The page itself stays as it is,
+                    // also at the end, so a form being filled in isn't lost: the
+                    // banner just goes. A page that shows the queue (Add-ons)
+                    // listens for the "easynas-update" event.
+                    document.addEventListener('DOMContentLoaded', function () {
                       var PHASE={downloading:'<%= ($TEXT->{'firmware_phase_down'} || 'downloading') %>',
                                  installing:'<%= ($TEXT->{'firmware_phase_inst'} || 'installing') %>',
                                  preparing:'<%= ($TEXT->{'firmware_phase_prep'} || 'preparing') %>'};
-                      fetch('/addons?action=progress').then(function(r){return r.json();}).then(function(d){
-                        if (d.state !== 'updating') { location.replace(location.pathname + location.search); return; }
-                        var b=document.getElementById('upd-bar');
-                        if (b) { b.style.width=d.percent+'%'; b.textContent=d.percent+'%';
-                                 b.setAttribute('aria-valuenow',d.percent); }
-                        var p=document.getElementById('upd-phase');
-                        if (p) p.textContent='('+(PHASE[d.phase]||d.phase)+')';
-                        setTimeout(poll, 3000);
-                      }).catch(function(){ setTimeout(poll, 5000); });
-                    })();
+                      var bar=document.getElementById('upd-bar'), at=<%= $update->{percent} %>;
+                      function show(pct){
+                        at=Math.max(at,pct);
+                        bar.style.width=at+'%'; bar.textContent=at+'%';
+                        bar.setAttribute('aria-valuenow',at);
+                      }
+                      (function poll(){
+                        fetch('/addons?action=progress').then(function(r){
+                          // Signed out: the answer is the sign-in page.
+                          if (r.redirected) { location.replace(location.pathname); return null; }
+                          return r.json();
+                        }).then(function(d){
+                          if (!d) return;
+                          if (d.state === 'updating') {
+                            show(d.percent);
+                            document.getElementById('upd-phase').textContent=
+                              '('+(d.step && d.total > 1 ? d.step+'/'+d.total+', ' : '')+(PHASE[d.phase]||d.phase)+')';
+                            setTimeout(poll, 3000);
+                          } else {
+                            show(100);
+                            setTimeout(function(){ document.getElementById('upd-banner').style.display='none'; }, 1500);
+                          }
+                          document.dispatchEvent(new CustomEvent('easynas-update', {detail: d}));
+                        }).catch(function(){ setTimeout(poll, 5000); });   // the web interface is restarting
+                      })();
+                    });
                     </script>
 % }
 

@@ -34,7 +34,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info health_info networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
-                     get_update_state raid_status
+                     get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -1099,6 +1099,49 @@ sub get_update_state
   close $fh;
   chomp $s if defined $s;
   return $s // "";
+}
+
+######## update_progress ###########
+# How far the add-on queue is, for the banner's bar: one percentage over all
+# of it, so it only goes up. Each package counts the same; within the running
+# one, zypper's step counters in update.log -- "Retrieving: ... (n/m)" is the
+# first half, "(n/m) Installing:" the second. Only what that package's own run
+# wrote is read (addon-worker.sh notes where it starts): the log is never
+# emptied, and an older run's counters said 99%.
+our $UPDATE_RUN = "/run/easynas";
+our $UPDATE_LOG = "/var/log/easynas/update.log";
+sub update_progress
+{
+  my %p = (state => get_update_state(), percent => 0, phase => "", step => 0, total => 0);
+  return \%p if ($p{state} ne "updating");
+  my ($running,$from,$done,$waiting,$part) = (0,undef,0,0,0);
+  if (open(my $fh, '<', "$UPDATE_RUN/addonq.cur")) {
+    my $l = <$fh>; close $fh;
+    if (defined $l && $l =~ /^\w+\t[^\t\s]+(?:\t(\d+)\t(\d+))?$/) { ($running,$from,$done) = (1,$1,$2 // 0); }
+  }
+  if (open(my $fh, '<', "$UPDATE_RUN/addonq")) { $waiting = grep { /\S/ } <$fh>; close $fh; }
+  $p{phase} = "preparing";
+  if ($running && open(my $fh, '<', $UPDATE_LOG)) {
+    seek($fh, $from, 0) if (defined $from && $from <= -s $fh);
+    my $log = do { local $/; <$fh> } // "";
+    close $fh;
+    # An older worker (it runs the update that brings this one) doesn't say
+    # where its output starts; zypper begins with this line.
+    $log =~ s/.*^Loading repository data//ms unless (defined $from);
+    my ($r_n,$r_m,$i_n,$i_m);
+    # "Retrieving: name-1-1.noarch (EasyNAS) (1/3), 2 MiB"; older zyppers say
+    # "Retrieving package name-1-1.noarch (1/3), 2 MiB".
+    while ($log =~ /Retrieving(?: package)?:?\s+\S+\s+(?:\([^()\n]*\)\s+)?\(\s*(\d+)\/(\d+)\)/g) { ($r_n,$r_m)=($1,$2); }
+    while ($log =~ /\(\s*(\d+)\/(\d+)\)\s+Installing:/g) { ($i_n,$i_m)=($1,$2); }
+    if    ($i_m) { $part = 0.5 + $i_n / $i_m / 2; $p{phase} = "installing";  }
+    elsif ($r_m) { $part = $r_n / $r_m / 2;       $p{phase} = "downloading"; }
+  }
+  $p{total} = $done + $running + $waiting;
+  $p{step}  = $done + $running;
+  $p{percent} = int(100 * ($done + $part) / $p{total}) if ($p{total});
+  $p{percent} = 3  if ($p{percent} < 3);
+  $p{percent} = 99 if ($p{percent} > 99);   # 100% only when it is over
+  return \%p;
 }
 
 ######## users_info ###########
