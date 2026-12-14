@@ -37,6 +37,7 @@ sub get_addon_info { return { name => \$_[0], program => \$_[0], description => 
 sub get_lang_text  { our %TEXT; if (!%TEXT) { do "$root/lang/en-en/lang_english_\$_.pl" for qw(easynas jellyfin) } return %TEXT }
 sub get_mount_dir  { '$stub/mnt' }
 sub vol_info       { %VOL }
+our %FS; sub fs_info { %FS }
 sub get_service_status { \$ACTIVE }
 sub service_ctl    { push \@CTL, "\@_"; return 1 }
 for my \$n (\@EXPORT) { no strict 'refs'; *{\$n} = sub { return } unless defined &{\$n} }
@@ -63,26 +64,32 @@ $t->get_ok('/jellyfin?out=1')->status_is(302);
 is_deeply \@DID, [], 'not signed in: nothing is run';
 
 # ---- before it is set up
-$t->get_ok('/jellyfin')->status_is(200)->element_exists('a[href="/volume"]', 'no volume: the way to make one')
+%easynas::FS = (ROOT => []);
+$t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-no-fs a[href="/filesystem"]', 'no filesystem: the way to make one')
   ->element_exists_not('form');
+%easynas::FS = (ROOT => [], pool => []);
+$t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-first a[href="/volume"]', 'nothing to play yet: the way to make a volume');
 %easynas::VOL = map { ("pool/$_" => [1]) } qw(films music private apps);
 $t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-first', 'the first form')
   ->element_exists_not('#jellyfin-open')->element_exists_not('a[href*="jellyfinon"]', 'nothing to turn on yet');
-is_deeply $t->tx->res->dom->find('#jellyfin-first option')->map('text')->to_array, [map { "pool/$_" } qw(apps films music private)], 'where to keep it';
+$t->element_exists('#jellyfin-first input[type=hidden][name=fs][value=pool]', 'one filesystem: nothing to choose')->element_exists_not('select');
+$easynas::FS{tank} = $easynas::FS{'bad name'} = [];
+$t->get_ok('/jellyfin');
+is_deeply $t->tx->res->dom->find('#jellyfin-first select[name=fs] option')->map('text')->to_array, [qw(pool tank)], 'more than one: a choice, without the system disk';
 is $t->tx->res->dom->find('#jellyfin-first input[name=media]')->size, 4, 'what to play';
 
 @DID = ();
-$t->post_ok('/jellyfin' => form => {action => 'install', first => 1, vol => 'pool/apps', media => ['pool/films', 'pool/music']})->status_is(200);
-is_deeply $asked->(), [[qw(media pool/films pool/music)], [qw(install pool/apps)]], 'the media, then the download';
+$t->post_ok('/jellyfin' => form => {action => 'install', first => 1, fs => 'pool', media => ['pool/films', 'pool/music']})->status_is(200);
+is_deeply $asked->(), [[qw(media pool/films pool/music)], [qw(install pool)]], 'the media, then the download';
 
-for my $bad ('', '/etc', 'pool/../x', 'pool/a b', '-n', "pool/apps\nx") {
+for my $bad ('', '/etc', 'pool/../x', 'pool/a b', '-n', "pool/apps\nx", "pool/apps\n") {
   @DID = ();
-  $t->post_ok('/jellyfin' => form => {action => 'install', vol => $bad})->element_exists('.alert-danger');
+  $t->post_ok('/jellyfin' => form => {action => 'install', fs => $bad})->element_exists('.alert-danger');
   $t->post_ok('/jellyfin' => form => {action => 'setmedia', media => ['pool/films', $bad]})->element_exists('.alert-danger');
   is_deeply $asked->(), [], 'a made-up volume goes no further';
 }
 $RC = 3;
-$t->post_ok('/jellyfin' => form => {action => 'install', vol => 'pool/apps'})->text_like('.alert-danger', qr/must belong to root/, 'the wrong owner is explained');
+$t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/must belong to root/, 'the wrong owner is explained');
 $RC = 0;
 
 # ---- while it is downloaded
@@ -93,7 +100,7 @@ $STATUS =~ s/downloading/moving/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/moving/);
 $STATUS =~ s/moving/failed/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-failed', qr{/var/log/easynas/jellyfin\.log})
-  ->text_is('#jellyfin-volume button', 'Try again')->element_exists_not('a[href*="jellyfinon"]', 'not there: no switch');
+  ->element_exists('#jellyfin-retry input[name=fs][value=pool]', 'again, where it was')->element_exists_not('a[href*="jellyfinon"]', 'not there: no switch');
 
 # ---- installed
 $STATUS = "volume=pool/apps\nversion=12.4\nmedia=pool/films\nmedia=pool/music\nmedia=pool/private\nmedia=away/vol\nstate=idle\n";
@@ -102,8 +109,11 @@ $t->get_ok('/jellyfin')->content_like(qr/12\.4/)->element_exists('a[data-post][h
 $easynas::ACTIVE = 1;
 $t->get_ok('/jellyfin')->element_exists('a[data-post][href="?action=jellyfinoff"]', 'on')
   ->element_exists('#jellyfin-open[href="http://127.0.0.1:8096/"]', 'the way there, at the address EasyNAS was opened at')
-  ->element_exists('#jellyfin-volume option[value="pool/apps"][selected]')
-  ->element_exists_not('#jellyfin-volume option[value="away/vol"]');
+  ->text_is('#jellyfin-on b', 'pool/apps', 'where it is')->element_exists_not('#jellyfin-retry')
+  ->element_exists_not('#jellyfin-media input[value="pool/apps"]', 'its own volume is not one to play from');
+is_deeply $t->tx->res->dom->find('#jellyfin-move option')->map('text')->to_array, ['tank'], 'where it can move';
+delete $easynas::FS{tank};
+$t->get_ok('/jellyfin')->element_exists_not('#jellyfin-move', 'nowhere else: no move');
 is_deeply $t->tx->res->dom->find('#jellyfin-media input[name=media][checked]')->map(attr => 'value')->to_array,
   [qw(away/vol pool/films pool/music pool/private)], 'the media it has, with one whose pool is away';
 my $gid = (stat $stub->child('mnt/pool/music')->to_string)[5];
@@ -112,9 +122,9 @@ $t->text_is('#jellyfin-unreadable b', join(', ', 'away/vol', ($gid ? () : 'pool/
 @DID = ();
 $t->post_ok('/jellyfin' => form => {action => 'setmedia', media => ['pool/films']})->element_exists('.alert-success');
 $t->post_ok('/jellyfin' => form => {action => 'setmedia'})->element_exists('.alert-success', 'none at all');
-$t->post_ok('/jellyfin' => form => {action => 'install', vol => 'pool/films'})->status_is(200);
+$t->post_ok('/jellyfin' => form => {action => 'install', fs => 'tank'})->status_is(200);
 $t->post_ok('/jellyfin' => form => {action => 'update'})->status_is(200);
-is_deeply $asked->(), [[qw(media pool/films)], ['media'], [qw(install pool/films)], ['update']], 'what each button asks for';
+is_deeply $asked->(), [[qw(media pool/films)], ['media'], [qw(install tank)], ['update']], 'what each button asks for';
 $RC = 1;
 $t->post_ok('/jellyfin' => form => {action => 'update'})->element_exists('.alert-danger', 'an update that could not start is said');
 $RC = 0;

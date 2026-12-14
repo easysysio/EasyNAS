@@ -9,6 +9,9 @@
 <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
 % }
 % my $media_list = begin
+%  unless (@$media_volumes) {
+     <p><%= $TEXT->{'jellyfin_no_vol'} %> <a href="/volume"><%= $TEXT->{'jellyfin_volumes_page'} %></a></p>
+%  }
 %  for my $v (@$media_volumes) {
      <div class="checkbox"><label><input type="checkbox" name="media" value="<%= $v %>"<%= $media->{$v} ? ' checked' : '' %>> <%= $v %></label></div>
 %  }
@@ -33,20 +36,25 @@
      <%= $TEXT->{'jellyfin_job_failed'} %> /var/log/easynas/jellyfin.log</div>
 % }
 % if (!$busy && $jelly->{volume} eq "") {
-%# ===== First time: where to keep it, what to play =====
-%  unless (@$volumes) {
-    <p><%= $TEXT->{'jellyfin_no_vol'} %> <a href="/volume"><%= $TEXT->{'jellyfin_volumes_page'} %></a></p>
+%# ===== First time: which filesystem, what to play =====
+%  unless (@$filesystems) {
+    <p id="jellyfin-no-fs"><%= $TEXT->{'jellyfin_no_fs'} %> <a href="/filesystem"><%= $TEXT->{'filesystems'} %></a></p>
 %  } else {
     <form role="form" id="jellyfin-first" method="post" action="/jellyfin">
      <input type="hidden" name="action" value="install">
      <input type="hidden" name="first" value="1">
      <div class="form-group">
       <label><%= $TEXT->{'jellyfin_volume'} %></label>
-      <select class="form-control" name="vol">
-%   for my $v (@$volumes) {
-       <option value="<%= $v %>"><%= $v %></option>
-%   }
+%   if (@$filesystems == 1) {
+      <input type="hidden" name="fs" value="<%= $filesystems->[0] %>">
+      <p class="form-control-static"><%= $filesystems->[0] %></p>
+%   } else {
+      <select class="form-control" name="fs">
+%    for my $f (@$filesystems) {
+       <option value="<%= $f %>"><%= $f %></option>
+%    }
       </select>
+%   }
       <p class="help-block"><%= $TEXT->{'jellyfin_volume_help'} %></p>
      </div>
      <div class="form-group">
@@ -83,16 +91,27 @@
     </form>
     <hr>
     <h4><%= $TEXT->{'jellyfin_volume'} %></h4>
-    <p><%= $TEXT->{'jellyfin_volume_help'} %></p>
-    <form role="form" class="form-inline" id="jellyfin-volume" method="post" action="/jellyfin">
+    <p id="jellyfin-on"><%= $TEXT->{'jellyfin_on_volume'} %> <b><%= $jelly->{volume} %></b></p>
+%  if ($jelly->{version} eq "") {
+    <form role="form" id="jellyfin-retry" method="post" action="/jellyfin">
      <input type="hidden" name="action" value="install">
-     <select class="form-control" name="vol">
-%  for my $v (@$volumes) {
-      <option value="<%= $v %>"<%= $v eq $jelly->{volume} ? ' selected' : '' %>><%= $v %></option>
-%  }
-     </select>
-     <button type="submit" class="btn btn-default"><%= $TEXT->{$jelly->{version} eq "" ? 'jellyfin_retry' : 'jellyfin_move'} %></button>
+     <input type="hidden" name="fs" value="<%= $on_fs %>">
+     <button type="submit" class="btn btn-primary"><i class="fa fa-download"></i> <%= $TEXT->{'jellyfin_retry'} %></button>
     </form>
+%  }
+%  my @others = grep { $_ ne $on_fs } @$filesystems;
+%  if (@others) {
+    <p><%= $TEXT->{'jellyfin_move_help'} %></p>
+    <form role="form" class="form-inline" id="jellyfin-move" method="post" action="/jellyfin">
+     <input type="hidden" name="action" value="install">
+     <select class="form-control" name="fs">
+%   for my $f (@others) {
+      <option value="<%= $f %>"><%= $f %></option>
+%   }
+     </select>
+     <button type="submit" class="btn btn-default"><%= $TEXT->{'jellyfin_move'} %></button>
+    </form>
+%  }
 %  if ($jelly->{version} ne "") {
     <hr>
     <p class="text-muted"><%= $TEXT->{'jellyfin_update_help'} %></p>

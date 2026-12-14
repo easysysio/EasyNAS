@@ -42,7 +42,7 @@ Provides:       easynas(user-layout)
 # lxc-stop or systemd-run itself) and a volume that only root can change
 Provides:       easynas(lxc-helper) = 7
 # jellyfin-helper.sh, which the sudoers rule below names
-Provides:       easynas(jellyfin-helper) = 1
+Provides:       easynas(jellyfin-helper) = 2
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -999,12 +999,12 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        1
+Release:        2
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 Requires:       easynas(root-helper) >= 1
-Requires:       easynas(jellyfin-helper) >= 1
+Requires:       easynas(jellyfin-helper) >= 2
 Requires:       podman
 # The kernel has AppArmor on: Podman loads its container profile with it
 Requires:       apparmor-parser

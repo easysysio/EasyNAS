@@ -19,15 +19,17 @@ my $script = abs_path(dirname(__FILE__) . '/../startup/jellyfin-helper.sh');
 my $d = abs_path(tempdir(CLEANUP => 1));
 sub put { my ($f, $s) = @_; open my $fh, '>', $f or die "$f: $!"; print $fh $s; close $fh }
 sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s = <$fh>; close $fh; $s }
-mkdir "$d/$_" or die "$_: $!" for qw(bin mnt etc dri mnt/pool mnt/open);
+mkdir "$d/$_" or die "$_: $!" for qw(bin mnt etc dri mnt/pool mnt/open mnt/pool2 mnt/away);
 for my $v (qw(pool/apps pool/apps2 pool/films pool/music pool/shared open/vol)) { mkdir "$d/mnt/$v"; chmod 0755, "$d/mnt/$v" }
-chmod 0755, "$d/mnt", "$d/mnt/pool";
+chmod 0755, "$d/mnt", map { "$d/mnt/$_" } qw(pool pool2 away);
 chmod 0777, "$d/mnt/open", "$d/mnt/pool/shared";
 symlink "$d/mnt/pool/films", "$d/mnt/pool/link";
 
 # Every fake logs "<tool> <args>" to calls.
 my ($uid, $gid) = ($<, (split ' ', $()[0]);
 put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n[ -e $d/fail-$_ ] && exit 1\nexit 0\n") for qw(systemd-run chown);
+put("$d/bin/mountpoint", "#!/bin/sh\ncase \"\$2\" in */away) exit 1 ;; esac\n");
+put("$d/bin/btrfs", "#!/bin/sh\necho \"btrfs \$*\" >> $d/calls\n[ ! -e $d/fail-btrfs ] && mkdir \"\$3\"\n");
 put("$d/bin/systemctl", <<"SH");
 #!/bin/sh
 echo "systemctl \$*" >> $d/calls
@@ -82,22 +84,51 @@ is status(), "volume=\nversion=\nstate=idle\n", 'status: nothing set up';
 for my $bad ('', '/etc', 'pool', 'pool/', '/pool/apps', '../etc', 'pool/..', 'pool/.', 'pool/../pool', 'pool/ap ps', "pool/apps\nx",
              "x\npool/apps", 'pool/apps/x', 'pool/$(id)', 'pool/apps;id', '-n', 'pool/-v', 'pool/apps:/etc') {
   (my $show = $bad) =~ s/\n/\\n/g;
-  for my $cmd ('install', 'job-install', 'media') {
+  for my $cmd ('job-install', 'media') {
     ($rc, $calls) = run($cmd, $bad);
     ok $rc == 2 && $calls eq '', "$cmd refuses '$show'" or diag "$rc $calls";
   }
 }
-($rc) = run('install');                             is $rc, 2, 'install: needs a volume';
-($rc) = run('install', 'pool/apps', 'pool/apps2');  is $rc, 2, '...just one';
+for my $bad ('', '/etc', 'pool/', 'pool/apps', '/pool', '..', '.', '../etc', "pool\nx", "x\npool", 'po ol', '$(id)', 'pool;id', '-n', 'pool:x') {
+  (my $show = $bad) =~ s/\n/\\n/g;
+  ($rc, $calls) = run('install', $bad);
+  ok $rc == 2 && $calls eq '', "install refuses '$show'" or diag "$rc $calls";
+}
+($rc) = run('install');                  is $rc, 2, 'install: needs a filesystem';
+($rc) = run('install', 'pool', 'pool2'); is $rc, 2, '...just one';
 ($rc) = run('nosuch');                              is $rc, 2, 'an unknown command';
 ok !-e $conf, 'nothing was saved';
 
-# ---- refused: a volume that isn't root's alone
-for my $v ('pool/shared', 'open/vol', 'pool/link', 'pool/none') {
-  ($rc, $calls) = run('install', $v);
-  is $rc, 3, "install: $v refused, with the exit code the page explains";
-  is $calls, '', '...nothing run';
+# ---- refused: no filesystem, or not root's alone
+for my $fs ('none', 'away', 'open') {
+  ($rc, $calls) = run('install', $fs);
+  is $rc, 1, "install: $fs refused";
+  unlike $calls, qr/btrfs|systemd-run/, '...nothing made';
 }
+put("$d/fail-btrfs", '');
+($rc, $calls) = run('install', 'pool');
+is $rc, 1, 'a volume that cannot be made';
+unlike $calls, qr/systemd-run/, '...nothing downloaded';
+unlink "$d/fail-btrfs";
+
+# ---- the volume it makes
+($rc, $calls) = run('install', 'pool');
+is $rc, 0, 'install: on a filesystem';
+like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/pool/jellyfin$}m, 'a volume is made there';
+is sprintf('%o', (stat "$d/mnt/pool/jellyfin")[2] & 07777), '755', '...that no one else can write in';
+like $calls, qr{^systemd-run .* job-install pool/jellyfin$}m, '...and Jellyfin goes there';
+($rc, $calls) = run('install', 'pool');
+unlike $calls, qr/btrfs/, 'a second time: the same one';
+like $calls, qr{job-install pool/jellyfin$}m, '...is used';
+chmod 0777, "$d/mnt/pool/jellyfin";
+($rc, $calls) = run('install', 'pool');
+like $calls, qr{job-install pool/jellyfin-2$}m, 'one of that name that others can write in is left alone';
+rmdir "$d/mnt/pool/$_" for qw(jellyfin jellyfin-2);
+symlink "$d/mnt/pool/films", "$d/mnt/pool/jellyfin";
+($rc, $calls) = run('install', 'pool');
+like $calls, qr{job-install pool/jellyfin-2$}m, '...and a link';
+unlink "$d/mnt/pool/jellyfin"; rmdir "$d/mnt/pool/jellyfin-2";
+unlink "$d/run/state";
 
 # ---- the media volumes
 ($rc) = run('media', 'pool/music', 'pool/films', 'pool/shared', 'pool/music');
@@ -109,13 +140,13 @@ for my $v ('pool/link', 'open/vol', 'pool/none') {
 }
 like slurp($conf), qr/^media=pool\/films$/m, '...the list stays';
 
-# ---- the first install: queued, then done
-($rc, $calls) = run('install', 'pool/apps');
-is $rc, 0, 'install';
-like $calls, qr{^systemd-run --collect --quiet --unit=easynas-jellyfin-job\.service \Q$script\E job-install pool/apps$}m, '...in its own unit';
+# ---- the first install: queued, then done. (On a volume with another name,
+# as the first version of this could have it.)
+($rc, $calls) = run('install', 'pool');
+like $calls, qr{^systemd-run --collect --quiet --unit=easynas-jellyfin-job\.service \Q$script\E job-install pool/jellyfin$}m, 'in its own unit';
 put("$d/job", '');
 like status(), qr/^state=downloading$/m, 'downloading meanwhile';
-($rc) = run('install', 'pool/apps'); is $rc, 1, 'a second one is refused';
+($rc) = run('install', 'pool'); is $rc, 1, 'a second one is refused';
 ($rc) = run('media', 'pool/films');  is $rc, 1, '...and a change of the media (the job writes the settings too)';
 unlink "$d/job";
 like status(), qr/^state=failed$/m, 'a job cut short shows as failed';
@@ -207,10 +238,17 @@ unlike $calls, qr/restart|prune/, '...changes nothing';
 is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nstate=failed\n", '...and is said';
 unlink "$d/fail-pull";
 
-# ---- another volume
+# ---- again on the same filesystem, then another one
+($rc, $calls) = run('install', 'pool');
+like $calls, qr{job-install pool/apps$}m, 'the same filesystem: the volume it has';
+chmod 0777, "$d/mnt/pool/apps";
+($rc, $calls) = run('install', 'pool');
+is $rc, 3, '...unless others can write in it, which the page explains';
+unlike $calls, qr/systemd-run|btrfs/, '...nothing run';
+chmod 0755, "$d/mnt/pool/apps";
 put("$home/config/library.db", "the library\n");
-($rc, $calls) = run('install', 'pool/apps2');
-like $calls, qr/^systemd-run .* job-install pool\/apps2$/m, 'another volume';
+($rc, $calls) = run('install', 'pool2');
+like $calls, qr/^btrfs .*^systemd-run .* job-install pool2\/jellyfin$/ms, 'another filesystem: a volume there';
 put("$d/job", ''); like status(), qr/^state=moving$/m, '...moving'; unlink "$d/job";
 ($rc, $calls) = run('job-install', 'pool/apps2');
 is $rc, 0, 'the move';

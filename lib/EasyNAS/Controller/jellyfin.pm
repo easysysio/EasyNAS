@@ -4,8 +4,8 @@ use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
 
 # Jellyfin runs in a container (easynas-jellyfin.service). Everything about it
-# that needs root is in startup/jellyfin-helper.sh: where it is kept, which
-# volumes it may read, downloading and updating it. Its own settings, library
+# that needs root is in startup/jellyfin-helper.sh: the volume it is kept on
+# (which it makes itself, on the filesystem picked here), which volumes it may read, downloading and updating it. Its own settings, library
 # and accounts are in its own web interface, on port 8096.
 
 my $msg;
@@ -15,7 +15,8 @@ my $service = ($addon->{service});
 my %TEXT=get_lang_text($addon->{'name'});
 
 our $PORT = 8096;
-my $VOL_RE = qr{^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$};
+my $FS_RE  = qr{^[A-Za-z0-9_][A-Za-z0-9_-]*\z};
+my $VOL_RE = qr{^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*\z};
 
 ##### helper #####
 # LIST form, no shell. The helper's exit status: 0 done, 3 the volume Jellyfin
@@ -87,7 +88,10 @@ sub view ($self) {
   # A volume Jellyfin was given stays on the list while its pool is away, so
   # that saving the list doesn't drop it unseen.
   my %media=map { $_ => 1 } @{$s{media}};
-  my @volumes=sort keys %{{ map { $_ => 1 } grep({ /$VOL_RE/ } keys %vol), keys %media }};
+  # Jellyfin's own volume isn't offered: it is for the program.
+  my @volumes=sort keys %{{ map { $_ => 1 } grep({ /$VOL_RE/ && $_ ne $s{volume} } keys %vol), keys %media }};
+  my %fs=fs_info();
+  my ($on_fs)=split(/\//,$s{volume});
 
   # The address the browser used for EasyNAS, with Jellyfin's port.
   my $host=$self->req->url->to_abs->host // "";
@@ -96,7 +100,8 @@ sub view ($self) {
   $self->stash(service_active => get_service_status($service),
 	       jelly => \%s,
 	       busy => $s{state} =~ /^(?:downloading|moving)$/ ? 1 : 0,
-	       volumes => [grep { $vol{$_} } @volumes],
+	       filesystems => [sort grep { /$FS_RE/ && $_ ne "ROOT" && $_ ne "BOOT" } keys %fs],
+	       on_fs => $on_fs // "",
 	       media_volumes => \@volumes,
 	       media => \%media,
 	       unreadable => [grep { !readable($_) } sort keys %media],
@@ -122,17 +127,17 @@ sub set_media($self) {
 }
 
 ##### install #####
-# The volume to keep Jellyfin on: the first one (with the media picked in the
-# same form), another one, or the same again after a download that failed.
+# The filesystem to keep Jellyfin on: the first one (with the media picked in
+# the same form), another one, or the same again after a download that failed.
 sub install($self) {
- my $vol=$self->param("vol") // "";
- if ($vol !~ $VOL_RE) {
-  $result="fail"; $msg=$TEXT{'jellyfin_bad_vol'}; return;
+ my $fs=$self->param("fs") // "";
+ if ($fs !~ $FS_RE) {
+  $result="fail"; $msg=$TEXT{'jellyfin_bad_fs'}; return;
  }
  return if $self->param("first") && !set_media($self);
- my $rc=helper('install',$vol);
+ my $rc=helper('install',$fs);
  if ($rc==0) {
-  write_log($addon->{"name"},"INFO","Jellyfin is being set up on $vol");
+  write_log($addon->{"name"},"INFO","Jellyfin is being set up on $fs");
  } else {
   $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : 'jellyfin_install_failed'};
  }

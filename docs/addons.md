@@ -36,9 +36,9 @@ updates.
 **Jellyfin** (from EasyNAS 2.1) shows your films, series, music and photos in
 the browser and in Jellyfin's apps for TVs and phones. On its page:
 
-1. Pick the **volume to keep it on**. Its library and the program itself (about
-   2 GB) go there. Like the one for containers, the volume must belong to root,
-   with no one else allowed to write.
+1. Pick the **file system to keep it on**, if you have more than one. EasyNAS
+   makes a volume there, `jellyfin`, for its library and the program itself
+   (about 2 GB). Your own volumes stay as they are.
 2. Tick the **volumes with media**. Jellyfin can only read them, and only what
    everyone, or the volume's group, may read.
 3. **Download and turn on**, which takes a few minutes.

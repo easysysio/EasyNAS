@@ -12,11 +12,12 @@
 #   jellyfin-helper.sh media [<filesystem>/<volume>]...
 #       The volumes Jellyfin may read, in place of the ones before. A running
 #       Jellyfin is restarted.
-#   jellyfin-helper.sh install <filesystem>/<volume>
-#       Keep Jellyfin on that volume: download it there and turn it on. With
-#       Jellyfin already on another one, its library moves (a library from
-#       before that is there is set aside, as config.<date>). Runs in its own
-#       unit (easynas-jellyfin-job), since it takes minutes.
+#   jellyfin-helper.sh install <filesystem>
+#       Keep Jellyfin on that filesystem, on a volume made for it: download it
+#       there and turn it on. With Jellyfin already on another one, its library
+#       moves (a library from before that is there is set aside, as
+#       config.<date>). On the one it is on already, it is downloaded again.
+#       Runs in its own unit (easynas-jellyfin-job), since it takes minutes.
 #   jellyfin-helper.sh update
 #       Download the newest image of the same major version, and restart
 #       Jellyfin if it is another one. Also in its own unit.
@@ -34,13 +35,15 @@
 # are read-only. It reads a volume with the rights of that volume's group, or
 # of everyone. It is on the NAS's own network, so that players find it.
 #
-# The volume it is kept on must be root's and writable by no one else, like
-# the ones for containers and MariaDB: whoever can change the image there
+# The volume it is kept on is <filesystem>/jellyfin, or one the admin picked (in
+# the first version of this). It must be root's and writable by no one else,
+# like the ones for containers and MariaDB: whoever can change the image there
 # decides what root starts.
 #
 # This file is part of EasyNAS (c) created by Yariv Hakim
 #========================================================================
 set -u
+umask 022
 PATH=${EASYNAS_TEST_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
 export PATH
 # The paths can be pointed elsewhere for t/jellyfin-helper.t (sudo drops them).
@@ -67,6 +70,8 @@ good_vol() {
 '*) return 1 ;; esac
     echo "$1" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$'
 }
+
+good_fs() { case "$1" in -*|*/*) return 1 ;; esac; good_vol "$1/x"; }
 
 # A real directory (never a link) that belongs to whoever runs this (root) and
 # that no one else can write in.
@@ -118,6 +123,25 @@ pod() {
 # The image before this one, once nothing runs from it.
 tidy()     { pod "$1" image prune --force >> "$LOG" 2>&1; }
 image_id() { pod "$1" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null; }
+
+# The volume for Jellyfin on the filesystem $1, in $vol: the one it has there,
+# or <filesystem>/jellyfin, made if it isn't there. A volume of that name that
+# others can write in is someone's own: it is left alone, for jellyfin-2...
+find_home() {
+    vol=$(volume)
+    if [ "${vol%%/*}" = "$1" ] && [ -d "$MNT/$vol" ]; then home_ok "$vol"; return; fi
+    # (Not mounted, its directory would be the system disk.)
+    safe_dir "$MNT/$1" && mountpoint -q "$MNT/$1" || die "$1 is not a filesystem that is mounted"
+    for n in jellyfin jellyfin-2 jellyfin-3 jellyfin-4 jellyfin-5; do
+        vol="$1/$n"
+        safe_dir "$MNT/$vol" && return
+        if [ -e "$MNT/$vol" ] || [ -L "$MNT/$vol" ]; then continue; fi
+        btrfs subvolume create "$MNT/$vol" >> "$LOG" 2>&1 && chmod 755 "$MNT/$vol" || die "cannot make the volume $vol"
+        log "made the volume $vol"
+        return
+    done
+    die "no name is free for Jellyfin's volume on $1"
+}
 
 # The directories on the volume $1. The account's are its own (its id can
 # change when EasyNAS is installed again); the rest is root's.
@@ -192,10 +216,11 @@ media)
     ;;
 
 install)
-    [ $# -eq 1 ] && good_vol "$1" || usage
-    home_ok "$1"
+    [ $# -eq 1 ] && good_fs "$1" || usage
+    busy && die "another download is still running"
+    find_home "$1"
     old=$(volume)
-    if [ -n "$old" ] && [ "$old" != "$1" ]; then queue moving job-install "$1"; else queue downloading job-install "$1"; fi
+    if [ -n "$old" ] && [ "$old" != "$vol" ]; then queue moving job-install "$vol"; else queue downloading job-install "$vol"; fi
     ;;
 
 update)
