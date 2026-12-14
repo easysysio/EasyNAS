@@ -355,6 +355,11 @@ sub view($self) {
         my ($dev,$mp,$type,$o) = @$_;
         if ($mp eq $sdir && $type eq "btrfs") { $opts=$o; last; }
       }
+      # Not mounted: what it is mounted with at the next start. (Shown as all
+      # off, a click on Apply would save that over it.)
+      my $fstab = root_read("/etc/fstab");
+      my ($saved) = ($fstab // "") =~ /^\S+\s+\Q$sdir\E\s+btrfs\s+(\S+)/m;
+      $opts = $saved // "" if ($opts eq "");
       my %mopt = map { $_ => 1 } split(/,/,$opts);
       my $cur_compress = ($opts =~ /compress(?:-force)?=(\w+)/) ? $1 : "none";
       my $cur_ro     = $mopt{ro} ? 1 : 0;
@@ -389,6 +394,7 @@ sub view($self) {
 		    cur_ro => $cur_ro,
 		    cur_ssd => $cur_ssd,
 		    cur_defrag => $cur_defrag,
+		    cur_automount => (defined $saved || !defined $fstab) ? 1 : 0,
 		    missing => $missing,
 		    # A level with second copies, and enough disks without it?
 		    # Then it can be left out for good.
@@ -924,6 +930,8 @@ sub changesettings($self) {
   $msg=$TEXT{'fs_settings_system'} || "The system's file system has no settings to change here.";
   return;
  }
+ # It mounts what isn't mounted, which can't work without one of its disks.
+ return if (mounted($fs) ne "Mounted" && deny_if_missing($fs));
  my $optstr = build_mount_opts($access,$compress,$ssd,$defrag);
 
  return unless fs_do("mkdir $dir",$TEXT{'fs_failed_creating_dir'},'fs','mkdir',$fs);

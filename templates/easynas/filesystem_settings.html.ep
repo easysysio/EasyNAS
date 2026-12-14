@@ -119,7 +119,7 @@
            </div>
 	   <div class="checkbox">
             <label>
-             <input type="checkbox" name="automount" checked><%= ($TEXT->{'fs_auto_mount'}) %>
+             <input type="checkbox" name="automount" <%= $cur_automount ? "checked" : "" %>><%= ($TEXT->{'fs_auto_mount'}) %>
             </label>
 	   </div>
           </div>

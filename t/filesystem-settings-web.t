@@ -159,6 +159,18 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
   is $gone->(3, 'single'), 0, '...nor JBOD';
 }
 
+# ---- the options of one that is not mounted: those it has in /etc/fstab
+{
+  local %easynas::MOUNTED;
+  local $easynas::FSTAB = "LABEL=data2 /mnt/data2 btrfs rw,compress=zlib 0 0\nLABEL=data /mnt/data btrfs ro,compress=lzo,autodefrag,nofail 0 0\n";
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('select[name=compress] option[value=lzo][selected]')
+    ->element_exists('select[name=mount] option[value=readonly][selected]')->element_exists('input[name=defrag][checked]')
+    ->element_exists_not('input[name=ssd][checked]')->element_exists('input[name=automount][checked]');
+  $easynas::FSTAB =~ s/^LABEL=data .*\n//m;
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('select[name=compress] option[value=none][selected]')
+    ->element_exists_not('input[name=automount][checked]', 'not mounted at the start: says so');
+}
+
 # ---- mount options
 $easynas::FSTAB = "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data /mnt/data btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\n";
 $does->({action => 'changesettings', compress => 'lzo', mount => 'readonly', defrag => 'on', automount => 'on'},

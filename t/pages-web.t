@@ -228,6 +228,10 @@ unlike calls(), qr/^mount/m, '...nor mounted';
     ->element_exists('#disk-missing a[data-post][href="?action=mount&degraded=1&fs=data"]', 'the Disks tab offers it too')
     ->element_exists_not('a[href*="menu=exchange"][href*="disk=2"]', 'not mounted: nothing to replace it in');
   calls();
+  $t->post_ok('/filesystem' => form => {action => 'changesettings', fs => 'data', compress => 'none', mount => 'read&write', automount => 'on'})
+    ->element_exists('.alert-danger');
+  is slurp("$r/etc/fstab"), $fstab, 'its options stay: it cannot be mounted with others now';
+  unlike calls(), qr/^mount/m, '...nor is it tried';
   # (The helper looks whether it is mounted before and after.)
   $t->post_ok('/filesystem' => form => {action => 'mount', fs => 'data', degraded => 1})->status_is(200)->element_exists('.alert-success');
   like calls(), qr{^mount -t btrfs -o rw,compress=zstd,ssd,discard,noatime,autodefrag,degraded LABEL=data \S+/mnt/data$}m, 'mounted without it, with its options';
