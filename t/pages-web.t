@@ -70,7 +70,7 @@ my $a = "$me @ARGV";
 my $data = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 3.64TiB used 1.00GiB path /dev/sdb\n\tdevid    2 size 3.64TiB used 1.00GiB path /dev/sdc\n\n";
 my $rootfs = "Label: 'ROOT'  uuid: $ru\n\tTotal devices 1 FS bytes used 1.00GiB\n\tdevid    1 size 29.00GiB used 1.00GiB path /dev/sda2\n\n";
 if (-e "$log.gone") { $data =~ s/^.*devid    2.*\n//m; $data =~ s/\n\n\z/\n\t*** Some devices missing\n\n/ }
-if ($a eq 'btrfs filesystem show')      { print $rootfs, $data }
+if ($a eq 'btrfs filesystem show')      { print -e "$log.gone" ? ("warning, device 2 is missing\n", $rootfs, "warning, device 2 is missing\n", $data) : ($rootfs, $data) }
 elsif ($a =~ /^btrfs filesystem show (?:data|\Q$u\E)$/) { print $data }
 elsif ($a =~ /^btrfs filesystem show (?:ROOT|\Q$ru\E)$/) { print $rootfs }
 elsif ($a =~ /^btrfs filesystem show/)  { exit 1 }
@@ -221,7 +221,7 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   put("$r/proc/mounts", "/dev/sda2 / btrfs rw 0 0\n");
   $r->child('etc/easynas/checks')->make_path;
   # The NAS started without the pool: the page says so, and offers to mount it.
-  $t->get_ok('/filesystem')->status_is(200)->text_is('#missing-data b' => 'data:')->element_exists_not('#missing-ROOT')
+  $t->get_ok('/filesystem')->status_is(200)->text_is('#missing-data b' => 'data:')->element_count_is('[id^=missing-]', 1, "btrfs's warnings are no file system")
     ->text_is('td .label-danger' => 'Degraded')->element_exists_not('a[href="?action=mount&fs=data"]', 'no plain mount, which can\'t work');
   like $t->tx->res->dom->at('#missing-data a[data-post][href="?action=mount&degraded=1&fs=data"]')->attr('onclick') // '', qr/confirm\('Mount it without/, '...asks first';
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)->element_exists('#disk-missing')

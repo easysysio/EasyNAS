@@ -1480,10 +1480,13 @@ sub fs_info
              $dir=$mount_dir."/".$fs;
             }
 	}
+       # btrfs also warns ("warning, device 2 is missing") before the list or
+       # within it, not saying which file system it means: not part of any.
+       next unless (defined $fs && /Label:|Total devices|devid|devices missing/);
 
        # A device is missing if btrfs says so, or if a devid line itself is
        # flagged "missing" (some versions list it that way instead).
-       if ($_ =~ m/missing/i)
+       if (/devices missing|devid.*missing/i)
        {
         $missing = 1;
        }

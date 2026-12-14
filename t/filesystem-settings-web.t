@@ -130,6 +130,16 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
   is easynas::raid_status('data'), 'JBOD', 'single is JBOD';
 }
 
+# ---- btrfs's warnings are no file system, and make no other one degraded
+{
+  my $other = "Label: 'other'  uuid: 22222222-2222-3333-4444-555555555555\n\tTotal devices 1 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdd\n\n";
+  local $easynas::Q{'btrfs-show'} = "warning, device 2 is missing\n${other}warning, device 2 is missing\n"
+    . "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n\t*** Some devices missing\n\n";
+  local %easynas::MOUNTED;
+  my %fs = easynas::fs_info();
+  is_deeply [map { "$_ $fs{$_}[1]" } sort keys %fs], ['data degraded', 'other good'], 'a warning between the file systems';
+}
+
 # ---- going on with one disk less: where the rest is enough, and has the data
 {
   my $gone = sub {
