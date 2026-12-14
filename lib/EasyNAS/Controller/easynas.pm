@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info health_info fs_check device_errors networks_info cpu_info memory_info
+                     disk_info disk_busy health_info fs_check device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -1264,6 +1264,29 @@ sub disk_info
         $disks{$name}=[$name,$list{$name},$size,$status,$model];
     }
     return(%disks);
+}
+
+
+######## disk_busy ########
+# Is anything using the disk or a partition of it: mounted, swap, under RAID or
+# LVM, in a mounted btrfs? What the root helper's disk_unused refuses to format.
+sub disk_busy
+{
+    my ($name)=@_;
+    my @its = ($name);
+    if (opendir(my $dh, "$sys_block/$name")) { push @its, grep { /^\Q$name\Ep?\d+$/ } readdir $dh; closedir $dh; }
+    my %its = map { ("/dev/$_" => 1) } @its;
+    foreach my $list ("/proc/mounts", "/proc/swaps")
+    {
+        open(my $fh, '<', $list) or next;
+        while (my $line = <$fh>) { my ($src) = split ' ', $line; return 1 if (defined $src && $its{$src}); }
+        close $fh;
+    }
+    foreach my $one (@its)
+    {
+        return 1 if (grep { -e } glob("/sys/class/block/$one/holders/*"), glob("/sys/fs/btrfs/*/devices/$one"));
+    }
+    return 0;
 }
 
 

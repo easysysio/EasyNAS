@@ -49,7 +49,10 @@ sub view ($self) {
 
   my %disks=disk_info();
   my %health=health_info();
+  # Those Format can do something with: nothing uses them.
+  my %format=map { ($_ => 1) } grep { $disks{$_}[3] ne "disk_system" && !disk_busy($_) } keys %disks;
   $self->stash(disks =>\%disks,
+               can_format =>\%format,
    	       health =>\%health,
                result => $result,
       	       msg => $msg );

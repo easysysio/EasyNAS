@@ -50,8 +50,10 @@
 						    <td><%= ($TEXT->{$disks->{$disk}[3]}) %></td>
 						    <td><a href="?action=healthmenu&disk=/dev/<%= $disk %>"><%= ($TEXT->{$health->{'/dev/'.$disk}[0]}) %></a></td>
 						    <td>
-						    <a data-post onclick="return confirm('<%= ($TEXT->{'disk_format_are_u_sure'}) %>')" href=?action=format&disk=/dev/<%= $disk %>><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'disk_format'}) %>"></i>&nbsp;</a>
-						    <a href="?action=healthmenu&disk=/dev/<%= $disk %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i>&nbsp;</a>
+						    <a class="btn btn-default btn-sm" href="?action=healthmenu&disk=/dev/<%= $disk %>"><i class="fa fa-stethoscope"></i> <%= ($TEXT->{'disk_health'}) %></a>
+						    %if ($can_format->{$disk}) {
+						    <a data-post class="btn btn-danger btn-sm" onclick="return confirm('<%= $disk %>: <%= ($TEXT->{'disk_format_are_u_sure'}) %>')" href="?action=format&disk=/dev/<%= $disk %>"><i class="fa fa-eraser"></i> <%= ($TEXT->{'disk_format'}) %></a>
+						    %}
 						</td></tr>
 						<div class="modal fade" id="<%= $disk %>" tabindex="-1" role="dialog" aria-labelledby="DiskModalLabel" aria-hidden="true">
                                                    <div class="modal-dialog">

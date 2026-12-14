@@ -19,8 +19,8 @@ Its health comes from the disk itself (SMART): **Good**, **Bad**, or **Unknown**
 gives no report, as virtual disks and some USB adapters do. Click it for the Btrfs error
 counters.
 
-**Format** erases the disk and every partition on it. Only a disk nothing uses can be
-formatted.
+**Format** erases the disk and every partition on it. The button is there only for a disk
+nothing uses: not the system's, nor one of a mounted filesystem.
 
 Disk health (SMART self-test results and Btrfs error counters) is surfaced on the dashboard.
 

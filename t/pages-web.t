@@ -37,6 +37,8 @@ my %SECTORS = (sda => 62500000, sdb => 7814037168, sdc => 7814037168, nvme0n1 =>
                vda => 41943040, mmcblk0 => 61071360, sdz => 0, sr0 => 2097151, loop0 => 8, 'dm-0' => 8, nvme0c0n1 => 8);
 for my $d (keys %SECTORS) { put("$r/sys/block/$d/size", "$SECTORS{$d}\n"); $r->child("sys/class/block/$d")->make_path }
 $r->child("sys/class/block/$_")->make_path for qw(sda/sda2 sda2);
+$r->child("sys/block/sda/sda2")->make_path;
+put("$r/sys/fs/btrfs/$uuid/devices/$_/size", "1\n") for qw(sdb sdc);
 put("$r/proc/mounts", "/dev/sda2 / btrfs rw 0 0\n/dev/sdb /mnt/data btrfs rw,noatime,compress=zstd:3 0 0\n/dev/sdb $r/mnt/data btrfs rw 0 0\n");
 put("$r/proc/swaps", "Filename Type Size Used Priority\n");
 put("$r/proc/cpuinfo", "processor : 0\nmodel name : Test CPU\n");
@@ -170,6 +172,21 @@ is_deeply \%row, {
 }, 'the disks, and nothing that is not one (an empty card reader, a DVD drive, a loop device)' or diag explain \%row;
 $t->content_like(qr/WDC WD40EFRX-68N32N0/)->content_like(qr/Samsung SSD 980 1TB/, 'the whole model name')
   ->element_exists('a[href="?action=healthmenu&disk=/dev/nvme0n1"]');
+# Format is offered where nothing uses the disk.
+sub format_buttons { $t->get_ok('/disk')->status_is(200); return join ' ', sort map { $_->attr('href') =~ m{action=format&disk=/dev/(\w+)} } $t->tx->res->dom->find('a.btn[data-post]')->each }
+is format_buttons(), 'mmcblk0 nvme0n1 vda', 'Format: not on the system\'s disk nor a mounted pool\'s';
+{
+  my $mounts = slurp("$r/proc/mounts");
+  put("$r/proc/mounts", "/dev/sda2 / btrfs rw 0 0\n/dev/nvme0n1p1 /srv ext4 rw 0 0\n");
+  $r->child("sys/block/nvme0n1/nvme0n1p1")->make_path;
+  rename "$r/sys/fs/btrfs/$uuid", "$r/sys/fs/away";
+  put("$r/sys/class/block/vda/holders/md0", '');
+  is format_buttons(), 'mmcblk0 sdb sdc', '...on a pool\'s that is not mounted; not with a partition mounted, or under RAID';
+  unlink "$r/sys/class/block/vda/holders/md0";
+  rename "$r/sys/fs/away", "$r/sys/fs/btrfs/$uuid";
+  $r->child("sys/block/nvme0n1/nvme0n1p1")->remove_tree;
+  put("$r/proc/mounts", $mounts);
+}
 $t->get_ok('/disk?action=healthmenu&disk=/dev/sdb')->status_is(200)->text_is('td' => '0', 'its error counters');
 $t->get_ok('/disk?action=healthmenu&disk=/dev/sda2')->status_is(200)->text_is('td' => '0', '...a partition\'s too');
 $t->get_ok('/filesystem?action=createfsmenu')->status_is(200);
