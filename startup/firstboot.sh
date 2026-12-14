@@ -44,6 +44,10 @@ persist_bind easynas  /etc/easynas
 persist_bind samba    /var/lib/samba
 persist_bind samba-cf /etc/samba      # smb.conf
 
+# A NAS starts without a data disk that is missing; mount lines written by
+# older releases didn't let it.
+/easynas/startup/fstab-nofail.pl
+
 # Who owns what in /etc/easynas and /var/log/easynas: the web interface's
 # files are easynas's, the daemons' configs and root's logs root's (see
 # conf-perms.sh). Before anything below writes there.

@@ -177,7 +177,7 @@ unlink "$d/running";
 ($rc, $calls) = run('storage', "$d/mnt/pool/data2");
 is $rc, 0, 'storage: to a volume';
 like $calls, qr{cp -a \Q$d\E/lxc/\. \Q$d\E/mnt/pool/data2/lxc/}, 'containers copied over';
-like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/lxc \Q$d\E/lxc none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool 0 0 # easynas-lxc-storage$}m,
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/lxc \Q$d\E/lxc none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool,nofail,x-systemd\.before=local-fs\.target 0 0 # easynas-lxc-storage$}m,
      'bind line, after the volume';
 is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/lxc\n", 'lxc.service waits for it';
 like $calls, qr/mount \Q$d\E\/lxc/, 'mounted';

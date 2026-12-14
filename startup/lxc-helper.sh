@@ -38,6 +38,9 @@
 #       the database there: <volume>/lxc is bind-mounted onto /var/lib/lxc
 #       (fstab, after the volume) so they survive a firmware update, which
 #       wipes the system disk. Existing containers are copied, never moved.
+#       When the volume's disks are missing the NAS starts without it
+#       ("nofail", see fstab-nofail.pl) and lxc.service, which requires the
+#       bind, doesn't.
 #       There is no way back to the system disk; only to another volume.
 #       The volume (and the filesystem above it) must be root's and not
 #       writable by anyone else: whoever can replace <volume>/lxc decides
@@ -274,7 +277,7 @@ storage)
         cp -a "$livedir/." "$dir/" || die "copy to $dir failed"
     fi
     volmnt="$MNT/${rest%%/*}"
-    printf '%s %s none bind,x-systemd.requires-mounts-for=%s 0 0 %s\n' \
+    printf '%s %s none bind,x-systemd.requires-mounts-for=%s,nofail,x-systemd.before=local-fs.target 0 0 %s\n' \
         "$dir" "$LXCPATH" "$volmnt" "$MARKER" >> "$FSTAB"
     mkdir -p "$(dirname "$DROPIN")"
     printf '[Unit]\nRequiresMountsFor=%s\n' "$LXCPATH" > "$DROPIN"

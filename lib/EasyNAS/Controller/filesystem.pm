@@ -71,13 +71,22 @@ sub fstab_remove {
  return root_write($file,$kept);
 }
 
-####### fstab_add #######
-# The pool's line in /etc/fstab, by label (it can't come out empty, and it
-# survives device reshuffles). 1 when done.
-sub fstab_add {
+####### fstab_line #######
+# The pool's line in /etc/fstab, by label: it can't come out empty (as a UUID
+# read from btrfs could), and it survives device reshuffles. The options after
+# $optstr let the NAS start when a disk of the pool is missing, and keep the
+# rest of the pool mounted when one goes: see startup/fstab-nofail.pl, which
+# gives them to the lines older releases wrote.
+sub fstab_line {
  my ($fs,$optstr)=@_;
  my $mount_dir=get_mount_dir();
- return root_append("/etc/fstab","LABEL=$fs $mount_dir/$fs btrfs $optstr 0 0\n");
+ return "LABEL=$fs $mount_dir/$fs btrfs $optstr,nofail,x-systemd.before=local-fs.target,x-systemd.device-bound=no 0 0\n";
+}
+
+####### fstab_add #######
+# Add it. 1 when done.
+sub fstab_add {
+ return root_append("/etc/fstab",fstab_line(@_));
 }
 
 ####### fs_do #######
@@ -864,11 +873,9 @@ sub changesettings($self) {
 
  # Drop any existing fstab entry for this mountpoint, then (when auto-mount is
  # on) write the new one -- appending blindly would pile up duplicate lines.
- # Mount by label: unlike a UUID parsed from btrfs output it cannot be empty,
- # and it survives device reshuffles.
  my $fstab=root_read("/etc/fstab");
  my $new=join('', grep { !/ \Q$dir\E / } split /^/, $fstab // "");
- $new.="LABEL=$fs $dir btrfs $optstr 0 0\n" if ($automount);
+ $new.=fstab_line($fs,$optstr) if ($automount);
  if (!defined $fstab || ($new ne $fstab && !root_write("/etc/fstab",$new))) {
   $result="fail";
   $msg=$TEXT{'fs_failed_mounting'};

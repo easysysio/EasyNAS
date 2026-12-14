@@ -140,7 +140,7 @@ $post->({action => 'fs', disks => ['sdb', 'sdd'], fs_name => 'data', erase => 1}
 $next->(3);
 my ($mkfs) = grep /mkfs/, @SYS;
 is $mkfs, 'easynas-root fs mkfs data raid1 /dev/sdb /dev/sdd', 'two disks: mirrored';
-ok grep(m{^root_append /etc/fstab LABEL=data /mnt/data btrfs rw 0 0$}, @SYS), 'mounted read-write at boot';
+ok grep(m{^root_append /etc/fstab LABEL=data /mnt/data btrfs rw,nofail,x-systemd\.before=local-fs\.target,x-systemd\.device-bound=no 0 0$}, @SYS), 'mounted read-write at boot';
 $post->({action => 'fs', disks => 'sdb', fs_name => 'one', erase => 1});
 ($mkfs) = grep /mkfs/, @SYS;
 is $mkfs, 'easynas-root fs mkfs one single /dev/sdb', 'one disk: as it is';

@@ -311,7 +311,8 @@ sub fstab_line {
   my $name = $1;
   return "this device" unless $f[0] eq "LABEL=$name" || $f[0] =~ /^UUID=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
   for (split /,/, $f[3], -1) {
-    return "mount option \"$_\"" unless /^(?:defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/;
+    return "mount option \"$_\"" unless /^(?:defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/
+      || /^(?:nofail|x-systemd\.before=local-fs\.target|x-systemd\.device-bound=no)$/;   # see fstab-nofail.pl
   }
   return undef;
 }
@@ -620,6 +621,19 @@ sub btrfs_show {
 }
 sub active { my ($uuid) = @_; return -e "$PREFIX/sys/fs/btrfs/$uuid" }
 
+# The NAS started without a file system (a disk of it was missing), and now it
+# is there: start what is kept on it, or shares it, and could not start before
+# (what is switched on and doesn't run), and give the iSCSI service its
+# targets' files back. Not waited for, and no reason to call the mount failed.
+sub after_mount {
+  my $is = sub { no warnings 'exec'; return system({ $SYSTEMCTL } $SYSTEMCTL, $_[0], '--quiet', $_[1]) == 0 };
+  my @start = grep { $is->('is-enabled', $_) && !$is->('is-active', $_) }
+              qw(mariadb.service lxc.service easynas-jellyfin.service nfs-server.service);
+  { no warnings 'exec';
+    system { $SYSTEMCTL } $SYSTEMCTL, '--no-block', 'start', @start if @start;
+    system { $SYSTEMCTL } $SYSTEMCTL, '--no-block', 'reload', 'easynas-tgtd.service' if $is->('is-active', 'easynas-tgtd.service'); }
+}
+
 sub fs_cmd {
   my ($op, @a) = @_;
   $op //= '';
@@ -651,7 +665,7 @@ sub fs_cmd {
     my @st = lstat($d);
     refuse("$d is not a directory") unless @st && S_ISDIR($st[2]);
     run_exec(bin('umount'), $d)                                         if $op eq 'umount';
-    run_exec(bin('mount'), $d)                                          if $op eq 'mount';     # its fstab line
+    if ($op eq 'mount') { run(bin('mount'), $d); after_mount(); exit 0 }          # by its fstab line
     run_exec(bin('mount'), '-t', 'btrfs', '-o', opts_arg($a[1]), "LABEL=$fs", $d) if $op eq 'mount-label';
     run_exec(bin('mount'), '-o', 'remount,' . opts_arg($a[1], 1), $d);
   }

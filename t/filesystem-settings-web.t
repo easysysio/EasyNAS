@@ -110,7 +110,7 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
 $easynas::FSTAB = "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data /mnt/data btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\n";
 $does->({action => 'changesettings', compress => 'lzo', mount => 'readonly', defrag => 'on', automount => 'on'},
   ['fs mkdir data', 'fs remount data ro,compress=lzo,autodefrag,nossd,nodiscard,relatime'], 'mount options');
-is $easynas::FSTAB, "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\nLABEL=data /mnt/data btrfs ro,compress=lzo,autodefrag 0 0\n", '...and at the next start';
+is $easynas::FSTAB, "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\nLABEL=data /mnt/data btrfs ro,compress=lzo,autodefrag,nofail,x-systemd.before=local-fs.target,x-systemd.device-bound=no 0 0\n", '...and at the next start';
 
 # ---- name
 @easynas::DID = ();
@@ -119,7 +119,7 @@ is_deeply \@easynas::DID, [];
 %easynas::MOUNTED = ();
 $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200, 'it opens when not mounted too')->element_exists('input[name=newfs][value=data]');
 $does->({action => 'changename', newfs => 'films'}, ['fs label data films'], 'a new name');
-like $easynas::FSTAB, qr{^LABEL=films /mnt/films btrfs ro,compress=lzo,autodefrag 0 0$}m, '...in fstab';
+like $easynas::FSTAB, qr{^LABEL=films /mnt/films btrfs ro,compress=lzo,autodefrag,nofail,x-systemd\.before=local-fs\.target,x-systemd\.device-bound=no 0 0$}m, '...in fstab';
 like $easynas::FSTAB, qr{^LABEL=data2 /mnt/data2 }m, '...and not another one\'s';
 
 done_testing;

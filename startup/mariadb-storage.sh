@@ -11,7 +11,10 @@
 # and the AppArmor profile (which confines mariadbd to /var/lib/mysql) need no
 # changes -- only the bytes move. The bind is persisted in fstab (ordered after
 # the volume mount) plus a RequiresMountsFor drop-in, so on every boot the
-# volume mounts, then the bind, then MariaDB starts, in that order.
+# volume mounts, then the bind, then MariaDB starts, in that order. When the
+# volume's disks are missing the NAS starts without it ("nofail", see
+# fstab-nofail.pl), and MariaDB, which requires the bind, doesn't: it never
+# runs on the empty directory below.
 #
 # Existing data is always migrated with cp -a (never moved), and the previous
 # copy is only ever shadowed by the bind mount, never deleted -- so a failed
@@ -105,7 +108,7 @@ chown -R mysql:mysql "$db"
 
 # Persist: bind <volume>/mariadb onto /var/lib/mysql, after the volume mount.
 volmnt="$MNT/${rest%%/*}"
-printf '%s %s none bind,x-systemd.requires-mounts-for=%s 0 0 %s\n' \
+printf '%s %s none bind,x-systemd.requires-mounts-for=%s,nofail,x-systemd.before=local-fs.target 0 0 %s\n' \
     "$db" "$DATADIR" "$volmnt" "$MARKER" >> "$FSTAB"
 mkdir -p "$(dirname "$DROPIN")"
 printf '[Unit]\nRequiresMountsFor=%s\n' "$DATADIR" > "$DROPIN"

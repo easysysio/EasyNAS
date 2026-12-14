@@ -52,7 +52,7 @@ is((stat "$d/mnt/pool/data/mariadb")[2] & 07777, 0700, '...0700');
 like $calls, qr{^chown mysql:mysql \Q$d\E/mnt/pool/data/mariadb$}m, '...mysql\'s';
 like $calls, qr/^mariadb-install-db --user=mysql --datadir=\Q$d\E\/mnt\/pool\/data\/mariadb$/m, 'a new data directory is set up';
 my $fstab = slurp("$d/fstab");
-like $fstab, qr{^\Q$d\E/mnt/pool/data/mariadb \Q$d\E/mysql none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool 0 0 # easynas-mariadb-storage$}m,
+like $fstab, qr{^\Q$d\E/mnt/pool/data/mariadb \Q$d\E/mysql none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool,nofail,x-systemd\.before=local-fs\.target 0 0 # easynas-mariadb-storage$}m,
      'one bind line, after the volume';
 like $fstab, qr{^/dev/sda1 /mnt/pool}m, '...the other lines kept';
 is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/mysql\n", 'the service waits for it';

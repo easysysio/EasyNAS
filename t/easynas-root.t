@@ -322,7 +322,31 @@ is $rc, 2, 'rename refused: no file system "busy" by that name';
 is $rc, 2, 'rename refused: to ROOT';
 
 ($rc, $calls) = run(qw(fs mount data));
-is $calls, "mount $r/mnt/data\n", 'mount: by its fstab line';
+like $calls, qr{^mount \Q$r\E/mnt/data\n}, 'mount: by its fstab line';
+unlike $calls, qr/ start /, '...nothing to start: it all runs';
+{
+  # The NAS started without it: what is on it is started now.
+  my $was = slurp("$d/systemctl");
+  put("$d/systemctl", <<"SH");
+#!/bin/sh
+echo "\$*" >> $d/calls
+case "\$*" in
+  "is-enabled --quiet mariadb.service"|"is-enabled --quiet nfs-server.service"|"is-enabled --quiet lxc.service"|"is-active --quiet lxc.service") exit 0 ;;
+  is-*) exit 1 ;;
+esac
+SH
+  ($rc, $calls) = run(qw(fs mount data));
+  is $rc, 0, 'mounted later';
+  is join('', grep { !/^is-/ } split /^/, $calls), "mount $r/mnt/data\n--no-block start mariadb.service nfs-server.service\n",
+    '...starts what is switched on and does not run';
+  put("$d/systemctl", $was);
+  my $m = slurp("$d/bin/mount");
+  put("$d/bin/mount", "#!/bin/sh\nexit 32\n");
+  ($rc, $calls) = run(qw(fs mount data));
+  is $rc, 1, 'a mount that fails';
+  is $calls, '', '...starts nothing';
+  put("$d/bin/mount", $m);
+}
 ($rc, $calls) = run(qw(fs mount-label data rw,compress=zstd,noatime));
 is $calls, "mount -t btrfs -o rw,compress=zstd,noatime LABEL=data $r/mnt/data\n", 'mount by label, with options';
 ($rc, $calls) = run(qw(fs remount data ro));
@@ -436,10 +460,13 @@ for my $bad ([qw(btrfs-df /etc)], ['smart-info', '/dev/sda;id'], [qw(du data ../
 # fstab and easynas.cron, through `file`
 put("$r/etc/fstab", "UUID=$root_uuid / btrfs defaults 0 0\n");
 ($rc, $err) = feed("LABEL=data /mnt/data btrfs rw,compress=zstd 0 0\n", qw(file append /etc/fstab));
+is $rc, 0, 'fstab: a pool as older releases wrote it' or diag $err;
+($rc, $err) = feed("LABEL=d2 /mnt/d2 btrfs rw,nofail,x-systemd.before=local-fs.target,x-systemd.device-bound=no 0 0\n", qw(file append /etc/fstab));
 is $rc, 0, 'fstab: a pool as the filesystem page writes it' or diag $err;
 for my $bad ("LABEL=data /mnt/other btrfs rw 0 0", "/dev/sdb /mnt/x btrfs rw 0 0", "LABEL=x /mnt/x btrfs rw,suid 0 0",
              "LABEL=x /etc btrfs rw 0 0", "LABEL=x /mnt/x ext4 rw 0 0", "LABEL=x /mnt/x btrfs rw 0 1",
-             "tmpfs /tmp tmpfs rw 0 0") {
+             "tmpfs /tmp tmpfs rw 0 0", "LABEL=x /mnt/x btrfs rw,x-systemd.before=evil.service 0 0",
+             "LABEL=x /mnt/x btrfs rw,x-systemd.automount 0 0") {
   ($rc) = feed("$bad\n", qw(file append /etc/fstab));
   is $rc, 2, "fstab refuses: $bad";
 }
