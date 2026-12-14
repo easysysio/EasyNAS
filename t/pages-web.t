@@ -224,7 +224,8 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   $t->get_ok('/filesystem')->status_is(200)->text_is('#missing-data b' => 'data:')->element_count_is('[id^=missing-]', 1, "btrfs's warnings are no file system")
     ->text_is('td .label-danger' => 'Degraded')->element_exists_not('a[href="?action=mount&fs=data"]', 'no plain mount, which can\'t work');
   like $t->tx->res->dom->at('#missing-data a[data-post][href="?action=mount&degraded=1&fs=data"]')->attr('onclick') // '', qr/confirm\('Mount it without/, '...asks first';
-  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)->element_exists('#disk-missing')
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+    ->element_exists('#disk-missing a[data-post][href="?action=mount&degraded=1&fs=data"]', 'the Disks tab offers it too')
     ->element_exists_not('a[href*="menu=exchange"][href*="disk=2"]', 'not mounted: nothing to replace it in');
   calls();
   # (The helper looks whether it is mounted before and after.)
@@ -237,6 +238,7 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   $t->get_ok('/filesystem')->element_exists('#missing-data a[href="?action=settingsmenu&fs=data#tab-disks"]', 'mounted: leads to replacing it')
     ->element_exists_not('#restore-data');
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+    ->element_exists_not('#disk-missing a', 'mounted: not again')
     ->element_exists('tr.danger a[href="?action=display&menu=exchange&disk=2&fs=data"]', 'the missing one can be replaced')
     ->element_exists_not('a[href*="disk=missing"]', '...not left out: RAID 1 needs two');
   $t->get_ok('/filesystem?action=display&menu=exchange&disk=2&fs=data')->status_is(200)->text_is('.form-control-static' => 'The missing disk (no. 2)')
