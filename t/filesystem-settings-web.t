@@ -109,7 +109,7 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
 # ---- mount options
 $easynas::FSTAB = "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data /mnt/data btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\n";
 $does->({action => 'changesettings', compress => 'lzo', mount => 'readonly', defrag => 'on', automount => 'on'},
-  ['fs mkdir data', 'fs remount data ro,compress=lzo,autodefrag'], 'mount options');
+  ['fs mkdir data', 'fs remount data ro,compress=lzo,autodefrag,nossd,nodiscard,relatime'], 'mount options');
 is $easynas::FSTAB, "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\nLABEL=data /mnt/data btrfs ro,compress=lzo,autodefrag 0 0\n", '...and at the next start';
 
 # ---- name

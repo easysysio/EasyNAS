@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info health_info networks_info cpu_info memory_info
+                     disk_info health_info device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -1143,131 +1143,121 @@ sub groups_info
 }
 
 
+######## disk_list ########
+# Every disk of the machine, name => type, by the name its pool and its device
+# node have: sda, vda (a virtual machine's), nvme0n1, mmcblk0. From the kernel:
+# smartctl --scan leaves out virtio and eMMC disks, and names an NVMe disk by
+# its controller (nvme0), which cannot be formatted or put in a pool. A card
+# reader with no card in it (size 0) is no disk.
+my $sys_block = '/sys/block';
+sub disk_list
+{
+    my (%scan, %disks);
+    foreach (root_query('smart-scan'))
+    {
+        my ($dev,undef,$type)=split(" ",$_);
+        $scan{$1}=$type // '' if (defined $dev && $dev =~ m{^/dev/([A-Za-z0-9]{2,32})$});
+    }
+    opendir(my $dh, $sys_block) or return %scan;
+    foreach my $name (readdir $dh)
+    {
+        next unless ($name =~ /^(?:(?:[shv]|xv)d[a-z]+|nvme\d+n\d+|mmcblk\d+)$/);
+        next unless disk_bytes($name);
+        my ($controller) = $name =~ /^(nvme\d+)n/;
+        $disks{$name} = $scan{$name} // $scan{$controller // ''}
+                     // ($name =~ /^x?v/ ? 'virtio' : $name =~ /^mmc/ ? 'mmc' : $controller ? 'nvme' : '');
+    }
+    closedir $dh;
+    return %disks;
+}
+
+# A disk's size in bytes, 0 when it isn't known.
+sub disk_bytes
+{
+    my ($name)=@_;
+    open(my $fh, '<', "$sys_block/$name/size") or return 0;
+    my $sectors = <$fh> // '';
+    close $fh;
+    return $sectors =~ /^(\d+)/ ? $1 * 512 : 0;
+}
+
+# "[4.00TB]", as smartctl gives it (in powers of 1000).
+sub disk_size_text
+{
+    my ($bytes)=@_;
+    return "" unless $bytes;
+    my @unit = qw(B KB MB GB TB PB);
+    while ($bytes >= 1000 && @unit > 1) { $bytes /= 1000; shift @unit }
+    return sprintf($bytes < 10 ? "[%.2f%s]" : $bytes < 100 ? "[%.1f%s]" : "[%.0f%s]", $bytes, $unit[0]);
+}
+
+
 #### disk_info ######
 
 sub disk_info
 {
-    my $disk;
-    my $disk_name;
     my %disks;
-    my $type;
-    my $status;
-    my $size;
-    my $presize;
-    my $model;
-    my @sysmon;
-    my @disks = root_query('smart-scan');
+    my %list = disk_list();
     # The system disk holds /; a pool's disks are listed by btrfs.
     my ($root_src) = map { $_->[0] } grep { $_->[1] eq '/' } mount_table();
     $root_src //= '';
     my $pools = root_query('btrfs-show');
 
-
-    foreach (@disks)
+    foreach my $name (keys %list)
     {
-	($disk,undef,$type,undef,undef,undef)=split(" ", $_);
-	(undef,undef,$disk_name)=split("/",$disk);
-	next unless (defined $disk && $disk =~ m{^/dev/[A-Za-z0-9]{2,32}$});
-	@sysmon = root_query('smart-info',$disk);
-	foreach (@sysmon) 
-	{
-	  if ($_ =~ /User Capacity/s) {
-	    (undef,undef,undef,undef,$size,$presize) = split(" ",$_);
-	  }
-	  if ($_ =~ /Device Model/s) {
-	    (undef,undef,$model) = split(" ",$_);
-	  }
-	  if ($_ =~ /Product/s) {
-            (undef,$model) = split(" ",$_);
-          }
-	}
-
-        if (index($root_src,$disk) != -1)
+        my $disk = "/dev/$name";
+        my ($size,$model)=("","");
+        foreach (root_query('smart-info',$disk))
         {
-         $status="disk_system"; 
+            $size = "[$1$2]" if (/^(?:User Capacity|Total NVM Capacity|Namespace \d+ Size\/Capacity):.*\[([\d.,]+)\s*(\w+)\]/);
+            $model = $1      if (/^(?:Device Model|Model Number|Product):\s*(.*?)\s*$/);
         }
-	else 
-	{
-	  if ($pools =~ m{\Q$disk\E})
- 	  {
-	   $status="disk_used";
-	  }
-	  else
-	  {
-  	   $status="disk_free";
-	  }
-	}
-        $disks{$disk_name}=[$disk_name,$type,$size.$presize,$status,$model];
-	$type="";
-	$size="";
-	$presize="";
-	$status="";
-	$model="";
+        $size = disk_size_text(disk_bytes($name)) if ($size eq "");
+        # The disk itself or a partition of it: sda2, nvme0n1p3. Not sdaa.
+        my $its = qr{\Q$disk\E(?:p?\d+)?(?![A-Za-z0-9])};
+        my $status = $root_src =~ /^$its$/ ? "disk_system"
+                   : $pools =~ $its        ? "disk_used"
+                   :                         "disk_free";
+        $disks{$name}=[$name,$list{$name},$size,$status,$model];
     }
     return(%disks);
 }
 
 
 ########## health info ##########
+# Per device: [disk_good | disk_bad | disk_unknown, btrfs's five counters].
+# Unknown: smartctl has no verdict to give (a virtual disk, an eMMC, a USB
+# adapter that hides it), which says nothing bad about the disk.
 sub health_info
 {
- my $disk;
- my $health;
  my %health;
- my @sysmon;
- my @errors;
- my $write_errs="NA";
- my $read_errs="NA";
- my $flush_errs="NA";
- my $corruption_errs="NA";
- my $generation_errs="NA";
- my @disks = root_query('smart-scan');
- foreach (@disks)
+ my %list = disk_list();
+ foreach my $name (keys %list)
     {
-        ($disk,undef,undef,undef,undef,undef)=split(" ", $_);
-        next unless (defined $disk && $disk =~ m{^/dev/[A-Za-z0-9]{2,32}$});
-        @sysmon = root_query('smart-health',$disk);
-        $health="disk_bad";
-        foreach (@sysmon)
+        my $disk = "/dev/$name";
+        my $health="disk_unknown";
+        foreach (root_query('smart-health',$disk))
         {
-          if (($_ =~ /PASSED/s) or ($_ =~ /OK/s)) {
-            $health="disk_good";
-          }
+          next unless (/^(?:SMART overall-health .*result|SMART Health Status):\s*(.*)/);
+          $health = $1 =~ /PASSED|OK/ ? "disk_good" : "disk_bad";
         }
-        @errors=root_query('device-stats',$disk);
-	foreach (@errors)
-        {
-          if ($_ =~ /write_io_errs/)
-          {
-            (undef,$write_errs) = split(" ",$_);
-          }
-	  if ($_ =~ /read_io_errs/)
-          {
-            (undef,$read_errs) = split(" ",$_);
-          }
-	  if ($_ =~ /flush_io_errs/)
-          {
-            (undef,$flush_errs) = split(" ",$_);
-          }
-	  if ($_ =~ /corruption_errs/)
-          {
-            (undef,$corruption_errs) = split(" ",$_);
-          }
-	  if ($_ =~ /generation_errs/)
-          {
-            (undef,$generation_errs) = split(" ",$_);
-          }
-
-        }
-        $health{$disk}=[$health,$write_errs,$read_errs,$flush_errs,$corruption_errs,$generation_errs];
-        $write_errs="NA";
-	$read_errs="NA";
-	$flush_errs="NA";
-	$corruption_errs="NA";
-	$generation_errs="NA";
+        $health{$disk}=[$health, device_errors($disk)];
      }
 
  return(%health);
+}
+
+# btrfs's error counters of a device in a pool (write, read, flush,
+# corruption, generation); "NA" where there are none.
+sub device_errors
+{
+ my ($dev)=@_;
+ my %errs;
+ foreach (root_query('device-stats',$dev))
+    {
+        $errs{$1}=$2 if (/\.(write_io|read_io|flush_io|corruption|generation)_errs\s+(\d+)/);
+    }
+ return map { $errs{$_} // "NA" } qw(write_io read_io flush_io corruption generation);
 }
 
 
@@ -1469,13 +1459,22 @@ sub remove_share_marker
  system('/usr/bin/sudo',$ROOT_HELPER,'share-marker','remove',$vol_path,$type);
 }
 
+# What a volume's marker holds, '' when it has none.
+sub share_marker
+{
+ my ($vol_path,$type)=@_;
+ open(my $fh,'-|','/usr/bin/sudo',$ROOT_HELPER,'share-marker','read',$vol_path,$type) or return "";
+ my $s=do { local $/; <$fh> } // "";
+ close $fh;
+ return $? == 0 ? $s : "";
+}
+
 sub rediscover_shares
 {
  my %vol=vol_info();
  my $mount_dir=get_mount_dir();
  my $v;
  my $path;
- my $marker;
  my $content;
  my $name;
  foreach $v (keys %vol)
@@ -1484,12 +1483,11 @@ sub rediscover_shares
 
   ### Samba: the marker is the smb.conf section (#### name #### ... )
   # The markers are in the volume, which its users can write: the helper
-  # adds only what a share section of EasyNAS's own may hold.
-  $marker="$path/.easynas/smb.share";
-  if (-f $marker && open(my $mf, '<', $marker))
+  # adds only what a share section of EasyNAS's own may hold. It reads them
+  # too: a volume only its owner may open is closed to the web interface.
+  $content=share_marker($path,"smb");
+  if ($content ne "")
   {
-   $content=do { local $/; <$mf> } // "";
-   close $mf;
    ($name)=$content =~ /^#### ([A-Za-z0-9._-]+) ####/;
    my $conf=root_read('/etc/samba/smb.conf');
    if ($name && defined $conf && $conf !~ /^#### \Q$name\E ####\s*$/m)
@@ -1500,12 +1498,10 @@ sub rediscover_shares
   }
 
   ### NFS: the marker is the /etc/exports line
-  $marker="$path/.easynas/nfs.share";
-  if (-f $marker && open(my $mf, '<', $marker))
+  $content=share_marker($path,"nfs");
+  if ($content ne "")
   {
-   $content=<$mf> // "";
-   close $mf;
-   chomp($content);
+   ($content)=split(/\n/,$content);
    my $conf=root_read('/etc/exports');
    if ($content ne "" && defined $conf && index($conf,$content) < 0)
    {

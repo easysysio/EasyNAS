@@ -30,7 +30,7 @@
 						<th><%= ($TEXT->{'fs_status'}) %></th>
 						<th><%= ($TEXT->{'fs_raid_level'}) %></th>
 						<th><%= ($TEXT->{'fs_compression'}) %></th>
-						<th><%= ($TEXT->{'fs_actions'}) %></th>
+						<th><%= ($TEXT->{'disk_actions'}) %></th>
                                                 </tr>
                                             </thead>
                                             <tbody>

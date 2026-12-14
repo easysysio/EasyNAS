@@ -33,7 +33,7 @@
 #       mode.
 #
 #   easynas-root share-marker write <volume path> <smb|nfs|rsyncd>   (stdin)
-#   easynas-root share-marker remove <volume path> <smb|nfs|rsyncd>
+#   easynas-root share-marker read|remove <volume path> <smb|nfs|rsyncd>
 #       The share's record inside the volume, <volume>/.easynas/<type>.share
 #       (it travels with the data; see rediscover_shares in easynas.pm). The
 #       volume's users can write in the volume, so .easynas must be a real
@@ -458,7 +458,7 @@ sub marker_dir {
 
 sub marker_cmd {
   my ($op, $vol, $type) = @_;
-  refuse("usage: share-marker write|remove <volume> <smb|nfs|rsyncd>") unless defined $type && @ARGV == 0;
+  refuse("usage: share-marker write|read|remove <volume> <smb|nfs|rsyncd>") unless defined $type && @ARGV == 0;
   refuse("unknown share type \"$type\"") unless $type =~ /^(?:smb|nfs|rsyncd)$/;
   if ($op eq 'write') {
     my $in = stdin_text();
@@ -468,6 +468,14 @@ sub marker_cmd {
     sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644) or do { print STDERR "easynas-root: $vol: $!\n"; exit 1 };
     my $ok = (print $fh $in) && close($fh) && rename($tmp, "$dir/$type.share");
     unless ($ok) { unlink $tmp; print STDERR "easynas-root: $vol/.easynas/$type.share: $!\n"; exit 1 }
+    exit 0;
+  }
+  if ($op eq 'read') {   # what it holds; nothing when there is none
+    my ($dh, $dir) = marker_dir($vol, 0);
+    exit 0 unless $dh;
+    sysopen(my $fh, "$dir/$type.share", O_RDONLY | O_NOFOLLOW | O_NONBLOCK) or exit 0;
+    refuse("$vol/.easynas/$type.share is not a plain file") unless -f $fh && -s _ <= $MAX_SIZE;
+    print slurp_fh($fh);
     exit 0;
   }
   if ($op eq 'remove') {
@@ -526,13 +534,15 @@ sub uuid_arg {
   return lc $u;
 }
 sub profile_arg { my ($p) = @_; refuse("not a RAID profile") unless defined $p && $PROFILE_MIN{$p}; return $p }
-# Mount options: only those the filesystem page sets.
+# Mount options: only those the filesystem page sets. $off: those that turn
+# one off too, for a remount (which keeps every option it does not name).
 sub opts_arg {
-  my ($o) = @_;
+  my ($o, $off) = @_;
   refuse("bad mount options") unless defined $o && $o ne '' && length($o) <= 200;
   for (split /,/, $o, -1) {
     refuse("mount option \"$_\" is not one EasyNAS sets")
-      unless /^(?:defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/;
+      unless /^(?:defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/
+          || ($off && /^(?:nossd|nodiscard|relatime|noautodefrag|compress=no)$/);
   }
   return $o;
 }
@@ -641,7 +651,7 @@ sub fs_cmd {
     run_exec(bin('umount'), $d)                                         if $op eq 'umount';
     run_exec(bin('mount'), $d)                                          if $op eq 'mount';     # its fstab line
     run_exec(bin('mount'), '-t', 'btrfs', '-o', opts_arg($a[1]), "LABEL=$fs", $d) if $op eq 'mount-label';
-    run_exec(bin('mount'), '-o', 'remount,' . opts_arg($a[1]), $d);
+    run_exec(bin('mount'), '-o', 'remount,' . opts_arg($a[1], 1), $d);
   }
   if ($op eq 'wipe') {
     # Delete a file system: wipe the btrfs signature off every member. Only
@@ -758,7 +768,14 @@ sub vol_cmd {
 sub disk_cmd {
   my ($op, $dev) = @_;
   refuse("usage: disk wipe <device>") unless defined $op && $op eq 'wipe' && defined $dev && @ARGV == 0;
-  run_exec(bin('wipefs'), '-f', '-o', '0x10040', disk_unused($dev));
+  # Every signature on it, and on its partitions first: the partition table
+  # goes with the disk's, and a pool on /dev/sdb1 would be found again.
+  disk_unused($dev);
+  (my $name = $dev) =~ s{^/dev/}{};
+  my @parts;
+  if (opendir(my $d, "$PREFIX/sys/class/block/$name")) { @parts = sort grep { /^\Q$name\Ep?\d+$/ } readdir $d; closedir $d }
+  run(bin('wipefs'), '--all', '--force', $_) for (map { "/dev/$_" } @parts), $dev;
+  exit 0;
 }
 
 # Read-only: what the storage pages show. Each runs one program; its output

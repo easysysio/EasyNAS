@@ -210,10 +210,15 @@ for my $bad (['file', 'read', '/etc/shadow'], ['file', 'write', '/etc/sudoers'],
 
 # ===================== share-marker =====================
 SKIP: {
-  skip 'share markers open the directory through /proc/self/fd (Linux)', 9 unless -d '/proc/self/fd';
+  skip 'share markers open the directory through /proc/self/fd (Linux)', 12 unless -d '/proc/self/fd';
   ($rc, $err) = feed("#### music ####\n", qw(share-marker write /mnt/data/vol smb));
   is $rc, 0, 'a share marker is written' or diag $err;
   is slurp("$r/mnt/data/vol/.easynas/smb.share"), "#### music ####\n", '...inside the volume';
+  is `$^X $helper share-marker read /mnt/data/vol smb`, "#### music ####\n", '...read back';
+  is `$^X $helper share-marker read /mnt/data/vol nfs`, '', '...none of another kind';
+  symlink("$r/etc/exports", "$r/mnt/data/vol/.easynas/rsyncd.share");
+  is `$^X $helper share-marker read /mnt/data/vol rsyncd`, '', '...and never through a link';
+  unlink "$r/mnt/data/vol/.easynas/rsyncd.share";
   ($rc) = feed('', qw(share-marker remove /mnt/data/vol smb));
   ok !-e "$r/mnt/data/vol/.easynas/smb.share", '...and removed';
   ($rc) = feed('', qw(share-marker remove /mnt/data/vol nfs));
@@ -321,7 +326,9 @@ is $calls, "mount -t btrfs -o rw,compress=zstd,noatime LABEL=data $r/mnt/data\n"
 is $calls, "mount -o remount,ro $r/mnt/data\n", 'remount';
 ($rc, $calls) = run(qw(fs umount data));
 is $calls, "umount $r/mnt/data\n", 'umount';
-for my $bad ([qw(mount-label data rw,suid)], [qw(mount-label data rw,exec)], [qw(remount data ro,dev)],
+($rc, $calls) = run(qw(fs remount data rw,compress=no,nossd,nodiscard,relatime,noautodefrag));
+is $calls, "mount -o remount,rw,compress=no,nossd,nodiscard,relatime,noautodefrag $r/mnt/data\n", '...turning options off';
+for my $bad ([qw(mount-label data rw,nossd)], [qw(mount-label data rw,suid)], [qw(mount-label data rw,exec)], [qw(remount data ro,dev)],
              [qw(umount ROOT)], [qw(mount ../etc)], [qw(mount nosuch)], [qw(mount-label data)], [qw(mount --bind)]) {
   ($rc, $calls) = run('fs', @$bad);
   is $rc, 2, "refused: fs @$bad";
@@ -359,7 +366,10 @@ for my $bad ([qw(balance start /etc)], [qw(balance start /mnt/data/vol)], [qw(ba
 }
 
 ($rc, $calls) = run(qw(disk wipe /dev/sdb));
-is $calls, "wipefs -f -o 0x10040 /dev/sdb\n", 'wipe a free disk';
+is $calls, "wipefs --all --force /dev/sdb\n", 'wipe a free disk';
+mkdir "$r/sys/class/block/$_" for qw(nvme1n1 nvme1n1/nvme1n1p1 nvme1n1/nvme1n1p2 nvme1n1/queue);
+($rc, $calls) = run(qw(disk wipe /dev/nvme1n1));
+is $calls, join('', map { "wipefs --all --force /dev/$_\n" } qw(nvme1n1p1 nvme1n1p2 nvme1n1)), '...and what its partitions hold';
 for my $bad (qw(/dev/sda /dev/sdc /dev/sde /dev/sdd sdb)) {
   ($rc, $calls) = run('disk', 'wipe', $bad);
   is $rc, 2, "wipe refused: $bad (in use, or not a disk)";
