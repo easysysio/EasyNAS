@@ -20,7 +20,7 @@ open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
 my $real = do { local $/; <$fh> };
 my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
 my $subs = '';
-for my $n (qw(iso_date fs_check fs_info)) { $real =~ /^((?:our \$CHECKS_DIR[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
+for my $n (qw(iso_date fs_check fs_devices fs_note fs_info)) { $real =~ /^((?:our \$(?:CHECKS_DIR|SYS_BTRFS)[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
 put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';

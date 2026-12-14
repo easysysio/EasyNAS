@@ -1,0 +1,124 @@
+#!/usr/bin/perl
+#========================================================================
+# fs-redundancy.pl -- give a file system that lost a disk its second copies
+# back. The root helper (easynas-root fs replace|restore) runs it in a unit of
+# its own; what it and btrfs say goes to balance.log.
+#
+#   fs-redundancy.pl replace <device | devid> <new device> <mount point>
+#       btrfs replace: rebuild what was on the old disk, from the disk itself
+#       or the other copies, on the new one. A disk that is gone has no device
+#       name, so it is named by its number in the file system (devid). Returns
+#       when btrfs has accepted the disks (1 when it didn't: the new one is
+#       smaller, say) and goes on in the background.
+#   fs-redundancy.pl restore <mount point>
+#       For a disk that came back after the file system was in use without it:
+#       a scrub gives it what it missed. Goes on in the background too.
+#
+# Both end with the conversion btrfs doesn't do by itself: what was written
+# while too few disks were there has a single copy, and stays so, also on a
+# complete RAID 1. Those parts only are converted ("soft").
+#
+# /etc/easynas/checks/<uuid>.degraded, made by the root helper when it mounts a
+# file system without a disk, is removed when all is done.
+#
+# Runs as root. This file is part of EasyNAS (c) created by Yariv Hakim
+#========================================================================
+use strict;
+use warnings;
+use POSIX ();
+
+$ENV{PATH} = '/usr/sbin:/usr/bin:/sbin:/bin' unless defined $ENV{EASYNAS_BIN_DIR};
+$ENV{LC_ALL} = 'C';        # btrfs's words are read below
+
+# t/fs-redundancy.t points these elsewhere, and doesn't wait.
+my $BIN    = defined $ENV{EASYNAS_BIN_DIR} ? "$ENV{EASYNAS_BIN_DIR}/" : '';
+my $PREFIX = $ENV{EASYNAS_ROOT_PREFIX} // '';
+my $DIR    = "$PREFIX/etc/easynas/checks";
+my $WAIT   = $ENV{EASYNAS_WAIT} // 5;
+my $CHECK  = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}fs-check" : '/easynas/startup/fs-check.pl';
+
+$| = 1;
+sub say_log { print scalar(localtime), " redundancy: @_\n" }
+sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point>\n"; exit 2 }
+sub btrfs   { no warnings 'exec'; return system({ "${BIN}btrfs" } 'btrfs', @_) >> 8 }
+sub output {
+  my $pid = open(my $fh, '-|') // return '';
+  if (!$pid) { open(STDERR, '>&', \*STDOUT); no warnings 'exec'; exec { "${BIN}btrfs" } 'btrfs', @_; POSIX::_exit(127) }
+  local $/;
+  my $s = <$fh>;
+  close $fh;
+  return $s // '';
+}
+
+# The rest runs on after this program has said yes (Type=forking).
+sub go_on {
+  my $pid = fork() // die "fs-redundancy: fork: $!\n";
+  POSIX::_exit(0) if $pid;
+  POSIX::setsid();
+  open(STDIN, '<', '/dev/null');
+}
+
+# "Data, RAID1: ..." and "Data, single: ..." together: some of it was written
+# without the disk. Convert to the one that has the most copies.
+my %RANK; { my $n = 0; $RANK{$_} = ++$n for qw(single raid0 dup raid1 raid5 raid10 raid6 raid1c3 raid1c4) }
+sub convert_rest {
+  my ($mp) = @_;
+  my %have;
+  for (split /\n/, output('filesystem', 'df', $mp)) { $have{$1}{lc $2} = 1 if /^(Data|System|Metadata), (\w+):/ }
+  my @args;
+  for (['Data', '-dconvert'], ['Metadata', '-mconvert']) {      # -m takes System along
+    my ($type, $opt) = @$_;
+    my %p = %{$have{$type} // {}};
+    my @p = sort { $RANK{$b} <=> $RANK{$a} } grep { $RANK{$_} } keys %p or next;
+    push @args, "$opt=$p[0],soft" if @p > 1 || ($type eq 'Metadata' && grep { $_ ne $p[0] } keys %{$have{System} // {}});
+  }
+  if (!@args) { say_log("$mp: every part has its copies"); return 1 }
+  say_log("$mp: balance @args");
+  my $rc = btrfs('balance', 'start', @args, $mp);
+  say_log("$mp: " . ($rc == 0 ? 'every part has its copies' : "the balance did not finish (btrfs: $rc)"));
+  return $rc == 0;
+}
+
+sub all_there {   # no disk of it missing?
+  my ($uuid) = @_;
+  for my $f (glob("$PREFIX/sys/fs/btrfs/$uuid/devinfo/*/missing")) {
+    open(my $fh, '<', $f) or next;
+    my $m = <$fh> // 0;
+    close $fh;
+    return 0 if $m =~ /^1/;
+  }
+  return 1;
+}
+
+sub finish {
+  my ($mp) = @_;
+  my ($uuid) = output('filesystem', 'show', $mp) =~ /uuid:\s*([0-9a-f-]{36})/;
+  if (defined $uuid && !all_there($uuid)) { say_log("$mp: a disk is missing still"); exit 1 }
+  convert_rest($mp) or exit 1;
+  unlink "$DIR/$uuid.degraded" if defined $uuid;
+  exit 0;
+}
+
+my ($cmd, @a) = @ARGV;
+$cmd //= '';
+if ($cmd eq 'replace' && @a == 3) {
+  my ($old, $new, $mp) = @a;
+  say_log("$mp: replace $old with $new");
+  # Not -B: it checks the disks, then goes on in the background by itself.
+  btrfs('replace', 'start', '-f', $old, $new, $mp) == 0 or do { say_log("$mp: btrfs did not start it"); exit 1 };
+  go_on();
+  my $s;
+  do { sleep $WAIT; $s = output('replace', 'status', '-1', $mp) } while $s =~ /% done/ && $s !~ /finished|canceled|never started/i;
+  $s =~ s/\s+/ /g;
+  say_log("$mp: replace: $s");
+  exit 1 unless $s =~ /finished/i;
+  finish($mp);
+}
+elsif ($cmd eq 'restore' && @a == 1) {
+  my ($mp) = @a;
+  say_log("$mp: restore");
+  go_on();
+  { no warnings 'exec'; system({ $CHECK } $CHECK, 'run', $mp) == 0 or do { say_log("$mp: the check did not finish"); exit 1 } }
+  finish($mp);
+}
+usage();

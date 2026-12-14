@@ -388,7 +388,32 @@ for my $bad ([qw(old daily)], ['old', "weekly\n"], [qw(nosuch weekly)], [qw(/mnt
   unlike $calls, qr/^fs-check/m, '...nothing run';
 }
 ($rc, $calls) = run(qw(fs replace /mnt/data /dev/sdc /dev/sdf));
-like $calls, qr{-- \S+/btrfs replace start -B -f /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk';
+like $calls, qr{^systemd-run .*-p Type=forking .*-- \S+/fs-redundancy replace /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk';
+($rc, $calls) = run(qw(fs replace /mnt/data 2 /dev/sdf));
+like $calls, qr{/fs-redundancy replace 2 /dev/sdf \Q$r\E/mnt/data$}m, '...one that is gone, by its number';
+for my $bad (['0', '/dev/sdf'], ['-1', '/dev/sdf'], ['missing', '/dev/sdf'], ['2', '/dev/sde'], ["2\n", '/dev/sdf']) {
+  ($rc, $calls) = run('fs', 'replace', '/mnt/data', @$bad);
+  is $rc, 2, 'replace refused: ' . join(' ', @$bad) =~ s/\n/\\n/r;
+  is $calls, '', '...nothing run';
+}
+($rc, $calls) = run(qw(fs restore /mnt/data));
+like $calls, qr{/fs-redundancy restore \Q$r\E/mnt/data$}m, 'a disk that is back gets its copies';
+($rc, $calls) = run(qw(fs device-remove /mnt/data missing));
+like $calls, qr{-- \S+/btrfs device remove missing \Q$r\E/mnt/data$}m, 'remove the one that is missing';
+
+# Mounting without a missing disk
+mkdir "$r/mnt/pool3";
+my $p3 = '33333333-2222-3333-4444-555555555555';
+put("$d/show/pool3", "Label: 'pool3'  uuid: $p3\n\tTotal devices 2 FS bytes used 1G\n\tdevid    1 size 1.00GiB used 0 path /dev/sdb\n\t*** Some devices missing\n");
+($rc, $calls) = run(qw(fs mount-degraded pool3 rw,compress=zstd));
+is $rc, 0, 'mount without the missing disk';
+like $calls, qr{^mount -t btrfs -o rw,compress=zstd,degraded LABEL=pool3 \Q$r\E/mnt/pool3$}m, '...with its options';
+ok -e "$r/etc/easynas/checks/$p3.degraded", '...and noted';
+for my $bad ([qw(data rw)], [qw(ROOT rw)], [qw(nosuch rw)], [qw(pool3 rw,degraded)], [qw(pool3)]) {
+  ($rc, $calls) = run('fs', 'mount-degraded', @$bad);
+  is $rc, 2, "mount without a disk refused: @$bad";
+  unlike $calls, qr/^mount/m, '...not mounted';
+}
 ($rc, $calls) = run(qw(fs device-add /mnt/data /dev/sdf));
 is $calls, "btrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk';
 ($rc, $calls) = run(qw(fs stats-reset /dev/sdc));

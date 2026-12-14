@@ -63,7 +63,40 @@ The result is part of the filesystem's health, on the File System page and the d
 | Disk errors | A disk gave errors, also when a check repaired them. See the disk's health on the Disk page |
 | Damaged data | The last check found data it could not repair. **Health check** lists the files, if the system log named them. Delete them or restore them from a backup, then check again |
 | Insufficient disks | Fewer disks than the RAID level should have |
-| Degraded | A disk is missing |
+| Degraded | A disk is missing. See [When a disk fails](#when-a-disk-fails) |
+
+### When a disk fails
+
+*From EasyNAS 2.1.*
+
+With RAID 1, 10, 5 or 6, a filesystem survives a dead disk, and its files can be used
+while you replace it.
+
+**The NAS is on when the disk dies.** The filesystem stays mounted and its health turns to
+*Disk errors* or *Degraded*. Go on at step 3.
+
+**The NAS starts without the disk.** It waits a minute and a half for the disk, then
+starts without that filesystem. Shares, databases and containers on it are off meanwhile;
+everything else works. **Storage → File System** says which filesystem lacks a disk:
+
+1. Shut down, check the disk's cables and power, and start again. Often that is all.
+2. If the disk is dead, click **Mount without the missing disk**. What is on the
+   filesystem is there again, and the services that keep their data on it start. EasyNAS
+   never does this by itself: without its second disk, another failure can lose
+   everything.
+3. Put in a new disk, at least as big as the old one. Click the filesystem, open
+   **Disks**, and click **Replace** next to the missing one. The data is copied to the new
+   disk in the background.
+
+**Go on without it** appears instead where enough disks are left for the RAID level, for
+example with three disks in RAID 1. The data is then copied again among the others.
+
+If the missing disk comes back after the filesystem was used without it, the page offers
+to **Restore the second copies**: the disk gets what it missed, and everything has two
+copies again.
+
+With JBOD (single) or RAID 0 there are no second copies. The NAS still starts, but the
+filesystem can't be used without the disk: restore it from a backup.
 
 <!-- TODO: per-action walkthroughs -->
 

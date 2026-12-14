@@ -26,7 +26,7 @@
      % if ($mode eq "replace") {
      <div class="form-group">
       <label><%= ($TEXT->{'fs_replace_from'} || 'Disk to replace') %></label>
-      <p class="form-control-static"><%= $olddisk %></p>
+      <p class="form-control-static"><%= ($olddisk // '') =~ /^\d+$/ ? ($TEXT->{'fs_missing_disk'} || 'The missing disk')." (no. $olddisk)" : $olddisk %></p>
      </div>
      % }
      <div class="form-group">

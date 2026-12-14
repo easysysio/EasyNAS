@@ -15,6 +15,26 @@
  %}
 
 
+% for my $fs (sort keys %$filesystems) {
+%  my $there = $filesystems->{$fs}[8] eq 'Mounted';
+%  if ($filesystems->{$fs}[1] eq 'degraded' && !$there && $fs ne 'ROOT') {
+<div class="alert alert-danger" id="missing-<%= $fs %>">
+ <p><b><%= $fs %>:</b> <%= ($TEXT->{'fs_missing_off'} || 'A disk of this file system is missing, so it is not mounted. Check the cables and the power of the disk, then restart the NAS. If the disk is dead, mount the file system without it, then replace it.') %></p>
+ <p><a data-post class="btn btn-danger btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_degraded?'} || 'Mount it without the missing disk? Until it is replaced, the failure of another disk can lose everything on it.') %>')" href="?action=mount&degraded=1&fs=<%= $fs %>"><i class="fa fa-link"></i> <%= ($TEXT->{'fs_mount_degraded'} || 'Mount without the missing disk') %></a></p>
+</div>
+%  } elsif ($filesystems->{$fs}[1] eq 'degraded' && !$fs_ops->{$fs}) {
+<div class="alert alert-danger" id="missing-<%= $fs %>">
+ <p><b><%= $fs %>:</b> <%= ($TEXT->{'fs_missing_on'} || 'A disk of this file system is missing. It works without it, but the failure of another disk can lose everything on it.') %></p>
+ <p><a class="btn btn-danger btn-sm" href="?action=settingsmenu&fs=<%= $fs %>#tab-disks"><i class="fa fa-exchange"></i> <%= ($TEXT->{'fs_replace_missing'} || 'Replace the missing disk') %></a></p>
+</div>
+%  } elsif ($there && $notes->{$fs} && !$fs_ops->{$fs}) {
+<div class="alert alert-warning" id="restore-<%= $fs %>">
+ <p><b><%= $fs %>:</b> <%= ($TEXT->{'fs_back'} || 'All disks are there again. What was written while one was missing has one copy only.') %></p>
+ <p><a data-post class="btn btn-primary btn-sm" href="?action=restore&fs=<%= $fs %>"><i class="fa fa-clone"></i> <%= ($TEXT->{'fs_restore'} || 'Restore the second copies') %></a></p>
+</div>
+%  }
+% }
+
 <div class="row">
                         <div class="col-lg-12">
                                 <!-- /.panel-heading -->
@@ -71,8 +91,10 @@
   %if ($fs ne "ROOT"){
    %if ( $filesystems->{$fs}[8] eq "Mounted"){
      <a data-post href=?action=unmount&fs=<%= $fs %>><i class="fa fa-unlink fa-2x" title="<%= $TEXT->{'fs_unmount'} %>"></i>&nbsp;</a>
-   %}else{
+   %}elsif ($filesystems->{$fs}[1] ne "degraded") {
     <a data-post href=?action=mount&fs=<%= $fs %>><i class="fa fa-link fa-2x" title="<%= $TEXT->{'fs_mount'} %>"></i>&nbsp;</a>
+   %}
+   %if ( $filesystems->{$fs}[8] ne "Mounted"){
     <a data-post onclick="return confirm('<%= ($TEXT->{'fs_delete?'}) %>')" href="?action=deletefs&fs=<%= $fs %>&uuid=<%= $filesystems->{$fs}[0] %>"><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'delete'}) %>"></i></a>
    %}
  %}

@@ -9,7 +9,7 @@
     <li class="active"><a href="#tab-default-1" data-toggle="tab"><%= ($TEXT->{'fs_name'}) %></a></li>
     <li><a href="#tab-default-2" data-toggle="tab"><%= ($TEXT->{'fs_raidlevel'}) %></a></li>
     <li><a href="#tab-default-3" data-toggle="tab"><%= ($TEXT->{'fs_mount_options'}) %></a></li>
-    <li><a href="#tab-default-4" data-toggle="tab"><%= ($TEXT->{'fs_disks'}) %></a></li>
+    <li><a href="#tab-disks" data-toggle="tab"><%= ($TEXT->{'fs_disks'}) %></a></li>
     <li><a href="#tab-check" data-toggle="tab"><%= ($TEXT->{'fs_check'} || 'Health check') %></a></li></ul>
     <div class="tab-content">
      <div class="tab-pane fade in active" id="tab-default-1"><br><br>
@@ -128,11 +128,33 @@
        <button type="submit" class="btn btn-default"><%= ($TEXT->{'fs_change_settings'}) %></button>
       </form>
 </div><!-- end of #tab3 -->
-<div class="tab-pane fade" id="tab-default-4"><br><br>
+<div class="tab-pane fade" id="tab-disks"><br><br>
+% if ($missing) {
+<div class="alert alert-danger" id="disk-missing"><%= $is_mounted
+  ? ($TEXT->{'fs_missing_replace'} || 'A disk is missing. Put in a new one, at least as big, and replace the missing one with it. The file system can be used meanwhile.')
+  : ($TEXT->{'fs_missing_off'} || 'A disk of this file system is missing, so it is not mounted. Check the cables and the power of the disk, then restart the NAS. If the disk is dead, mount the file system without it, then replace it.') %></div>
+% }
 <table class="table table-bordered table-striped">
 <thead><tr><th></th><th>Number</th><th>Disk</th><th>Total Size</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>
 % foreach my $d (@$fsdisks) {
+% if ($d->{missing}) {
+<tr class="danger">
+<td><i class="fa fa-hdd-o fa-2x" style="color:red"></i></td>
+<td><%= $d->{number} %></td>
+<td colspan="3"><%= ($TEXT->{'fs_disk_gone'} || 'Not there') %></td>
+<td><%= ($TEXT->{'fs_disk_missing'} || 'Missing') %></td>
+<td>
+% if ($is_mounted && $d->{number} ne '') {
+<a class="btn btn-danger btn-sm" href="?action=display&menu=exchange&disk=<%= $d->{number} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange"></i> <%= ($TEXT->{'fs_replace'} || 'Replace') %></a>
+% }
+% if ($is_mounted && $can_drop) {
+<a data-post class="btn btn-default btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_drop?'} || 'Go on with one disk less? Its data is copied again from the others, which takes a while.') %>')" href="?action=removehd&fs=<%= $fs_name %>&disk=missing"><i class="fa fa-trash"></i> <%= ($TEXT->{'fs_drop'} || 'Go on without it') %></a>
+% }
+</td>
+</tr>
+% next;
+% }
 <tr>
 <td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><i class="fa fa-hdd-o fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i></a></td>
 <td><%= $d->{number} %></td>
@@ -193,8 +215,8 @@
 </div><!-- end of #tab-check --></div><!-- end of .tab_container --></div></div></div></div>
 
 <script>
-// A link may name the tab to open (the health on the File System page does).
+// A link may name the tab to open (the File System page does).
 document.addEventListener('DOMContentLoaded', function () {
-  if (location.hash === '#tab-check') { $('a[href="#tab-check"]').tab('show'); window.scrollTo(0, 0); }
+  if (location.hash === '#tab-check' || location.hash === '#tab-disks') { $('a[href="' + location.hash + '"]').tab('show'); window.scrollTo(0, 0); }
 });
 </script>

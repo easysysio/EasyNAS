@@ -20,7 +20,7 @@ open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
 my $real = do { local $/; <$fh> };
 my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
 my $subs = '';
-for my $n (qw(fs_info raid_status)) { $real =~ /^(sub $n\b.*?^\})/ms or die "no $n"; $subs .= "$1\n" }
+for my $n (qw(fs_devices fs_info raid_status)) { $real =~ /^((?:our \$SYS_BTRFS[^\n]*\n)?sub $n\b.*?^\})/ms or die "no $n"; $subs .= "$1\n" }
 put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
@@ -38,6 +38,7 @@ sub mounted { $MOUNTED{$_[0]} ? 'Mounted' : 'UnMounted' }
 sub get_compress_status { 'zstd' }
 sub fs_check { {} }
 sub iso_date { '' }
+sub fs_note { 0 }
 sub parse_bytes { my ($n) = ($_[0] // '') =~ /([\d.]+)/; return $n // 0 }
 sub root_query { my $q = $Q{join ' ', @_} // ''; return wantarray ? split(/^/, $q) : $q }
 sub root_do { push @DID, join ' ', @_; return (1, '') }
@@ -105,6 +106,48 @@ for my $bad ({raid => 'raid0'}, {raid => 'raid1', force => 'on'}, {raid => 'raid
   $t->post_ok('/filesystem' => form => {action => 'changeraid', fs => 'data', %$bad})->element_exists('.alert-danger');
 }
 is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: nothing';
+
+# ---- what btrfs says of a disk that is gone, in its several ways
+{
+  my $head = "Label: 'data'  uuid: $u\n\tTotal devices 3 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n";
+  my $dev = sub { join ' ', map { "$_->{id}:" . ($_->{missing} ? 'gone' : $_->{dev}) } easynas::fs_devices(split /^/, $head . $_[0]) };
+  my $three = "\tdevid    3 size 4.00TiB used 1.00GiB path /dev/sdd\n";
+  is $dev->("\tdevid    2 size 4.00TiB used 1.00GiB path /dev/sdc\n$three"), '1:/dev/sdb 2:/dev/sdc 3:/dev/sdd', 'all there';
+  is $dev->("\tdevid    2 size 0 used 0 path  MISSING\n$three"), '1:/dev/sdb 2:gone 3:/dev/sdd', 'named, without a path';
+  is $dev->("\tdevid    2 size 0 used 0 path /dev/sdc MISSING\n$three"), '1:/dev/sdb 2:gone 3:/dev/sdd', '...with the one it had';
+  is $dev->("\tdevid    2 size 0 used 0 path <missing disk>\n$three"), '1:/dev/sdb 2:gone 3:/dev/sdd', '...in other words';
+  is $dev->("$three\t*** Some devices missing\n"), '1:/dev/sdb 3:/dev/sdd :gone', 'left out: which is not known';
+  my $sys = tempdir;
+  $sys->child("$u/devinfo/$_")->make_path, put_file($sys->child("$u/devinfo/$_/missing"), $_ == 2 ? "1\n" : "0\n") for 1 .. 3;
+  local $easynas::SYS_BTRFS = "$sys";
+  is $dev->("$three\t*** Some devices missing\n"), '1:/dev/sdb 2:gone 3:/dev/sdd', '...but to the kernel, when mounted';
+}
+{
+  # Written while a disk was missing: RAID 1 still, not "single".
+  local $easynas::Q{'btrfs-df /mnt/data'} = "Data, RAID1: total=1.00GiB, used=0.50GiB\nData, single: total=1.00GiB, used=0.10GiB\n";
+  is easynas::raid_status('data'), 'RAID1', 'the level it has, whatever was written without a disk';
+  local $easynas::Q{'btrfs-df /mnt/data'} = "Data, single: total=1.00GiB, used=0.50GiB\n";
+  is easynas::raid_status('data'), 'JBOD', 'single is JBOD';
+}
+
+# ---- going on with one disk less: where the rest is enough, and has the data
+{
+  my $gone = sub {
+    my ($n, $level) = @_;
+    my $s = "Label: 'data'  uuid: $u\n\tTotal devices $n FS bytes used 1.00GiB\n";
+    $s .= "\tdevid    $_ size 4.00TiB used 1.00GiB path /dev/sd" . chr(97 + $_) . "\n" for 1 .. $n - 1;
+    $s .= "\tdevid    $n size 0 used 0 path  MISSING\n";
+    local @easynas::Q{'btrfs-show', 'btrfs-show data', "btrfs-show $u"} = ($s) x 3;
+    local $easynas::Q{'btrfs-df /mnt/data'} = "Data, $level: total=1.00GiB, used=0.50GiB\n";
+    $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists(qq{a[href="?action=display&menu=exchange&disk=$n&fs=data"]}, "$level, $n disks: replace");
+    return $t->tx->res->dom->at('a[data-post][href="?action=removehd&fs=data&disk=missing"]') ? 1 : 0;
+  };
+  is $gone->(3, 'RAID1'), 1, 'RAID 1 with two left';
+  is $gone->(2, 'RAID1'), 0, '...with one left: not';
+  is $gone->(4, 'RAID10'), 0, 'RAID 10 with three left: not';
+  is $gone->(3, 'RAID0'), 0, 'RAID 0 has no second copies: not';
+  is $gone->(3, 'single'), 0, '...nor JBOD';
+}
 
 # ---- mount options
 $easynas::FSTAB = "LABEL=ROOT / btrfs defaults 0 0\nLABEL=data /mnt/data btrfs defaults 0 0\nLABEL=data2 /mnt/data2 btrfs defaults 0 0\n";

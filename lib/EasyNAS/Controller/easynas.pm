@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info disk_busy health_info fs_check device_errors networks_info cpu_info memory_info
+                     disk_info disk_busy health_info fs_check fs_devices fs_note device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -680,8 +680,7 @@ sub get_compress_status
     
 sub raid_status
 {   
-    my $raid;
-    my $null;
+    my $raid="";
     my $result; 
     my $fs=$_[0];
     my @fs_df;
@@ -693,10 +692,13 @@ sub raid_status
      $dir=$mount_dir."/".$fs;
     }
     @fs_df=grep { /Data/ } root_query('btrfs-df',$dir);
+    # More than one when some of it was written while a disk was missing: its
+    # level is the one with the most copies, whatever the order.
+    my %rank; my $n=0; $rank{$_}=++$n foreach (qw(single RAID0 DUP RAID1 RAID5 RAID10 RAID6 RAID1C3 RAID1C4));
     foreach (@fs_df) {
-        ($null,$raid,$null,$null)=split(/ /,$_);
+        next unless (/^\s*Data, ([A-Za-z0-9]+):/);
+        $raid=$1 if ($raid eq "" || ($rank{$1} // 0) > ($rank{$raid} // 0));
     }
-    chop($raid);
     if ($raid eq "single") {
         $result="JBOD";
     }
@@ -1394,6 +1396,52 @@ sub vol_info
 }
 
 
+############ fs_devices ###########
+# The disks of a file system, from `btrfs filesystem show` of it: for each
+# {id, dev, size, used, missing}. btrfs lists one that is gone in several ways
+# ("... path  MISSING", or only "*** Some devices missing" at the end); the
+# kernel has their numbers while the file system is mounted. The id is "" when
+# only "one is missing" is known.
+our $SYS_BTRFS = '/sys/fs/btrfs';
+sub fs_devices
+{
+ my @show=@_;
+ my (%dev,$uuid,$total,$gone);
+ foreach (@show) {
+  $uuid=lc $1  if (/uuid:\s*([0-9a-fA-F-]{36})/);
+  $total=$1    if (/Total devices\s+(\d+)/);
+  $gone=1      if (/devices missing/i);
+  next unless (/devid\s+(\d+)\s+size\s+(\S+)\s+used\s+(\S+)\s+path\s*(.*?)\s*$/);
+  my ($id,$size,$used,$path)=($1,$2,$3,$4);
+  my $missing = ($path =~ /missing/i || $path !~ m{^/dev/}) ? 1 : 0;
+  $dev{$id}={ id => $id, size => $missing ? "" : $size, used => $missing ? "" : $used,
+              dev => $missing ? "" : $path, missing => $missing };
+ }
+ if (defined $uuid) {
+  foreach my $f (glob("$SYS_BTRFS/$uuid/devinfo/*/missing")) {
+   my ($id)=$f =~ m{/(\d+)/missing$} or next;
+   open(my $fh,'<',$f) or next;
+   my $m=<$fh> // "";
+   close $fh;
+   $dev{$id}={ id => $id, size => "", used => "", dev => "", missing => 1 } if ($m =~ /^1/);
+  }
+ }
+ my @dev=map { $dev{$_} } sort { $a <=> $b } keys %dev;
+ my $lack=($total // 0) - @dev;
+ $lack=1 if ($lack < 1 && $gone && !grep { $_->{missing} } @dev);
+ push @dev, map { { id => "", size => "", used => "", dev => "", missing => 1 } } 1 .. $lack if ($lack > 0);
+ return @dev;
+}
+
+# Was it mounted without one of its disks since they last all had their
+# copies? (The root helper notes it: easynas-root fs mount-degraded.)
+sub fs_note
+{
+ my ($uuid)=@_;
+ return (defined $uuid && $uuid =~ /^[0-9a-fA-F-]{36}$/ && -e "$CHECKS_DIR/".lc($uuid).".degraded") ? 1 : 0;
+}
+
+
 ############ fs_info ###########
 sub fs_info
 {
@@ -1443,7 +1491,7 @@ sub fs_info
        if ($_ =~ m/devid/)
        {
         $devcount++;
-        (undef,undef,undef,undef,undef,undef,undef,$path) = split(' ',$_);
+        (undef,undef,undef,undef,undef,undef,undef,$path) = split(' ',$_) if (m{path\s+/dev/\S+\s*$});
        }
 
 

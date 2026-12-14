@@ -11,6 +11,10 @@ our $result;
 my $addon = get_addon_info("filesystem");
 my %TEXT=get_lang_text($addon->{'name'});
 
+####### disk counts #######
+# The disks a RAID level is meant to run on.
+my %RAID_MIN = (single=>1, raid0=>2, raid1=>2, raid1c3=>3, raid1c4=>4, raid5=>3, raid6=>4, raid10=>4);
+
 ####### input validation #######
 # Every action interpolates the fs name (and often the uuid) into sudo shell
 # commands, mountpoint paths and sed patterns -- restrict them to safe shapes
@@ -87,6 +91,17 @@ sub fstab_line {
 # Add it. 1 when done.
 sub fstab_add {
  return root_append("/etc/fstab",fstab_line(@_));
+}
+
+####### deny_if_missing #######
+# While a disk of it is missing, the first thing to do is to replace it: no
+# work that rewrites the rest. 1 when denied.
+sub deny_if_missing {
+ my $fs=shift;
+ return 0 unless (grep { $_->{missing} } fs_devices(root_query('btrfs-show',$fs)));
+ $result="fail";
+ $msg=$TEXT{'fs_missing_first'} || "A disk of this file system is missing. Replace it first.";
+ return 1;
 }
 
 ####### fs_do #######
@@ -224,6 +239,9 @@ sub view($self) {
      }
    }
 
+#------- A disk that was missing is back -------
+   if (defined $action && $action eq "restore")   { &restore($self); }
+
 #------- Operation progress view -------
 # Clicking a filesystem that has a balance/scrub/replace running lands here
 # (instead of the locked settings page): a live progress bar with
@@ -340,23 +358,23 @@ sub view($self) {
       my $cur_ssd    = $mopt{ssd} ? 1 : 0;
       my $cur_defrag = $mopt{autodefrag} ? 1 : 0;
       my @show = root_query('btrfs-show', (defined $uuid && $uuid ne "") ? $uuid : $fs);
-      my @disks = grep { /devid/ } @show;
+      my @devices = fs_devices(@show);
       my ($real_uuid) = join('',@show) =~ /uuid:\s*([0-9a-fA-F-]{36})/;
       my %health = health_info();
       my $number_disks = 0;
       my @fsdisks;
-      # Each 'devid' line: "devid N size <size> used <used> path /dev/sdX".
-      # Build one entry per real device so the Disks tab lists them all, not a
-      # single hardcoded row.
-      foreach (@disks)
+      # One row for each disk, also one that is missing.
+      my $missing = 0;
+      foreach my $d (@devices)
       {
 	$number_disks++;
-	my (undef,$number,undef,$size,undef,$used,undef,$disk) = split(' ',$_);
-	my $status = exists $health{$disk}
+	$missing++ if ($d->{missing});
+	my $disk = $d->{dev};
+	my $status = $d->{missing} ? 'Missing' : exists $health{$disk}
 	             ? ({disk_good => 'OK', disk_bad => 'Failed'}->{$health{$disk}[0]} || 'Used')
 	             : 'Used';
-	push @fsdisks, { number => $number, disk => $disk,
-	                 size => $size, used => $used, status => $status };
+	push @fsdisks, { number => $d->{id}, disk => $disk, missing => $d->{missing},
+	                 size => $d->{size}, used => $d->{used}, status => $status };
       }
       $self->stash( fs_name => $fs,
 		    uuid => $uuid,
@@ -368,6 +386,10 @@ sub view($self) {
 		    cur_ro => $cur_ro,
 		    cur_ssd => $cur_ssd,
 		    cur_defrag => $cur_defrag,
+		    missing => $missing,
+		    # A level with second copies, and enough disks without it?
+		    # Then it can be left out for good.
+		    can_drop => ($missing == 1 && ($current_raid // '') =~ /^raid[1-9]/ && $number_disks - $missing >= ($RAID_MIN{$current_raid} // 1)) ? 1 : 0,
 		    fsdisks => \@fsdisks);
       $self->render(template => 'easynas/filesystem_settings');
       return;
@@ -389,6 +411,7 @@ sub view($self) {
    }
    $self->stash(filesystems =>\%fs);
    $self->stash(fs_ops => \%fs_ops);
+   $self->stash(notes => { map { $_ => fs_note($fs{$_}[0]) } keys %fs });
    $self->stash(checks => { map { $_ => fs_check($fs{$_}[0]) } keys %fs });
    $self->stash(result => $result);
    $self->stash(msg => $msg);
@@ -475,6 +498,7 @@ sub changeraid($self) {
  }
 
  return if deny_if_op($fs);
+ return if deny_if_missing($fs);
 
  # Current profile, canonicalised to the radio values (single/raidN).
  my $current = lc(raid_status($fs));
@@ -578,6 +602,7 @@ sub balance($self) {
  my $fs=$self->param("fs");
  return unless require_mounted($fs);
  return if deny_if_op($fs);
+ return if deny_if_missing($fs);
  my $mount=fs_mount($fs);
  return unless fs_do("balance $fs",$TEXT{'fs_op_ctl_failed'} || "Could not start the balance.",'fs','balance','start',$mount);
  $result="success";
@@ -597,6 +622,20 @@ sub scrub($self) {
  return unless fs_do("scrub $fs",$TEXT{'fs_op_ctl_failed'} || "Could not start the scrub.",'fs','scrub','start',$mount);
  $result="success";
  $msg=$TEXT{'fs_scrubbing'} || "Scrub started; the filesystem is being verified.";
+}
+
+
+####### restore #######
+# Every disk is there again after the file system was used without one: give it
+# what it missed (startup/fs-redundancy.pl).
+sub restore($self) {
+ my $fs=$self->param("fs");
+ return unless require_mounted($fs);
+ return if deny_if_op($fs);
+ return if deny_if_missing($fs);
+ return unless fs_do("restore $fs",$TEXT{'fs_op_ctl_failed'} || "Could not start it.",'fs','restore',fs_mount($fs));
+ $result="success";
+ $msg=$TEXT{'fs_restoring'} || "Restoring the second copies in the background.";
 }
 
 
@@ -630,13 +669,15 @@ sub repairhd($self) {
 
 ####### removehd #######
 # Remove a device from the pool. btrfs migrates its data onto the remaining
-# devices first, so this is long-running -- run detached.
+# devices first, so this is long-running -- run detached. "missing": the one
+# that is gone, where the others are enough; its data is copied again from them.
 sub removehd($self) {
  my $fs=$self->param("fs");
  my $disk=$self->param("disk");
- unless (defined $disk && $disk =~ m{^/dev/[A-Za-z0-9]{2,32}$}) { $result="fail"; $msg="Invalid disk."; return; }
+ unless (defined $disk && $disk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|missing)$}) { $result="fail"; $msg="Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
+ return if ($disk ne "missing" && deny_if_missing($fs));
  my $mount=fs_mount($fs);
  return unless fs_do("remove $disk from $fs",$TEXT{'fs_op_ctl_failed'} || "Could not remove the disk.",'fs','device-remove',$mount,$disk);
  $result="success";
@@ -664,17 +705,19 @@ sub addhd($self) {
 ####### replacehd #######
 # Replace an existing device with a free one; btrfs copies the old device's
 # contents onto the new one -- long-running, so run detached. olddisk is a
-# /dev path; the new disk comes from the form as "sdX <size>".
+# /dev path, or the disk's number in the file system when it is gone; the new
+# disk comes from the form as "sdX <size>".
 sub replacehd($self) {
  my $fs=$self->param("fs");
  my $olddisk=$self->param("olddisk");
  my ($newdisk)=split(" ",$self->param("disk") // "");
- unless (defined $olddisk && $olddisk =~ m{^/dev/[A-Za-z0-9]{2,32}$}) { $result="fail"; $msg="Invalid disk."; return; }
+ unless (defined $olddisk && $olddisk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|[1-9][0-9]{0,4})$}) { $result="fail"; $msg="Invalid disk."; return; }
  unless (defined $newdisk && $newdisk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg="Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  my $mount=fs_mount($fs);
- return unless fs_do("replace $olddisk with /dev/$newdisk in $fs",$TEXT{'fs_op_ctl_failed'} || "Could not replace the disk.",
+ return unless fs_do("replace $olddisk with /dev/$newdisk in $fs",
+                    $TEXT{'fs_replace_failed'} || "Could not replace the disk. The new one must be at least as big as the old one.",
                     'fs','replace',$mount,$olddisk,"/dev/$newdisk");
  $result="success";
  $msg=$TEXT{'fs_replacing_disk'} || "Replacing the disk in the background.";
@@ -837,7 +880,18 @@ sub mount($self)
   fstab_add($fs,"defaults");
  }
 
- return unless fs_do("mount $mount_dir/$fs",$TEXT{'fs_failed_mounting'},'fs','mount',$fs);
+ if ($self->param("degraded")) {
+  # Without a disk that is missing, as the page asked and the admin confirmed;
+  # with the options of its fstab line that are btrfs's.
+  my ($opts)=(root_read("/etc/fstab") // "") =~ / \Q$mount_dir\/$fs\E\s+btrfs\s+(\S+)/;
+  $opts=join(",", grep { /^(?:rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/ } split(/,/,$opts // "")) || "defaults";
+  return unless fs_do("mount $mount_dir/$fs without a disk",
+                      $TEXT{'fs_degraded_failed'} || "The file system can't be mounted without that disk. Only RAID 1, 10, 5 and 6 can do without one.",
+                      'fs','mount-degraded',$fs,$opts);
+ }
+ else {
+  return unless fs_do("mount $mount_dir/$fs",$TEXT{'fs_failed_mounting'},'fs','mount',$fs);
+ }
  # Re-apply any NFS/Samba shares recorded inside the volumes of this pool
  # (their in-volume markers survive a reinstall; see rediscover_shares).
  rediscover_shares();

@@ -46,15 +46,22 @@
 #   easynas-root fs wipe <uuid>                        (delete a pool)
 #   easynas-root fs mkdir|rmdir|mount|umount <name>
 #   easynas-root fs mount-label|remount <name> <options>
+#   easynas-root fs mount-degraded <name> <options>
+#       Without a disk that is missing (the administrator says so; never by
+#       itself: the disk may only be slow, or have a loose cable).
 #   easynas-root fs label <name> <new name>
 #   easynas-root fs balance <start|pause|resume|cancel> <mount point>
 #   easynas-root fs scrub <start|cancel> <mount point>
 #   easynas-root fs check-every <name> <weekly|monthly|quarterly|never>
 #       Check (scrub) a file system now, or say how often: fs-check.pl.
 #   easynas-root fs convert <mount point> <profile>
-#   easynas-root fs replace <mount point> <old device> <new device>
+#   easynas-root fs replace <mount point> <old device or its devid> <new device>
+#   easynas-root fs restore <mount point>
+#       A disk replaced, or back after the file system ran without it, gets
+#       its copies: fs-redundancy.pl.
 #   easynas-root fs replace-cancel <mount point>
-#   easynas-root fs device-add|device-remove <mount point> <device>
+#   easynas-root fs device-add <mount point> <device>
+#   easynas-root fs device-remove <mount point> <device | missing>
 #   easynas-root fs stats-reset <device>
 #   easynas-root disk wipe <device>
 #       The btrfs pools under /mnt/<name>. A disk that gets erased (mkfs,
@@ -513,7 +520,8 @@ my $BIN_DIR = $ENV{EASYNAS_BIN_DIR};
 my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', wipefs => '/usr/sbin/wipefs',
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
-           firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl');
+           firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
+           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -569,6 +577,15 @@ sub run_exec { my @cmd = @_; { no warnings 'exec'; exec { $cmd[0] } @cmd; } prin
 sub background {
   my @cmd = @_;
   run_exec(bin('systemd-run'), '--collect', '--quiet',
+           '-p', "StandardOutput=append:$OP_LOG", '-p', "StandardError=append:$OP_LOG", '--', @cmd);
+}
+
+# The same for a program that checks what it was given first and then goes on
+# in the background itself: 0 when it started, 1 when it would not. The unit
+# lasts until the last process of it ends (GuessMainPID=no: btrfs leaves one).
+sub background_checked {
+  my @cmd = @_;
+  run_exec(bin('systemd-run'), '--collect', '--quiet', '-p', 'Type=forking', '-p', 'GuessMainPID=no', '-p', 'TimeoutStartSec=infinity',
            '-p', "StandardOutput=append:$OP_LOG", '-p', "StandardError=append:$OP_LOG", '--', @cmd);
 }
 
@@ -637,7 +654,7 @@ sub after_mount {
 sub fs_cmd {
   my ($op, @a) = @_;
   $op //= '';
-  my %n = (mkdir => 1, rmdir => 1, mount => 1, 'mount-label' => 2, remount => 2, umount => 1, wipe => 1,
+  my %n = (mkdir => 1, rmdir => 1, mount => 1, 'mount-label' => 2, 'mount-degraded' => 2, remount => 2, restore => 1, umount => 1, wipe => 1,
            label => 2, balance => 2, convert => 2, scrub => 2, 'check-every' => 2, 'replace-cancel' => 1, replace => 3,
            'device-add' => 2, 'device-remove' => 2, 'stats-reset' => 1);
   refuse("usage: fs <action> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
@@ -659,7 +676,7 @@ sub fs_cmd {
     rmdir($d) or do { print STDERR "easynas-root: $d: $!\n"; exit 1 };
     exit 0;
   }
-  if ($op eq 'mount' || $op eq 'mount-label' || $op eq 'remount' || $op eq 'umount') {
+  if ($op eq 'mount' || $op eq 'mount-label' || $op eq 'mount-degraded' || $op eq 'remount' || $op eq 'umount') {
     my $fs = not_system(fs_arg($a[0]));
     my $d = "$PREFIX$MNT/$fs";
     my @st = lstat($d);
@@ -667,6 +684,26 @@ sub fs_cmd {
     run_exec(bin('umount'), $d)                                         if $op eq 'umount';
     if ($op eq 'mount') { run(bin('mount'), $d); after_mount(); exit 0 }          # by its fstab line
     run_exec(bin('mount'), '-t', 'btrfs', '-o', opts_arg($a[1]), "LABEL=$fs", $d) if $op eq 'mount-label';
+    if ($op eq 'mount-degraded') {
+      # Without a disk that is missing. Noted, so that once the disk is back or
+      # replaced, what was written meanwhile gets its second copy.
+      my $opts = opts_arg($a[1]);
+      my ($label, $uuid) = btrfs_show($fs);
+      refuse("no file system $fs") unless defined $uuid && $label eq $fs;
+      refuse("$fs is mounted") if mounted_at($d);
+      run(bin('mount'), '-t', 'btrfs', '-o', "$opts,degraded", "LABEL=$fs", $d);
+      my $c = "$PREFIX/etc/easynas/checks";
+      if (my @c = lstat($c)) {
+        if (S_ISDIR($c[2]) && own_st(@c)) {
+          if (open(my $n, '>', "$c/$uuid.degraded")) { close $n }
+        }
+      }
+      # systemd may undo a mount whose devices it does not think are ready.
+      sleep 2 if $PREFIX eq '';
+      if ($PREFIX eq '' && !mounted_at($d)) { print STDERR "easynas-root: $d was unmounted again at once (systemd?)\n"; exit 1 }
+      after_mount();
+      exit 0;
+    }
     run_exec(bin('mount'), '-o', 'remount,' . opts_arg($a[1], 1), $d);
   }
   if ($op eq 'wipe') {
@@ -679,7 +716,7 @@ sub fs_cmd {
     refuse("$uuid is mounted") if active($uuid);
     disk_unused($_) for @devs;
     run(bin('wipefs'), '-f', '-o', '0x10040', $_) for @devs;
-    unlink "$PREFIX/etc/easynas/checks/$uuid.$_" for qw(every last);
+    unlink "$PREFIX/etc/easynas/checks/$uuid.$_" for qw(every last degraded);
     exit 0;
   }
   if ($op eq 'label') {
@@ -726,11 +763,13 @@ sub fs_cmd {
   }
   run_exec(bin('btrfs'), 'replace', 'cancel', $m)           if $op eq 'replace-cancel';
   if ($op eq 'replace') {
-    my ($old, $new) = (dev_arg($a[1]), disk_unused($a[2]));
-    background(bin('btrfs'), 'replace', 'start', '-B', '-f', $old, $new, $m);
+    # The old one by its number in the file system (devid) when it is gone.
+    my $old = $a[1] =~ /\A[1-9]\d{0,4}\z/ ? $a[1] : dev_arg($a[1]);
+    background_checked(bin('fs-redundancy'), 'replace', $old, disk_unused($a[2]), $m);
   }
+  background_checked(bin('fs-redundancy'), 'restore', $m)                if $op eq 'restore';
   run_exec(bin('btrfs'), 'device', 'add', '-f', disk_unused($a[1]), $m) if $op eq 'device-add';
-  background(bin('btrfs'), 'device', 'remove', dev_arg($a[1]), $m)       if $op eq 'device-remove';
+  background(bin('btrfs'), 'device', 'remove', $a[1] eq 'missing' ? 'missing' : dev_arg($a[1]), $m)       if $op eq 'device-remove';
   refuse("unknown fs action \"$op\"");
 }
 

@@ -69,6 +69,7 @@ open(my $l, '>>', $log); print $l "$me @ARGV\n"; close $l;
 my $a = "$me @ARGV";
 my $data = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 3.64TiB used 1.00GiB path /dev/sdb\n\tdevid    2 size 3.64TiB used 1.00GiB path /dev/sdc\n\n";
 my $rootfs = "Label: 'ROOT'  uuid: $ru\n\tTotal devices 1 FS bytes used 1.00GiB\n\tdevid    1 size 29.00GiB used 1.00GiB path /dev/sda2\n\n";
+if (-e "$log.gone") { $data =~ s/^.*devid    2.*\n//m; $data =~ s/\n\n\z/\n\t*** Some devices missing\n\n/ }
 if ($a eq 'btrfs filesystem show')      { print $rootfs, $data }
 elsif ($a =~ /^btrfs filesystem show (?:data|\Q$u\E)$/) { print $data }
 elsif ($a =~ /^btrfs filesystem show (?:ROOT|\Q$ru\E)$/) { print $rootfs }
@@ -101,7 +102,7 @@ EOF2
 chmod 0755, "$bin/fake";
 symlink("$bin/fake", "$bin/$_") for qw(btrfs mkfs.btrfs wipefs mount umount smartctl du systemd-run firstboot useradd usermod
   userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb tgt-setup-lun tgt-admin tgtadm pdbedit zypper
-  addon-worker check-update fs-check date hwclock snapper web-port setpriv systemctl hostname getent ls uname id rpm dmidecode curl power.sh);
+  addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent ls uname id rpm dmidecode curl power.sh);
 
 # sudo: the real root helper, on the scratch root. Its complaints are kept.
 put("$bin/sudo", "#!/usr/bin/env perl\n" . <<"EOF" . <<'EOF2');
@@ -138,7 +139,7 @@ for my $f (Mojo::File->new("$root/lib")->list_tree->each) {
   $s =~ s{/easynas/lib/EasyNAS}{$home/lib/EasyNAS}g;
   $s =~ s{/easynas/startup/power\.sh}{$bin/power.sh}g;
   $s =~ s{(["'])/etc/easynas(["'])}{$1$r/etc/easynas$2}g;
-  $s =~ s{(["' ])/etc/easynas/(admin\.conf|session\.secret|lxc-images)}{$1$r/etc/easynas/$2}g;
+  $s =~ s{(["' ])/etc/easynas/(admin\.conf|session\.secret|lxc-images|checks)}{$1$r/etc/easynas/$2}g;
   $s =~ s{(["' ])(/proc/|/sys/|/run/|/var/log/)}{$1$r$2}g;
   put($home->child('lib', $f->to_rel("$root/lib")), $s);
 }
@@ -211,6 +212,54 @@ my $fstab = slurp("$r/etc/fstab");
 $t->post_ok('/filesystem' => form => {%set, fs => 'ROOT', compress => 'none'})->status_is(200)->element_exists('.alert-danger');
 is slurp("$r/etc/fstab"), $fstab, 'the system\'s own: nothing written';
 unlike calls(), qr/^mount/m, '...nor mounted';
+
+# ---- a disk of a pool that is gone
+{
+  my ($mounts, $fstab) = map { slurp("$r/$_") } qw(proc/mounts etc/fstab);
+  my $sdc = "$r/sys/fs/btrfs/$uuid/devices/sdc";
+  put("$tmp/calls.gone", '');
+  put("$r/proc/mounts", "/dev/sda2 / btrfs rw 0 0\n");
+  $r->child('etc/easynas/checks')->make_path;
+  # The NAS started without the pool: the page says so, and offers to mount it.
+  $t->get_ok('/filesystem')->status_is(200)->text_is('#missing-data b' => 'data:')->element_exists_not('#missing-ROOT')
+    ->text_is('td .label-danger' => 'Degraded')->element_exists_not('a[href="?action=mount&fs=data"]', 'no plain mount, which can\'t work');
+  like $t->tx->res->dom->at('#missing-data a[data-post][href="?action=mount&degraded=1&fs=data"]')->attr('onclick') // '', qr/confirm\('Mount it without/, '...asks first';
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)->element_exists('#disk-missing')
+    ->element_exists_not('a[href*="menu=exchange"][href*="disk=2"]', 'not mounted: nothing to replace it in');
+  calls();
+  # (The helper looks whether it is mounted before and after.)
+  $t->post_ok('/filesystem' => form => {action => 'mount', fs => 'data', degraded => 1})->status_is(200)->element_exists('.alert-success');
+  like calls(), qr{^mount -t btrfs -o rw,compress=zstd,ssd,discard,noatime,autodefrag,degraded LABEL=data \S+/mnt/data$}m, 'mounted without it, with its options';
+  ok -e "$r/etc/easynas/checks/$uuid.degraded", '...and noted';
+
+  put("$r/proc/mounts", $mounts);
+  put("$r/sys/fs/btrfs/$uuid/devinfo/$_->[0]/missing", "$_->[1]\n") for [1, 0], [2, 1];
+  $t->get_ok('/filesystem')->element_exists('#missing-data a[href="?action=settingsmenu&fs=data#tab-disks"]', 'mounted: leads to replacing it')
+    ->element_exists_not('#restore-data');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+    ->element_exists('tr.danger a[href="?action=display&menu=exchange&disk=2&fs=data"]', 'the missing one can be replaced')
+    ->element_exists_not('a[href*="disk=missing"]', '...not left out: RAID 1 needs two');
+  $t->get_ok('/filesystem?action=display&menu=exchange&disk=2&fs=data')->status_is(200)->text_is('.form-control-static' => 'The missing disk (no. 2)')
+    ->element_exists('input[name=olddisk][value="2"]');
+  calls();
+  $t->post_ok('/filesystem' => form => {action => 'replacehd', fs => 'data', olddisk => 2, disk => 'vda [21.5GB]'})->element_exists('.alert-success');
+  like calls(), qr{^systemd-run .* -- \S+/fs-redundancy replace 2 /dev/vda \S+/mnt/data$}m, 'replaced';
+  for my $no ({action => 'Balance'}, {action => 'changeraid', raid => 'raid0', force => 'on'}, {action => 'removehd', disk => '/dev/sdb'}, {action => 'restore'}) {
+    calls();
+    $t->post_ok('/filesystem' => form => {fs => 'data', %$no})->element_exists('.alert-danger');
+    unlike calls(), qr/^systemd-run/m, "not while a disk is missing: $no->{action}";
+  }
+
+  # It is back.
+  unlink "$tmp/calls.gone";
+  put("$r/sys/fs/btrfs/$uuid/devinfo/2/missing", "0\n");
+  $t->get_ok('/filesystem')->element_exists_not('#missing-data')->element_exists('#restore-data a[data-post][href="?action=restore&fs=data"]');
+  calls();
+  $t->post_ok('/filesystem' => form => {action => 'restore', fs => 'data'})->element_exists('.alert-success');
+  like calls(), qr{^systemd-run .* -- \S+/fs-redundancy restore \S+/mnt/data$}m, 'its copies restored';
+  unlink "$r/etc/easynas/checks/$uuid.degraded";
+  $t->get_ok('/filesystem')->element_exists_not('#restore-data')->element_exists_not('#missing-data');
+}
 
 # ---- every page the menu and the router know
 my %addons = do { package Pages; easynas->import; get_addons() };
