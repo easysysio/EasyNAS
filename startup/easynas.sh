@@ -114,7 +114,7 @@ while [[ true ]] ; do
     IP_ADDR=$(/usr/sbin/ip address | grep " inet " | cut -d'/' -f1 | awk '{print $2}' | grep -m 1 -v 127.0.0.1)
     PORT=$(/bin/grep '^EASYNAS_PORT=' /etc/easynas/easynas.conf 2>/dev/null | cut -d= -f2)
     PORT=":${PORT:-1443}"
-    ACTIVE=$(/usr/bin/systemctl status --no-pager easynas.service 2>/dev/null | grep "Active" | cut -d ":" -f2)
+    ACTIVE=$(/usr/bin/systemctl status --no-pager easynas.service 2>/dev/null | grep "Active" | cut -d ":" -f2-)
     clear
     echo "#########################################"
     cat /etc/ImageVersion
