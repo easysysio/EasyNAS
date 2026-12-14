@@ -14,11 +14,15 @@ Disks  ──►  File System (Btrfs pool, RAID/compression)  ──►  Volumes
 - **System** — the disk EasyNAS runs from (protected)
 - **Used** — part of a filesystem
 - **Free** — available for a new filesystem
-- **Failed** — SMART problems detected
+
+Its health comes from the disk itself (SMART): **Good**, **Bad**, or **Unknown** when it
+gives no report, as virtual disks and some USB adapters do. Click it for the Btrfs error
+counters.
+
+**Format** erases the disk and every partition on it. Only a disk nothing uses can be
+formatted.
 
 Disk health (SMART self-test results and Btrfs error counters) is surfaced on the dashboard.
-
-<!-- TODO: wipe/format flow, disk info popup -->
 
 ## File systems (pools)
 

@@ -31,8 +31,12 @@ sub view ($self) {
 
  ###### healthmenu #####
  if (defined $action && $action eq "healthmenu") {
-  my $disk=$self->param('disk');
+  my $disk=$self->param('disk') // "";
   my %health=health_info();
+  # A pool can be on a partition (the system's is): it has counters of its own.
+  if (!exists $health{$disk} && $disk =~ m{^/dev/[A-Za-z0-9]{2,32}$}) {
+   $health{$disk}=["disk_unknown",device_errors($disk)];
+  }
   $self->stash(disk => $disk,
 	       health => \%health,
                result => $result,

@@ -46,6 +46,18 @@ sub build_mount_opts {
  return join(",", @opt);
 }
 
+####### remount_opts #######
+# The same for a file system that is mounted: a remount keeps every option it
+# does not name, so those that are off are named too.
+sub remount_opts {
+ my ($access,$compress,$ssd,$defrag)=@_;
+ my @opt=build_mount_opts($access,$compress,$ssd,$defrag);
+ push @opt, "compress=no"                    unless ($opt[0] =~ /compress=/);
+ push @opt, "nossd", "nodiscard", "relatime" unless ($ssd);
+ push @opt, "noautodefrag"                   unless ($defrag);
+ return join(",", @opt);
+}
+
 ####### fstab_remove #######
 # Remove the lines that name this mountpoint (" /mnt/<fs> ") from a file the
 # root helper manages (/etc/fstab, easynas.cron). 1 when done.
@@ -332,7 +344,7 @@ sub view($self) {
 	$number_disks++;
 	my (undef,$number,undef,$size,undef,$used,undef,$disk) = split(' ',$_);
 	my $status = exists $health{$disk}
-	             ? ($health{$disk}[0] eq 'disk_good' ? 'OK' : 'Failed')
+	             ? ({disk_good => 'OK', disk_bad => 'Failed'}->{$health{$disk}[0]} || 'Used')
 	             : 'Used';
 	push @fsdisks, { number => $number, disk => $disk,
 	                 size => $size, used => $used, status => $status };
@@ -839,6 +851,13 @@ sub changesettings($self) {
 
  return unless valid_fs($fs);
  return if deny_if_op($fs);
+ # The system's own is mounted by the system.
+ if ($fs eq "ROOT" || $fs eq "BOOT")
+ {
+  $result="fail";
+  $msg=$TEXT{'fs_settings_system'} || "The system's file system has no settings to change here.";
+  return;
+ }
  my $optstr = build_mount_opts($access,$compress,$ssd,$defrag);
 
  return unless fs_do("mkdir $dir",$TEXT{'fs_failed_creating_dir'},'fs','mkdir',$fs);
@@ -859,8 +878,9 @@ sub changesettings($self) {
  # Apply live: remount in place when already mounted (you can't plain-mount an
  # already-mounted fs), otherwise a fresh mount by label (independent of the
  # fstab entry, which is only written when auto-mount is on).
- return unless fs_do("changesettings: mount $dir ($optstr)",$TEXT{'fs_failed_mounting'},
-                    'fs',(mounted($fs) eq "Mounted") ? 'remount' : 'mount-label',$fs,$optstr);
+ my @how = (mounted($fs) eq "Mounted") ? ('remount',$fs,remount_opts($access,$compress,$ssd,$defrag))
+                                       : ('mount-label',$fs,$optstr);
+ return unless fs_do("changesettings: mount $dir ($how[2])",$TEXT{'fs_failed_mounting'},'fs',@how);
  $result="success";
  $msg=$TEXT{'fs_mounted'};
 }
