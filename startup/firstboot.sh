@@ -82,8 +82,9 @@ fi
 /easynas/startup/web-port.sh --boot
 
 # Cron schedule (conflict #2): seed the default update-check entry if missing.
-# Per-filesystem scrub and snapshot entries are appended/removed at runtime by
-# the application, which is why the file must live on the writable config layer.
+# Snapshot entries are appended/removed at runtime by the application, which is
+# why the file must live on the writable config layer. (The filesystem checks
+# are not here: easynas-check.timer runs fs-check.pl.)
 if [ ! -f ${CRON} ]; then
     echo '0 */6 * * *  root sleep ${RANDOM:0:2}m ;/easynas/startup/check_update.pl' > ${CRON}
 fi

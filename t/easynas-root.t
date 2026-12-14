@@ -250,7 +250,7 @@ for my $bad ('nas;reboot', '-n', 'a..b', 'x' x 64, 'nas name', '') {
 # Fake programs: each records "<name> <args>"; btrfs `filesystem show <x>`
 # prints $d/show/<x> (or $d/show/ALL), and fails when there is none.
 mkdir "$d/bin"; mkdir "$d/show";
-for my $p (qw(mkfs.btrfs wipefs mount umount smartctl du systemd-run)) {
+for my $p (qw(mkfs.btrfs wipefs mount umount smartctl du systemd-run fs-check)) {
   put("$d/bin/$p", "#!/bin/sh\necho \"$p \$*\" >> $d/calls\n");
   chmod 0755, "$d/bin/$p";
 }
@@ -295,9 +295,12 @@ for my $bad ([qw(pool single /dev/sda)], [qw(pool single /dev/sdc)], [qw(pool si
   unlike $calls, qr/^mkfs/m, '...no mkfs';
 }
 
+mkdir $_ for "$r/etc/easynas", "$r/etc/easynas/checks";
+put("$r/etc/easynas/checks/$_", '') for "$old.every", "$old.last", "$act.last";
 ($rc, $calls) = run('fs', 'wipe', $old);
 is $rc, 0, 'wipe a file system that is not mounted';
 like $calls, qr{^wipefs -f -o 0x10040 /dev/sdb\nwipefs -f -o 0x10040 /dev/sdf$}m, '...every member';
+is_deeply [map { s{.*/}{}r } glob("$r/etc/easynas/checks/*")], ["$act.last"], '...and its checks are forgotten, not another one\'s';
 for my $bad ($act, $root_uuid, 'nosuchuuid', '99999999-0000-0000-0000-000000000000') {
   ($rc, $calls) = run('fs', 'wipe', $bad);
   is $rc, 2, "wipe refused: $bad";
@@ -343,7 +346,16 @@ is $calls, "btrfs balance pause $r/mnt/data\n", 'balance pause';
 ($rc, $calls) = run(qw(fs convert /mnt/data raid1));
 like $calls, qr{-- \S+/btrfs balance start --force -dconvert=raid1 -mconvert=raid1 \Q$r\E/mnt/data$}m, 'convert';
 ($rc, $calls) = run(qw(fs scrub start /mnt/data));
-like $calls, qr{-- \S+/btrfs scrub start -B \Q$r\E/mnt/data$}m, 'scrub';
+like $calls, qr{-- \S+/fs-check run \Q$r\E/mnt/data$}m, 'scrub: fs-check.pl runs it, and notes what it found';
+($rc, $calls) = run(qw(fs scrub cancel /mnt/data));
+is $calls, "btrfs scrub cancel $r/mnt/data\n", 'stop it';
+($rc, $calls) = run(qw(fs check-every old weekly));
+is $calls, "btrfs filesystem show old\nfs-check every $old weekly\n", 'how often, by uuid';
+for my $bad ([qw(old daily)], ['old', "weekly\n"], [qw(nosuch weekly)], [qw(/mnt/old weekly)], [qw(-x weekly)]) {
+  ($rc, $calls) = run('fs', 'check-every', @$bad);
+  is $rc, 2, "refused: check-every @$bad";
+  unlike $calls, qr/^fs-check/m, '...nothing run';
+}
 ($rc, $calls) = run(qw(fs replace /mnt/data /dev/sdc /dev/sdf));
 like $calls, qr{-- \S+/btrfs replace start -B -f /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk';
 ($rc, $calls) = run(qw(fs device-add /mnt/data /dev/sdf));

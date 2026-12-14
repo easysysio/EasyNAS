@@ -71,7 +71,7 @@ It deletes:
 - every Samba, NFS and rsync share, including the copies kept in the volumes;
 - the add-ons' settings (DLNA, TFTP, iSCSI targets, RADIUS clients). Their
   services are stopped and no longer start at boot;
-- the scheduled jobs, such as snapshots and scrubs;
+- the scheduled jobs, such as snapshots;
 - the web administrator's password: the console asks for a new one straight
   away (this is also the way back in if you forget it).
 
@@ -80,7 +80,8 @@ It sets back to their defaults:
 - the web interface's port, language and certificate (a new certificate is
   made, so browsers will ask you to trust it again);
 - the network: every interface goes back to DHCP;
-- the update channel: stable.
+- the update channel: stable;
+- how often the file systems are checked (from EasyNAS 2.1): every month.
 
 It keeps the file systems, the volumes and everything in them (including
 MariaDB databases, LXC containers and Jellyfin's library, and the volume chosen

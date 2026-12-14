@@ -54,8 +54,9 @@ Provides:       easynas(jellyfin-helper) = 2
 # 11: root-password (the console shell's password); 12: reset settings
 # (the console menu's reset to default settings); 13: query databases (the
 # MariaDB page), and the mariadb client by its own name; 14: reset factory,
-# in place of reset settings
-Provides:       easynas(root-helper) = 14
+# in place of reset settings; 15: fs check-every, and fs scrub through
+# fs-check.pl
+Provides:       easynas(root-helper) = 15
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -229,6 +230,33 @@ RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# The regular check (btrfs scrub) of the file systems: which ones' turn it is,
+# is for fs-check.pl to say. A night the NAS was off is made up for when it is
+# on again (Persistent).
+cat > %{buildroot}/usr/lib/systemd/system/easynas-check.service << 'EOF'
+[Unit]
+Description=EasyNAS regular check of the file systems
+After=local-fs.target easynas-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/fs-check.pl due
+StandardOutput=append:/var/log/easynas/balance.log
+StandardError=append:/var/log/easynas/balance.log
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
+[Unit]
+Description=EasyNAS regular check of the file systems, at night
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
 EOF
 
 cat > %{buildroot}/usr/lib/systemd/system/easynas-firstboot.service << 'EOF'
@@ -497,6 +525,8 @@ EOF
 /usr/lib/systemd/system/easynas.service
 /usr/lib/systemd/system/easynas.socket
 /usr/lib/systemd/system/easynas-firstboot.service
+/usr/lib/systemd/system/easynas-check.service
+/usr/lib/systemd/system/easynas-check.timer
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -565,7 +595,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was
@@ -580,6 +610,7 @@ sed -i '/# easynas-mariadb-storage/s/x-systemd\.requires-mount-for=/x-systemd.re
 if [ -d /run/systemd/system ]; then
     /easynas/startup/firstboot.sh
     systemctl daemon-reload
+    systemctl start easynas-check.timer
     if systemctl -q is-active easynas.socket; then
         # The socket stays open: connections wait for the new app instead of
         # being refused.

@@ -1,0 +1,130 @@
+#!/usr/bin/perl
+# Tests for what the regular check (scrub) shows: the filesystem's health, and
+# the File System page's date, Health check tab and how often.
+#
+# The controller and templates are the real ones, with the real fs_check() and
+# fs_info() of easynas.pm in a stub of the rest of it.
+#
+# Run: prove -v t/filesystem-web.t      (needs Mojolicious)
+use Mojo::Base -strict;
+use Test::More;
+use Test::Mojo;
+use Mojo::File qw(curfile tempdir);
+use Mojolicious::Lite -signatures;
+no warnings 'once';
+
+my $root = curfile->dirname->dirname;
+my $stub = tempdir;
+sub put_file { my ($f, $s) = @_; open my $fh, ">", $f or die "$f: $!"; print $fh $s; close $fh }
+open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
+my $real = do { local $/; <$fh> };
+my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
+my $subs = '';
+for my $n (qw(iso_date fs_check fs_info)) { $real =~ /^((?:our \$CHECKS_DIR[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
+put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
+package easynas;
+use Exporter 'import';
+our \@EXPORT = qw($exports);
+our (%Q, \@DID, %MOUNTED, \$OK);
+my \$mount_dir = '/mnt';
+sub get_addon_info { return { name => \$_[0], program => \$_[0], description => \$_[0] } }
+sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if !%TEXT; return %TEXT }
+EOF2
+$OK = 1;
+sub get_mount_dir { '/mnt' }
+sub mount_table { (['/dev/sdb', '/mnt/data', 'btrfs', 'rw,relatime,compress=zstd:3,autodefrag']) }
+sub health_info { () }
+sub mounted { $MOUNTED{$_[0]} ? 'Mounted' : 'UnMounted' }
+sub raid_status { 'RAID1' }
+sub get_compress_status { 'none' }
+sub parse_bytes { my ($n) = ($_[0] // '') =~ /([\d.]+)/; return $n // 0 }
+sub root_query { my $q = $Q{join ' ', @_} // ''; return wantarray ? split(/^/, $q) : $q }
+sub root_do { push @DID, join ' ', @_; return ($OK, $OK ? '' : 'no') }
+for my $n (@EXPORT) { no strict 'refs'; *{$n} = sub { return } unless defined &{$n} }
+1;
+EOF3
+$stub->child('layouts')->make_path;
+$stub->child('checks')->make_path;
+put_file($stub->child('layouts', 'default.html.ep'), '<%= content %>');
+unshift @INC, "$stub";
+require "$root/lib/EasyNAS/Controller/filesystem.pm";
+$easynas::CHECKS_DIR = "$stub/checks";
+
+app->secrets(['test']);
+app->renderer->paths(["$stub", "$root/templates"]);
+any '/filesystem' => sub ($c) { $c->session(is_auth => 1); EasyNAS::Controller::Filesystem::view($c) };
+get '/login' => { text => 'login' } => 'login';
+my $t = Test::Mojo->new;
+
+my $u = '11111111-2222-3333-4444-555555555555';
+my $show = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n\tdevid    2 size 4.00TiB used 1.00GiB path /dev/sdc\n";
+%easynas::MOUNTED = (data => 1);
+%easynas::Q = ('btrfs-show' => $show, 'btrfs-show data' => $show, 'btrfs-usage /mnt/data' => "    Device size:\t\t   8.00TiB\n    Used:\t\t\t   2.00GiB\n    Free (estimated):\t\t   4.00TiB\n",
+               'device-stats /mnt/data' => "[/dev/sdb].corruption_errs   0\n");
+my $health = sub { my %f = easynas::fs_info(); $f{data}[1] };
+my $check  = sub { put_file($stub->child('checks', "$u.$_[0]"), $_[1]) };
+my $settings = sub { $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200) };
+
+# ---- not checked yet
+is $health->(), 'good', 'not checked yet: no harm to its health';
+$t->get_ok('/filesystem')->status_is(200)->text_is('.fs-checked' => 'Not checked yet');
+$settings->()->text_is('#check-last' => 'Not checked yet')
+  ->element_exists('#check-every option[value=monthly][selected]', 'monthly unless someone says otherwise')
+  ->element_exists('#check-now[data-post][href*="action=Scrub"]')
+  ->element_exists('select[name=compress] option[value=zstd][selected]', 'the options it is mounted with')
+  ->element_exists('input[name=defrag][checked]')->element_exists_not('input[name=ssd][checked]');
+
+# ---- what it found
+my $time = time - 86400;
+my $date = easynas::iso_date($time);
+like $date, qr/^\d{4}-\d\d-\d\d$/, 'the date';
+$check->(last => "time=$time\nfixed=0\ndamaged=0\n");
+$check->(every => "weekly\n");
+is $health->(), 'good', 'nothing found: good';
+$t->get_ok('/filesystem')->text_is('.fs-checked' => "Checked $date");
+$settings->()->element_exists('#check-last.alert-success')->text_like('#check-last b' => qr/\Q$date\E/)
+  ->element_exists('#check-every option[value=weekly][selected]');
+
+$check->(last => "time=$time\nfixed=4\ndamaged=0\n");
+is $health->(), 'good', 'all repaired, and the disks\' error counters cleared: good';
+$settings->()->element_exists('#check-last.alert-warning', '...said on its page');
+
+$check->(last => "time=$time\nfixed=4\ndamaged=2\nfile=films/<b>a.mkv\nfile=\xc3\xa9t\xc3\xa9\n");
+is $health->(), 'damaged', 'not repaired: damaged';
+$t->get_ok('/filesystem')->text_is('td .label-danger' => 'Damaged data')
+  ->element_exists('a[href="?action=settingsmenu&fs=data#tab-check"]', '...which leads to what it is');
+$settings->()->element_exists('#check-last.alert-danger');
+is_deeply $t->tx->res->dom->find('#check-files li')->map('text')->to_array, ['films/<b>a.mkv', "\xe9t\xe9"], 'the files, as names only';
+$check->(last => "time=$time\nfixed=0\ndamaged=2\n");
+$settings->()->content_like(qr/did not name any/, 'no names: says so');
+
+$easynas::Q{'device-stats /mnt/data'} = "[/dev/sdb].corruption_errs   3\n";
+is $health->(), 'damaged', 'damaged data counts for more than a disk with errors';
+$check->(last => "time=$time\nfixed=3\ndamaged=0\n");
+is $health->(), 'disk_errors', '...which still shows when all was repaired';
+$easynas::Q{'btrfs-show'} = $show . "\t*** Some devices missing\n";
+$check->(last => "time=$time\nfixed=0\ndamaged=2\n");
+is $health->(), 'degraded', 'a missing disk counts for more than both';
+$easynas::Q{'btrfs-show'} = $show;
+
+%easynas::MOUNTED = ();
+is $health->(), 'damaged', 'not mounted: still known';
+$settings->()->element_exists_not('#check-now', '...but not checked now');
+%easynas::MOUNTED = (data => 1);
+
+# ---- how often, and now
+@easynas::DID = ();
+$t->post_ok('/filesystem' => form => {action => 'setcheck', fs => 'data', every => 'quarterly'})->element_exists('.alert-success');
+$t->post_ok('/filesystem' => form => {action => 'Scrub', fs => 'data'})->element_exists('.alert-success');
+is_deeply \@easynas::DID, ['fs check-every data quarterly', 'fs scrub start /mnt/data'], 'what the root helper is asked';
+@easynas::DID = ();
+for my $bad ([data => 'daily'], [data => "weekly\n"], [data => ''], ['a b', 'weekly']) {
+  $t->post_ok('/filesystem' => form => {action => 'setcheck', fs => $bad->[0], every => $bad->[1]})->element_exists('.alert-danger');
+}
+$easynas::OK = 0;
+$t->post_ok('/filesystem' => form => {action => 'setcheck', fs => 'data', every => 'never'})->element_exists('.alert-danger');
+is_deeply \@easynas::DID, ['fs check-every data never'], 'refused: goes no further';
+
+is_deeply easynas::fs_check('../../etc/x'), { every => 'monthly', time => 0, fixed => 0, damaged => 0, files => [] }, 'not a uuid: nothing is read';
+
+done_testing;

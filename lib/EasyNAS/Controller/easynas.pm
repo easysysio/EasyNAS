@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info health_info networks_info cpu_info memory_info
+                     disk_info health_info fs_check networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -1316,6 +1316,36 @@ sub health_info
 
 
 
+# A time as 2026-12-31, the same in every language.
+sub iso_date { my @t=localtime($_[0]); return sprintf("%04d-%02d-%02d",$t[5]+1900,$t[4]+1,$t[3]); }
+
+########## fs_check ##########
+# A filesystem's regular check (scrub), by uuid, as startup/fs-check.pl notes
+# it: {every => how often, time => when the last one that finished started (0:
+# none yet), fixed => errors repaired, damaged => errors that could not be,
+# files => the damaged files the kernel named}.
+our $CHECKS_DIR = "/etc/easynas/checks";
+sub fs_check
+{
+ my ($uuid)=@_;
+ my %c=(every => "monthly", time => 0, fixed => 0, damaged => 0, files => []);
+ return \%c unless (defined $uuid && $uuid =~ /^[0-9a-fA-F-]{36}$/);
+ $uuid=lc $uuid;
+ if (open(my $fh,'<',"$CHECKS_DIR/$uuid.every")) {
+  my $e=<$fh>; close $fh;
+  $c{every}=$1 if (defined $e && $e =~ /^(weekly|monthly|quarterly|never)$/);
+ }
+ if (open(my $fh,'<:encoding(UTF-8)',"$CHECKS_DIR/$uuid.last")) {
+  while (my $l=<$fh>) {
+   if    ($l =~ /^(time|fixed|damaged)=(\d+)$/) { $c{$1}=$2; }
+   elsif ($l =~ /^file=(.+)$/)                   { push @{$c{files}},$1; }
+  }
+  close $fh;
+ }
+ return \%c;
+}
+
+
 ########## vol_info ##########
 sub vol_info
 {
@@ -1455,8 +1485,10 @@ sub fs_info
        $filesystems{$fs}=[$uuid,$health,$size,$used,$free,$percentage,$devices,$path,$mounted,$raid,get_compress_status($fs)];
     }
 
- # Second pass -- refine health with the two extra signals the appliance cares
+ # Second pass -- refine health with the extra signals the appliance cares
  # about beyond a missing device:
+ #   (0) the last check (scrub) found data it could not repair ("damaged"),
+ #       until a later check finds none
  #   (1) any btrfs I/O/corruption error counter on a member disk ("disk_errors")
  #   (2) fewer disks than the RAID profile is meant to run on ("insufficient")
  # A missing device ("degraded", set above) is the most severe and wins over both.
@@ -1467,6 +1499,7 @@ sub fs_info
  foreach my $fs (keys %filesystems)
     {
      next if ($filesystems{$fs}[1] eq "degraded");     # already critical
+     if (fs_check($filesystems{$fs}[0])->{damaged}) { $filesystems{$fs}[1] = "damaged"; next; }
      next unless ($filesystems{$fs}[8] eq "Mounted");  # need a mount to probe
      my $d = ($fs eq "ROOT") ? "/" : $mount_dir."/".$fs;
 

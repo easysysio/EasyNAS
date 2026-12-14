@@ -187,6 +187,9 @@ sub view($self) {
    if (defined $action && $action eq "Balance") { &balance($self); }
    if (defined $action && $action eq "Scrub")   { &scrub($self);   }
 
+#------- How often it is checked (scrubbed) -------
+   if (defined $action && $action eq "setcheck") { &setcheck($self); }
+
 #------- Pause / Resume / Stop a running operation -------
    if (defined $action && $action =~ /^(pauseop|resumeop|stopop)$/) {
      &opcontrol($self,$action);
@@ -315,7 +318,9 @@ sub view($self) {
       my $cur_ro     = $mopt{ro} ? 1 : 0;
       my $cur_ssd    = $mopt{ssd} ? 1 : 0;
       my $cur_defrag = $mopt{autodefrag} ? 1 : 0;
-      my @disks = grep { /devid/ } root_query('btrfs-show', (defined $uuid && $uuid ne "") ? $uuid : $fs);
+      my @show = root_query('btrfs-show', (defined $uuid && $uuid ne "") ? $uuid : $fs);
+      my @disks = grep { /devid/ } @show;
+      my ($real_uuid) = join('',@show) =~ /uuid:\s*([0-9a-fA-F-]{36})/;
       my %health = health_info();
       my $number_disks = 0;
       my @fsdisks;
@@ -334,6 +339,8 @@ sub view($self) {
       }
       $self->stash( fs_name => $fs,
 		    uuid => $uuid,
+		    check => fs_check($real_uuid),
+		    is_mounted => (mounted($fs) eq "Mounted" ? 1 : 0),
 		    number_disks => $number_disks,
 		    current_raid => $current_raid,
 		    cur_compress => $cur_compress,
@@ -361,6 +368,7 @@ sub view($self) {
    }
    $self->stash(filesystems =>\%fs);
    $self->stash(fs_ops => \%fs_ops);
+   $self->stash(checks => { map { $_ => fs_check($fs{$_}[0]) } keys %fs });
    $self->stash(result => $result);
    $self->stash(msg => $msg);
    $self->render(template => 'easynas/filesystem');
@@ -557,8 +565,9 @@ sub balance($self) {
 
 
 ####### scrub #######
-# Verify (and repair from redundancy) every block. 'scrub start' returns at once
-# and runs as a background kernel task; 'btrfs scrub status' shows progress.
+# Verify (and repair from redundancy) every block. Runs in the background
+# (startup/fs-check.pl, which also notes what it found: the filesystem's health
+# shows it); 'btrfs scrub status' shows progress.
 sub scrub($self) {
  my $fs=$self->param("fs");
  return unless require_mounted($fs);
@@ -567,6 +576,20 @@ sub scrub($self) {
  return unless fs_do("scrub $fs",$TEXT{'fs_op_ctl_failed'} || "Could not start the scrub.",'fs','scrub','start',$mount);
  $result="success";
  $msg=$TEXT{'fs_scrubbing'} || "Scrub started; the filesystem is being verified.";
+}
+
+
+####### setcheck #######
+# How often the filesystem is checked by itself (easynas-check.timer).
+sub setcheck($self) {
+ my $fs=$self->param("fs");
+ my $every=$self->param("every") // "";
+ return unless valid_fs($fs);
+ my $fail=$TEXT{'fs_check_not_saved'} || "Could not save how often to check the filesystem.";
+ unless ($every =~ /\A(?:weekly|monthly|quarterly|never)\z/) { $result="fail"; $msg=$fail; return; }
+ return unless fs_do("check $fs $every",$fail,'fs','check-every',$fs,$every);
+ $result="success";
+ $msg=$TEXT{'fs_check_saved'} || "Saved.";
 }
 
 

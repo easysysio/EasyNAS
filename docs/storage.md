@@ -34,7 +34,34 @@ Disk health (SMART self-test results and Btrfs error counters) is surfaced on th
 Existing pools can be mounted/unmounted, renamed, grown by adding devices, and monitored
 (usage, health, degraded-array warnings).
 
-<!-- TODO: per-action walkthroughs; scrub scheduling -->
+### Health checks
+
+*From EasyNAS 2.1.*
+
+Disks can lose data without telling anyone. EasyNAS looks for it: a check (a Btrfs
+scrub) reads everything on a filesystem and compares it with its checksums. Damaged
+data that has a good copy (RAID 1, 10, 5 or 6) is repaired.
+
+Every filesystem is checked **once a month**, starting at 2:00 at night, or when the NAS
+is next on if it was off. It can take hours on big disks, and the filesystem can be used
+meanwhile. While it runs, the filesystem's settings are locked; **Stop** ends it, and it
+goes on from there the next night.
+
+To choose another rhythm (every week, every month, every three months or never), or to
+check straight away, click the filesystem on **Storage → File System** and open
+**Health check**.
+
+The result is part of the filesystem's health, on the File System page and the dashboard:
+
+| Health | Meaning |
+|---|---|
+| Good | Nothing wrong was found |
+| Disk errors | A disk gave errors, also when a check repaired them. See the disk's health on the Disk page |
+| Damaged data | The last check found data it could not repair. **Health check** lists the files, if the system log named them. Delete them or restore them from a backup, then check again |
+| Insufficient disks | Fewer disks than the RAID level should have |
+| Degraded | A disk is missing |
+
+<!-- TODO: per-action walkthroughs -->
 
 ## Volumes
 

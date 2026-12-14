@@ -49,6 +49,8 @@
 #   easynas-root fs label <name> <new name>
 #   easynas-root fs balance <start|pause|resume|cancel> <mount point>
 #   easynas-root fs scrub <start|cancel> <mount point>
+#   easynas-root fs check-every <name> <weekly|monthly|quarterly|never>
+#       Check (scrub) a file system now, or say how often: fs-check.pl.
 #   easynas-root fs convert <mount point> <profile>
 #   easynas-root fs replace <mount point> <old device> <new device>
 #   easynas-root fs replace-cancel <mount point>
@@ -502,7 +504,7 @@ my $BIN_DIR = $ENV{EASYNAS_BIN_DIR};
 my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', wipefs => '/usr/sbin/wipefs',
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
-           firstboot => '/easynas/startup/firstboot.sh');
+           firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -612,7 +614,7 @@ sub fs_cmd {
   my ($op, @a) = @_;
   $op //= '';
   my %n = (mkdir => 1, rmdir => 1, mount => 1, 'mount-label' => 2, remount => 2, umount => 1, wipe => 1,
-           label => 2, balance => 2, convert => 2, scrub => 2, 'replace-cancel' => 1, replace => 3,
+           label => 2, balance => 2, convert => 2, scrub => 2, 'check-every' => 2, 'replace-cancel' => 1, replace => 3,
            'device-add' => 2, 'device-remove' => 2, 'stats-reset' => 1);
   refuse("usage: fs <action> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
 
@@ -653,6 +655,7 @@ sub fs_cmd {
     refuse("$uuid is mounted") if active($uuid);
     disk_unused($_) for @devs;
     run(bin('wipefs'), '-f', '-o', '0x10040', $_) for @devs;
+    unlink "$PREFIX/etc/easynas/checks/$uuid.$_" for qw(every last);
     exit 0;
   }
   if ($op eq 'label') {
@@ -681,9 +684,15 @@ sub fs_cmd {
   }
   if ($op eq 'scrub') {
     my ($what, $mp) = ($a[0], mount_arg($a[1]));
-    background(bin('btrfs'), 'scrub', 'start', '-B', $mp)    if $what eq 'start';
+    background(bin('fs-check'), 'run', $mp)                  if $what eq 'start';
     run_exec(bin('btrfs'), 'scrub', 'cancel', $mp)           if $what eq 'cancel';
     refuse("unknown scrub action \"$what\"");
+  }
+  if ($op eq 'check-every') {
+    my ($label, $uuid) = btrfs_show(fs_arg($a[0]));
+    refuse("no file system $a[0]") unless defined $uuid && $label eq $a[0];
+    refuse("not how often") unless $a[1] =~ /\A(?:weekly|monthly|quarterly|never)\z/;
+    run_exec(bin('fs-check'), 'every', $uuid, $a[1]);
   }
   # The rest: <mount point> first.
   my $m = mount_arg($a[0]);
@@ -1456,6 +1465,9 @@ sub reset_cmd {
     my $path = "$PREFIX$f";
     push @failed, $f if (-e $path || -l $path) && !unlink($path);
   }
+  # How often the file systems are checked: monthly again. What the last
+  # check found stays: it is about the data, which stays too.
+  unlink glob("$PREFIX/etc/easynas/checks/*.every");
   $try->('first-boot setup', bin('firstboot'));
 
   # Network: DHCP on every network card. Not on what is no card (no device
