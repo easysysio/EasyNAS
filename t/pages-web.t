@@ -256,6 +256,16 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   unlink "$tmp/calls.gone";
   put("$r/sys/fs/btrfs/$uuid/devinfo/2/missing", "0\n");
   $t->get_ok('/filesystem')->element_exists_not('#missing-data')->element_exists('#restore-data a[data-post][href="?action=restore&fs=data"]');
+  # At work on it already, between two steps of btrfs: not offered.
+  put("$r/run/easynas-redundancy-$uuid", "4711\n");
+  $r->child('proc/4711')->make_path;
+  $t->get_ok('/filesystem')->element_exists_not('#restore-data', 'it is being done')->element_exists('a[href="?action=progress&fs=data"]')
+    ->element_exists_not('a[href="?action=stopop&fs=data"]');
+  $t->get_ok('/filesystem?action=progress&fs=data')->status_is(200)->element_exists_not('a[href="?action=stopop&fs=data"]');
+  $t->post_ok('/filesystem' => form => {action => 'restore', fs => 'data'})->element_exists('.alert-danger');
+  $r->child('proc/4711')->remove_tree;
+  $t->get_ok('/filesystem')->element_exists('#restore-data', 'it ended without doing it: offered again');
+  unlink "$r/run/easynas-redundancy-$uuid";
   calls();
   $t->post_ok('/filesystem' => form => {action => 'restore', fs => 'data'})->element_exists('.alert-success');
   like calls(), qr{^systemd-run .* -- \S+/fs-redundancy restore \S+/mnt/data$}m, 'its copies restored';

@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info disk_busy health_info fs_check fs_devices fs_note device_errors networks_info cpu_info memory_info
+                     disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -1439,6 +1439,17 @@ sub fs_note
 {
  my ($uuid)=@_;
  return (defined $uuid && $uuid =~ /^[0-9a-fA-F-]{36}$/ && -e "$CHECKS_DIR/".lc($uuid).".degraded") ? 1 : 0;
+}
+
+# Is fs-redundancy.pl at work on it? (Its process, not only the note of it.)
+sub fs_restoring
+{
+ my ($uuid)=@_;
+ return 0 unless (defined $uuid && $uuid =~ /^[0-9a-fA-F-]{36}$/);
+ open(my $fh,'<',"/run/easynas-redundancy-".lc($uuid)) or return 0;
+ my ($pid)=(<$fh> // "") =~ /^(\d+)$/;
+ close $fh;
+ return (defined $pid && -d "/proc/$pid") ? 1 : 0;
 }
 
 

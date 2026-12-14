@@ -21,6 +21,10 @@
 # /etc/easynas/checks/<uuid>.degraded, made by the root helper when it mounts a
 # file system without a disk, is removed when all is done.
 #
+# /run/easynas-redundancy-<uuid> holds the number of the process while it works,
+# also between the steps, when btrfs itself has nothing to show: the pages
+# don't offer to start it again then (easynas.pm, fs_restoring).
+#
 # Runs as root. This file is part of EasyNAS (c) created by Yariv Hakim
 #========================================================================
 use strict;
@@ -50,13 +54,28 @@ sub output {
   return $s // '';
 }
 
-# The rest runs on after this program has said yes (Type=forking).
+sub uuid_of { my ($mp) = @_; return (output('filesystem', 'show', $mp) =~ /uuid:\s*([0-9a-f-]{36})/)[0] }
+
+# The rest runs on after this program has said yes (Type=forking), and after
+# the note that it works is there.
+my $RUN;
 sub go_on {
+  my ($uuid) = @_;
+  my $f = defined $uuid ? "$PREFIX/run/easynas-redundancy-$uuid" : undef;
+  pipe(my $r, my $w) or die "fs-redundancy: pipe: $!\n";
   my $pid = fork() // die "fs-redundancy: fork: $!\n";
-  POSIX::_exit(0) if $pid;
+  if ($pid) {
+    if (defined $f) { unlink $f; if (open(my $n, '>', $f)) { print $n "$pid\n"; close $n } }
+    POSIX::_exit(0);
+  }
+  close $w;
+  <$r>;
+  $RUN = $f;
   POSIX::setsid();
   open(STDIN, '<', '/dev/null');
 }
+
+END { unlink $RUN if defined $RUN }
 
 # "Data, RAID1: ..." and "Data, single: ..." together: some of it was written
 # without the disk. Convert to the one that has the most copies.
@@ -91,8 +110,7 @@ sub all_there {   # no disk of it missing?
 }
 
 sub finish {
-  my ($mp) = @_;
-  my ($uuid) = output('filesystem', 'show', $mp) =~ /uuid:\s*([0-9a-f-]{36})/;
+  my ($mp, $uuid) = @_;
   if (defined $uuid && !all_there($uuid)) { say_log("$mp: a disk is missing still"); exit 1 }
   convert_rest($mp) or exit 1;
   unlink "$DIR/$uuid.degraded" if defined $uuid;
@@ -104,21 +122,23 @@ $cmd //= '';
 if ($cmd eq 'replace' && @a == 3) {
   my ($old, $new, $mp) = @a;
   say_log("$mp: replace $old with $new");
+  my $uuid = uuid_of($mp);
   # Not -B: it checks the disks, then goes on in the background by itself.
   btrfs('replace', 'start', '-f', $old, $new, $mp) == 0 or do { say_log("$mp: btrfs did not start it"); exit 1 };
-  go_on();
+  go_on($uuid);
   my $s;
   do { sleep $WAIT; $s = output('replace', 'status', '-1', $mp) } while $s =~ /% done/ && $s !~ /finished|canceled|never started/i;
   $s =~ s/\s+/ /g;
   say_log("$mp: replace: $s");
   exit 1 unless $s =~ /finished/i;
-  finish($mp);
+  finish($mp, $uuid);
 }
 elsif ($cmd eq 'restore' && @a == 1) {
   my ($mp) = @a;
   say_log("$mp: restore");
-  go_on();
+  my $uuid = uuid_of($mp);
+  go_on($uuid);
   { no warnings 'exec'; system({ $CHECK } $CHECK, 'run', $mp) == 0 or do { say_log("$mp: the check did not finish"); exit 1 } }
-  finish($mp);
+  finish($mp, $uuid);
 }
 usage();

@@ -140,6 +140,9 @@ sub fs_op_info {
  if ($out =~ /([\d.]+)% done/ && $out !~ /finished|never started|canceled/i) {
   return ("replace",int($1),0);
  }
+ # Between its steps (replace, then balance) btrfs has nothing to show.
+ my ($uuid)=root_query('btrfs-show',$fs) =~ /uuid:\s*([0-9a-fA-F-]{36})/;
+ return ("restore","",0) if (fs_restoring($uuid));
  return ();
 }
 

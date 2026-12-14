@@ -33,8 +33,10 @@
     <a data-post class="btn btn-default" href="?action=pauseop&fs=<%= $fs_name %>"><i class="fa fa-pause"></i> <%= ($TEXT->{'fs_pause'} || 'Pause') %></a>
 %  }
 % }
+% if ($op_type ne 'restore') {
     <a data-post class="btn btn-danger" onclick="return confirm('<%= ($TEXT->{'fs_stop_op?'} || 'Stop this operation?') %>')"
        href="?action=stopop&fs=<%= $fs_name %>"><i class="fa fa-stop"></i> <%= ($TEXT->{'fs_stop'} || 'Stop') %></a>
+% }
     <a class="btn btn-default pull-right" href="/filesystem"><%= ($TEXT->{'close'} || 'Back') %></a>
    </div>
   </div>

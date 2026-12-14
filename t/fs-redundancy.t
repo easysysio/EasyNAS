@@ -14,10 +14,11 @@ my $d = tempdir(CLEANUP => 1);
 my $u = '11111111-2222-3333-4444-555555555555';
 sub put   { my ($f, $s) = @_; open my $fh, '>', $f or die "$f: $!"; print $fh $s; close $fh }
 sub slurp { my ($f) = @_; open my $fh, '<', $f or return ''; local $/; return scalar(<$fh>) // '' }
-make_path("$d/bin", "$d/root/etc/easynas/checks", map { "$d/root/sys/fs/btrfs/$u/devinfo/$_" } 1, 2);
+make_path("$d/bin", "$d/root/run", "$d/root/etc/easynas/checks", map { "$d/root/sys/fs/btrfs/$u/devinfo/$_" } 1, 2);
 put("$d/bin/btrfs", <<"SH");
 #!/bin/sh
 echo "btrfs \$*" >> $d/calls
+case "\$1 \$2" in "balance start"|"replace status") cat $d/root/run/easynas-redundancy-$u >> $d/pids 2>/dev/null || echo none >> $d/pids ;; esac
 case "\$1 \$2" in
   "replace start") [ -e $d/too-small ] && { echo "ERROR: target device smaller than source device" >&2; exit 1; }; exit 0 ;;
   "replace status") n=\$(cat $d/n); echo \$((n+1)) > $d/n; [ \$n -lt 2 ] && echo "\$n.5% done, 0 write errs, 0 uncorr. read errs" || cat $d/end ;;
@@ -49,6 +50,9 @@ is $rc, 0, 'replace: started';
 is $calls, "btrfs replace start -f 2 /dev/sdd /mnt/data\nbtrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft /mnt/data\n",
   '...and, when done, what was written without the disk gets its second copy';
 ok !-e $note, '...and the note goes';
+my @pids = split /\n/, slurp("$d/pids");
+ok @pids > 2 && !(grep { !/^\d+$/ || $_ ne $pids[0] } @pids), 'it says that it works, in every step' or diag "@pids";
+ok !-e "$d/root/run/easynas-redundancy-$u", '...until it is done';
 
 put($note, ''); put("$d/df", $clean);
 (undef, $calls) = run(qw(replace /dev/sdb /dev/sdd /mnt/data));
@@ -64,6 +68,7 @@ put("$d/too-small", ''); put($note, '');
 ($rc, $calls, $out) = run(qw(replace 2 /dev/sdd /mnt/data));
 is $rc, 1, 'btrfs refuses the new disk: not started';
 unlike $calls, qr/balance/, '...and nothing else done';
+ok !-e "$d/root/run/easynas-redundancy-$u", '...and it does not say it works';
 like $out, qr/smaller than source/, '...with its reason in the log';
 ok -e $note, '...the note stays';
 unlink "$d/too-small";

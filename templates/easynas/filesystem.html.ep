@@ -85,7 +85,9 @@
   <a data-post href="?action=pauseop&fs=<%= $fs %>"><i class="fa fa-pause fa-2x" title="<%= ($TEXT->{'fs_pause'} || 'Pause') %>"></i>&nbsp;</a>
 %   }
 %  }
+%  if ($fs_ops->{$fs}{type} ne 'restore') {
   <a data-post onclick="return confirm('<%= ($TEXT->{'fs_stop_op?'} || 'Stop this operation?') %>')" href="?action=stopop&fs=<%= $fs %>"><i class="fa fa-stop fa-2x" title="<%= ($TEXT->{'fs_stop'} || 'Stop') %>"></i></a>
+%  }
 % } else {
   <a href="?action=settingsmenu&fs=<%= $fs %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'settings'}) %>"></i>&nbsp;</a>
   %if ($fs ne "ROOT"){
