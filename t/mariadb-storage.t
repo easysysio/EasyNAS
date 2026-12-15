@@ -20,7 +20,7 @@ sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s 
 
 # Every fake logs "<tool> <args>" to calls.
 for my $tool (qw(systemctl umount mount cp chown mariadb-install-db mysql_install_db)) {
-  put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n[ -e $d/fail-$tool ] && exit 1\nexit 0\n");
+  put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n[ -e $d/fail-$tool ] && { echo \"$tool: it went wrong\" >&2; exit 1; }\nexit 0\n");
 }
 # mountpoint: the data directory when "mounted" is there, a filesystem when
 # "fs-mounted" is. btrfs makes a volume as a directory.
@@ -45,7 +45,8 @@ $ENV{EASYNAS_MNT} = "$d/mnt";
 my $base = "/dev/sda1 /mnt/pool btrfs defaults 0 0\n";
 put("$d/fstab", $base);
 
-sub run { unlink "$d/calls"; system('/bin/sh', $script, @_); my $rc = $? >> 8; return ($rc, slurp("$d/calls") // '') }
+# Its output goes to "out" (the journal, on the NAS).
+sub run { unlink "$d/calls"; system('/bin/sh', '-c', "/bin/sh '$script' \"\$@\" > '$d/out' 2>&1", 'sh', @_); my $rc = $? >> 8; return ($rc, slurp("$d/calls") // '') }
 
 # ---- a volume
 my ($rc, $calls) = run("$d/mnt/pool/data");
@@ -120,9 +121,24 @@ is slurp("$d/fstab"), $before, '...and the bind line is as it was';
 
 # ---- a failure after the change starts
 put("$d/fail-mount", '');
+$before = slurp("$d/fstab");
 ($rc, $calls) = run("$d/mnt/pool/data2");
 is $rc, 1, 'a failed bind mount fails';
+like slurp("$d/out"), qr{bind mount of \Q$d\E/mnt/pool/data2/mariadb on \Q$d\E/mysql failed: mount: it went wrong}, '...and says why';
+is slurp("$d/fstab"), $before, '...the old bind line put back';
+is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/mysql\n", '...and the service still waits for it';
 unlink "$d/fail-mount";
+
+# MariaDB never run: the place the data is shown at isn't there yet
+{
+  local $ENV{EASYNAS_MARIADB_DATADIR} = "$d/never";
+  put("$d/fstab", $base);
+  ($rc, $calls) = run("$d/mnt/pool/data2");
+  is $rc, 0, 'no data directory yet';
+  ok -d "$d/never", '...it is made';
+  like $calls, qr{^mount \Q$d\E/never$}m, '...and the volume shown there';
+  put("$d/fstab", $before);
+}
 
 
 # ---- given a filesystem: a volume of their own there

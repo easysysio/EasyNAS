@@ -114,11 +114,19 @@ else
     mkdir "$db" || die "cannot make $db"
 fi
 chown mysql:mysql "$db" && chmod 700 "$db" || die "cannot set up $db"
+# The place it is shown at: on a NAS where MariaDB has never run, the package
+# may not have made it yet.
+if [ -L "$DATADIR" ] || { [ -e "$DATADIR" ] && [ ! -d "$DATADIR" ]; }; then
+    die "$DATADIR is not a plain directory"
+fi
+mkdir -p "$DATADIR" || die "cannot make $DATADIR"
 
 systemctl stop "$SERVICE" 2>/dev/null
 
-# Current bind source (the volume the live data is on now), from our fstab line.
+# Current bind source (the volume the live data is on now), from our fstab line,
+# kept whole so a failed switch can put it back.
 cur_src=$(sed -n "s%^\([^ ]*\) $DATADIR .*$MARKER%\1%p" "$FSTAB" | head -1)
+old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
 
 # Detach any existing volume binding and our persisted config; added again
 # below for the new one.
@@ -156,7 +164,21 @@ mkdir -p "$(dirname "$DROPIN")"
 printf '[Unit]\nRequiresMountsFor=%s\n' "$DATADIR" > "$DROPIN"
 
 systemctl daemon-reload
-mount "$DATADIR" || { log "bind mount of $DATADIR failed"; exit 1; }
+if ! err=$(mount "$DATADIR" 2>&1); then
+    log "bind mount of $db on $DATADIR failed: $err"
+    # Back to how it was: the old line, and the old volume shown again.
+    sed -i "\%$MARKER%d" "$FSTAB"
+    rm -f "$DROPIN"
+    if [ -n "$old_line" ]; then
+        printf '%s\n' "$old_line" >> "$FSTAB"
+        printf '[Unit]\nRequiresMountsFor=%s\n' "$DATADIR" > "$DROPIN"
+    fi
+    systemctl daemon-reload
+    if [ -n "$old_line" ]; then
+        mount "$DATADIR" && systemctl start "$SERVICE"
+    fi
+    exit 1
+fi
 chown mysql:mysql "$DATADIR"
 systemctl start "$SERVICE" || { log "start failed"; exit 1; }
 log "storage: $db"
