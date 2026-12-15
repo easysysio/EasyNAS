@@ -58,7 +58,7 @@ if [ ! -s "$CONF" ]; then
   OPT="$OPT}"
   # rclone reads it as URL-safe base64 without the "=" padding.
   B64=$(printf %s "$OPT" | base64 -w0 | tr '+/' '-_' | tr -d '=')
-  : > "$W/auth.out"
+  umask 077; : > "$W/auth.out"
   timeout 600 rclone authorize "$P" "$B64" --auth-no-open-browser > "$W/auth.out" 2>&1 &
   PID=$!
   LOCAL=
@@ -85,10 +85,23 @@ if [ ! -s "$CONF" ]; then
   Q=${BACK#*\?}
   curl -s -o "$W/callback.html" "http://127.0.0.1:53682/?$Q"
   wait $PID
-  TOKEN=$(awk '/--->/{f=1;next} /<---End paste/{f=0} f' "$W/auth.out" | tr -d '\n')
+  # Between the markers: the token as JSON (older rclone), or (1.76) a
+  # URL-safe base64 JSON map whose "token" is that JSON as a string.
+  RAW=$(awk '/--->/{f=1;next} /<---End paste/{f=0} f' "$W/auth.out" | tr -d '\n\r ')
+  case "$RAW" in
+    \{*) TOKEN=$RAW ;;
+    *) TOKEN=$(printf %s "$RAW" | perl -MMIME::Base64 -MJSON::PP -e '
+         local $/; my $b = <STDIN>; $b =~ tr{-_}{+/}; $b .= "=" x ((4 - length($b) % 4) % 4);
+         my $m = eval { decode_json(decode_base64($b)) } || {};
+         print ref $m eq "HASH" && defined $m->{token} ? $m->{token} : "";') ;;
+  esac
+  # What rclone said, without the token.
+  SAID=$(awk '/--->/{f=1;next} /<---End paste/{f=0;next} !f' "$W/auth.out")
+  rm -f "$W/auth.out"
   case "$TOKEN" in
-    \{*access_token*\}) ok "got a token (kept in $CONF, not printed)" ;;
-    *) bad "no token; rclone said:"; sed 's/"access_token":"[^"]*"/"access_token":"..."/' "$W/auth.out"; exit 1 ;;
+    \{*access_token*refresh_token*\}|\{*refresh_token*access_token*\}) ok "got a token with a refresh token (kept in $CONF, not printed)" ;;
+    \{*access_token*\}) bad "got a token but no refresh token: it would stop working within the hour"; exit 1 ;;
+    *) bad "no token; rclone said (token left out):"; echo "$SAID"; exit 1 ;;
   esac
   {
     echo "[cloud]"
@@ -104,7 +117,6 @@ if [ ! -s "$CONF" ]; then
     echo "password2 = $(rclone obscure "spike-password-2")"
   } > "$CONF"
   chmod 600 "$CONF"
-  rm -f "$W/auth.out"
 fi
 
 if [ "${2:-}" = --clean ]; then

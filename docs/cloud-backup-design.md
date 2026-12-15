@@ -65,6 +65,11 @@ NAS. So:
 4. The NAS sends the same query to its own listener, which checks `state`,
    exchanges the code with the provider and prints the token. No app secret
    passes through EasyNAS, and the NAS needs no address on the internet.
+   rclone 1.76 prints it as URL-safe base64 of `{"token":"<token JSON>"}`
+   (older ones printed the JSON). It must never reach the page or a log.
+
+Tried on the VM on 2026-12-15 with Google and an app of one's own: the link
+led to Google, the pasted address gave a token.
 
 Google Drive gets the `drive.file` scope: EasyNAS sees only the files it
 made, not the rest of the account's Drive.
