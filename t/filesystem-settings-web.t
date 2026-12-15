@@ -76,7 +76,7 @@ for my $link ('fs=data', "fs=data&uuid=$u") {
     ->element_exists('select[name=mount] option[value="read&write"][selected]')
     ->element_exists('input[name=ssd][checked]')->element_exists_not('input[name=defrag][checked]')
     ->element_exists('a[href*="action=removehd"][href*="disk=/dev/sdb"]', 'its disks')
-    ->content_like(qr{<td>/dev/sdc</td>\s*<td>4\.00TiB</td>\s*<td>1\.00GiB</td>\s*<td>Failed</td>});
+    ->content_like(qr{<td>/dev/sdc</td>\s*<td>4\.00TiB</td>\s*<td>1\.00GiB</td>\s*<td>Bad</td>});
 }
 $t->get_ok('/filesystem?action=settingsmenu&fs=../etc')->status_is(200)->element_exists('.alert-danger');
 
@@ -168,7 +168,7 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
     ->text_is('#status-facts tr:nth-child(1) td' => 'Mounted')->text_is('#status-facts tr:nth-child(2) td' => 'RAID1')
     ->text_is('#status-facts tr:nth-child(3) td' => '2')
     ->element_exists('#status-disks a[href="disk?action=healthmenu&disk=/dev/sdb"]')
-    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Failed', 'a disk in trouble shows')
+    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Bad', 'a disk in trouble shows, as on the Disks page')
     ->text_is('#status-facts tr:nth-child(6) td' => '4.00TiB', 'what is free');
   like $t->tx->res->dom->at('#status-facts')->all_text, qr/Optimized/, '...its compression';
   my $s = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n\t*** Some devices missing\n";

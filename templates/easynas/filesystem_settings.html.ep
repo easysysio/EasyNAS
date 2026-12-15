@@ -72,9 +72,9 @@
 %  if ($d->{missing}) {
    <tr class="danger"><td><%= ($TEXT->{'fs_missing_disk'} || 'The missing disk') %><%= $d->{number} ne '' ? " (no. $d->{number})" : '' %></td><td></td><td></td><td><span class="label label-danger"><%= ($TEXT->{'fs_disk_missing'} || 'Missing') %></span></td></tr>
 %  } else {
-%   my %dc = (OK => 'success', Failed => 'danger', Wearing => 'warning');
+%   my %dc = (disk_good => 'success', disk_bad => 'danger', disk_warn => 'warning');
    <tr><td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><%= $d->{disk} %></a></td><td><%= $d->{size} %></td><td><%= $d->{used} %></td>
-       <td><span class="label label-<%= $dc{$d->{status}} || 'default' %>"><%= $d->{status} %></span></td></tr>
+       <td><span class="label label-<%= $dc{$d->{state}} || 'default' %>"><%= $d->{status} %></span></td></tr>
 %  }
 % }
   </tbody>
@@ -207,7 +207,7 @@
 </div>
 % }
 <table class="table table-bordered table-striped">
-<thead><tr><th></th><th>Number</th><th>Disk</th><th>Total Size</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead>
+<thead><tr><th></th><th><%= ($TEXT->{'number'} || 'Number') %></th><th><%= ($TEXT->{'disk'} || 'Disk') %></th><th><%= ($TEXT->{'total_size'} || 'Total Size') %></th><th><%= ($TEXT->{'fs_used'} || 'Used') %></th><th><%= ($TEXT->{'status'} || 'Status') %></th><th><%= ($TEXT->{'disk_actions'} || 'Actions') %></th></tr></thead>
 <tbody>
 % foreach my $d (@$fsdisks) {
 % if ($d->{missing}) {
@@ -234,13 +234,13 @@
 <td><%= $d->{size} %></td>
 <td><%= $d->{used} %></td>
 <td><%= $d->{status} %></td>
-<td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i>&nbsp;</a><a data-post onclick="return confirm('Are you sure you want to remove the hardisk ?')" href="?action=removehd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-trash fa-2x" title="Remove HD"></i>&nbsp;</a><a href="?action=display&menu=exchange&disk=<%= $d->{disk} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange fa-2x" title="Replace HD"></i>&nbsp;</a><a data-post onclick="return confirm('Are you sure you want to repair the hardisk ?')" href="?action=repairhd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-wrench fa-2x" title="Repair HD"></i></a></td>
+<td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_remove_hd?'} || 'Remove this disk from the file system? Its data is moved to the other disks first.') %>')" href="?action=removehd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'fs_remove_hd'} || 'Remove the disk') %>"></i>&nbsp;</a><a href="?action=display&menu=exchange&disk=<%= $d->{disk} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange fa-2x" title="<%= ($TEXT->{'fs_replace'} || 'Replace') %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_repair_hd?'} || 'Repair this disk? A scrub rebuilds damaged blocks from the other copies.') %>')" href="?action=repairhd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-wrench fa-2x" title="<%= ($TEXT->{'fs_repair_hd'} || 'Repair the disk') %>"></i></a></td>
 </tr>
 % }
 </tbody>
 </table>
-<br><a href="?menu=add_hd&action=display&fs=<%= $fs_name %>&uuid=<%= $uuid %>">[Add Hard Disk]</a><br><br>
-<form method="post" action="/filesystem"><input type="submit" name="action" value="Balance" /><input type="hidden" name="menu" value="none"  /><input type="hidden" name="fs" value="<%= $fs_name %>"  /><input type="hidden" name="uuid" value="<%= $uuid %>"  /></form></div><!-- end of #tab4 -->
+<br><a href="?menu=add_hd&action=display&fs=<%= $fs_name %>&uuid=<%= $uuid %>">[<%= ($TEXT->{'fs_add_disk'} || 'Add Hard Disk') %>]</a><br><br>
+<form method="post" action="/filesystem"><input type="hidden" name="action" value="Balance" /><button type="submit" class="btn btn-default"><%= ($TEXT->{'fs_balance'} || 'Balance') %></button><input type="hidden" name="menu" value="none"  /><input type="hidden" name="fs" value="<%= $fs_name %>"  /><input type="hidden" name="uuid" value="<%= $uuid %>"  /></form></div><!-- end of #tab4 -->
 <div class="tab-pane fade" id="tab-check"><br>
 % my $c = $check || {};
  <p><%= ($TEXT->{'fs_check_about'} || 'A check reads everything on the disks and compares it with its checksums, to find data that went bad before you need it. What has a good copy (RAID 1, 10, 5 or 6) is repaired.') %></p>

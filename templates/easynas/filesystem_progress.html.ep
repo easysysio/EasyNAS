@@ -9,7 +9,7 @@
   <div class="panel panel-default">
    <div class="panel-heading">
     <i class="fa fa-database"></i> <b><%= $fs_name %></b> &mdash;
-    <%= ucfirst $op_type %>
+    <%= $TEXT->{"fs_op_$op_type"} || ucfirst $op_type %>
 % if ($op_paused) {
     <span class="label label-warning"><%= ($TEXT->{'fs_paused'} || 'paused') %></span>
 % }

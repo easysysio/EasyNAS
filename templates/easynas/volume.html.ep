@@ -33,7 +33,7 @@
                                             <tbody>
 					    % foreach my $vol (sort keys (%$volumes)) {
                                                 <tr>
-                                                    <td><a href="?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>"><i class="fa fa-folder fa-2x" title="Settings"></i></a></td>
+                                                    <td><a href="?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>"><i class="fa fa-folder fa-2x" title="<%= ($TEXT->{'vol_settings'} || 'Settings') %>"></i></a></td>
 						    <td><a href="?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>"><%= $volumes->{$vol}[0] %></a></td>
 						    <td><a href="?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>"><%= $volumes->{$vol}[1] %></a></td>
 						    <td><%= $volumes->{$vol}[2] %></td>

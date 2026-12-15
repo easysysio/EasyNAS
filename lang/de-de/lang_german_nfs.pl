@@ -19,8 +19,8 @@
 $TEXT{'nfs'} = "NFSD";
 $TEXT{'nfs_on_off'} = "An / Aus";
 $TEXT{'nfs_settings'} = "Einstellungen";
-$TEXT{'nfs_shared_vol'} = "Shared Volume";
-$TEXT{'nfs_vol_name'} = "Volume Name";
+$TEXT{'nfs_shared_vol'} = "Freigegebenes Volume";
+$TEXT{'nfs_vol_name'} = "Volume-Name";
 $TEXT{'nfs_path'} = "Pfad";
 $TEXT{'nfs_actions'}= "Aktionen";
 $TEXT{'nfs_add_nfs'} = "Freigabe erstellen";

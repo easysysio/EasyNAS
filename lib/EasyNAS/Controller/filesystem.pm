@@ -155,9 +155,9 @@ sub fs_running_op {
  my $fs=shift;
  my ($type,$pct,$paused)=fs_op_info($fs);
  return "" unless (defined $type);
- my $s=$type;
+ my $s=$TEXT{"fs_op_$type"} || $type;
  $s.=" $pct%" if ($pct ne "");
- $s.=" (paused)" if ($paused);
+ $s.=" (".($TEXT{'fs_paused'} || 'paused').")" if ($paused);
  return $s;
 }
 
@@ -380,11 +380,12 @@ sub view($self) {
 	$number_disks++;
 	$missing++ if ($d->{missing});
 	my $disk = $d->{dev};
-	my $status = $d->{missing} ? 'Missing' : exists $health{$disk}
-	             ? ({disk_good => 'OK', disk_bad => 'Failed', disk_warn => 'Wearing', disk_unknown => 'Unknown'}->{$health{$disk}[0]} || 'Used')
-	             : 'Used';
+	my $status = $d->{missing} ? ($TEXT{'fs_disk_missing'} || 'Missing') : exists $health{$disk}
+	             ? ($TEXT{$health{$disk}[0]} || $TEXT{'disk_used'} || 'Used')
+	             : ($TEXT{'disk_used'} || 'Used');
 	push @fsdisks, { number => $d->{id}, disk => $disk, missing => $d->{missing},
-	                 size => $d->{size}, used => $d->{used}, status => $status };
+	                 size => $d->{size}, used => $d->{used}, status => $status,
+	                 state => (exists $health{$disk} ? $health{$disk}[0] : '') };
       }
       # For the Status tab: what the File System page shows of it.
       my %all = fs_info();
@@ -424,7 +425,7 @@ sub view($self) {
    foreach my $f (keys %fs) {
      my ($type,$pct,$paused)=fs_op_info($f);
      next unless (defined $type);
-     my $label=$type; $label.=" $pct%" if ($pct ne ""); $label.=" (paused)" if ($paused);
+     my $label=$TEXT{"fs_op_$type"} || $type; $label.=" $pct%" if ($pct ne ""); $label.=" (".($TEXT{'fs_paused'} || 'paused').")" if ($paused);
      $fs_ops{$f}={ type=>$type, pct=>$pct, paused=>$paused, label=>$label };
    }
    $self->stash(filesystems =>\%fs);
@@ -504,7 +505,7 @@ sub changeraid($self) {
  # Whitelist the target profile: this value goes into a shell command below.
  unless (defined $raid && $raid =~ /^(?:single|raid0|raid1|raid5|raid6|raid10)$/) {
    $result="fail";
-   $msg="Invalid raid level.";
+   $msg=$TEXT{'fs_bad_raid'} || "Invalid RAID level.";
    return;
  }
 
@@ -695,7 +696,7 @@ sub repairhd($self) {
 sub removehd($self) {
  my $fs=$self->param("fs");
  my $disk=$self->param("disk");
- unless (defined $disk && $disk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|missing)$}) { $result="fail"; $msg="Invalid disk."; return; }
+ unless (defined $disk && $disk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|missing)$}) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  return if ($disk ne "missing" && deny_if_missing($fs));
@@ -713,7 +714,7 @@ sub removehd($self) {
 sub addhd($self) {
  my $fs=$self->param("fs");
  my ($disk)=split(" ",$self->param("disk") // "");
- unless (defined $disk && $disk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg="Invalid disk."; return; }
+ unless (defined $disk && $disk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  my $mount=fs_mount($fs);
@@ -732,8 +733,8 @@ sub replacehd($self) {
  my $fs=$self->param("fs");
  my $olddisk=$self->param("olddisk");
  my ($newdisk)=split(" ",$self->param("disk") // "");
- unless (defined $olddisk && $olddisk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|[1-9][0-9]{0,4})$}) { $result="fail"; $msg="Invalid disk."; return; }
- unless (defined $newdisk && $newdisk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg="Invalid disk."; return; }
+ unless (defined $olddisk && $olddisk =~ m{^(?:/dev/[A-Za-z0-9]{2,32}|[1-9][0-9]{0,4})$}) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
+ unless (defined $newdisk && $newdisk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  my $mount=fs_mount($fs);
@@ -796,7 +797,7 @@ sub createfs($self) {
     unless (defined $raid && $raid =~ /^(?:single|raid0|raid1|raid5|raid6|raid10)$/)
     {
 	$result="fail";
-	$msg="Invalid raid level.";
+	$msg=$TEXT{'fs_bad_raid'} || "Invalid RAID level.";
 	return;
     }
 
@@ -877,7 +878,7 @@ sub unmount($self) {
     }
 #    $rc = system("/usr/bin/sudo /usr/bin/sed -i '$mount_dir.$fs /d' /etc/fstab > /dev/null");
     $result="success";
-    $msg="Filesystem was unmouted";
+    $msg=$TEXT{'fs_unmounted_ok'} || "File system unmounted";
 }
 
 

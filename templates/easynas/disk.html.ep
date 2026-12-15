@@ -35,16 +35,16 @@
 						% foreach my $disk (sort keys (%$disks)) {
                                                 <tr><td>
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_good")  {
-                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:green" title="Settings"></i></a>
+                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:green" title="<%= ($TEXT->{'disk_settings'} || 'Settings') %>"></i></a>
 						   %}
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_bad")  {
-                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:red" title="Settings"></i></a>
+                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:red" title="<%= ($TEXT->{'disk_settings'} || 'Settings') %>"></i></a>
                                                    %}
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_warn")  {
-                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:orange" title="Settings"></i></a>
+                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:orange" title="<%= ($TEXT->{'disk_settings'} || 'Settings') %>"></i></a>
                                                    %}
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_unknown")  {
-                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:gray" title="Settings"></i></a>
+                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:gray" title="<%= ($TEXT->{'disk_settings'} || 'Settings') %>"></i></a>
                                                    %}
 						    </td>
 						    <td><a href="#" data-toggle="modal" data-target="#<%= $disk %>"><%= $disk %></a></td>

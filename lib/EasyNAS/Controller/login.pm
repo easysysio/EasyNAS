@@ -76,7 +76,7 @@ sub login ($self) {
   my ($auth_user, $stored) = read_admin_credential();
   if (!defined $stored || $stored eq '') {
     $result="failed";
-    $msg="Admin account is not configured yet. Complete first-boot setup on the console.";
+    $msg=$TEXT{'login_no_admin'} // "The administrator account is not set up yet. Finish the first-boot setup on the console.";
     return;
   }
 
@@ -113,7 +113,7 @@ sub login ($self) {
   }
   else {
     $result="failed";
-    $msg="Bad Username or Password";
+    $msg=$TEXT{'login_bad'} // "Wrong user name or password";
     note_failure($ip, $user);
   }
   return;

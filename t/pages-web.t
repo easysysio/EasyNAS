@@ -231,7 +231,7 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   put("$sm/sdc", $kv->('smart=1', 'state=failing', 'passed=0', 'time=1800000000'));
   $t->get_ok('/filesystem')->text_is('tr.danger .label-danger' => 'Disk failing', 'a failing one: before anything else');
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('#status-health.alert-danger')
-    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Failed');
+    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Bad');
   $t->get_ok('/')->element_exists('i.fa-database[style="color:red"][title="data: Disk failing"]', '...and on the dashboard');
   put("$sm/vda", $kv->('smart=0', 'state=unknown', 'time=1800000000'));
   $t->get_ok('/disk?action=healthmenu&disk=/dev/vda')->status_is(200)->text_like('#smart p' => qr/no SMART/, 'a virtual disk');
