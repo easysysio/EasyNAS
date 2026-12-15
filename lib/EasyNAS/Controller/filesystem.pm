@@ -379,7 +379,7 @@ sub view($self) {
 	$missing++ if ($d->{missing});
 	my $disk = $d->{dev};
 	my $status = $d->{missing} ? 'Missing' : exists $health{$disk}
-	             ? ({disk_good => 'OK', disk_bad => 'Failed'}->{$health{$disk}[0]} || 'Used')
+	             ? ({disk_good => 'OK', disk_bad => 'Failed', disk_warn => 'Wearing'}->{$health{$disk}[0]} || 'Used')
 	             : 'Used';
 	push @fsdisks, { number => $d->{id}, disk => $disk, missing => $d->{missing},
 	                 size => $d->{size}, used => $d->{used}, status => $status };

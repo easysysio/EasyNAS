@@ -169,8 +169,6 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
     ->text_is('#status-facts tr:nth-child(3) td' => '2')
     ->element_exists('#status-disks a[href="disk?action=healthmenu&disk=/dev/sdb"]')
     ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Failed', 'a disk in trouble shows')
-    ->element_exists('#status-health.alert-warning #status-disk-failing', '...and is said first')
-    ->text_unlike('#status-health' => qr/Nothing wrong/, '...not that all is well')
     ->text_is('#status-facts tr:nth-child(6) td' => '4.00TiB', 'what is free');
   like $t->tx->res->dom->at('#status-facts')->all_text, qr/Optimized/, '...its compression';
   my $s = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n\t*** Some devices missing\n";

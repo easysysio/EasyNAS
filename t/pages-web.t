@@ -213,6 +213,31 @@ $t->post_ok('/filesystem' => form => {%set, fs => 'ROOT', compress => 'none'})->
 is slurp("$r/etc/fstab"), $fstab, 'the system\'s own: nothing written';
 unlike calls(), qr/^mount/m, '...nor mounted';
 
+# ---- what the disks say of themselves (startup/smart-check.pl)
+{
+  my $sm = $r->child('run/easynas-smart'); $sm->make_path;
+  my $kv = sub { join '', map { "$_\n" } @_ };
+  put("$sm/sda", $kv->('smart=1', 'state=good', 'passed=1', 'time=1800000000'));
+  put("$sm/sdb", $kv->('smart=1', 'state=wearing', 'passed=1', 'reallocated=8', 'pending=2', 'uncorrectable=0', 'model=WDC WD40EFRX',
+                       'serial=WD-B', 'test=Short offline: Completed without error', 'test_passed=1', 'testing=', 'test_started=1800000000', 'time=1800000000'));
+  put("$sm/sdc", $kv->('smart=1', 'state=good', 'passed=1', 'time=1800000000'));
+  $t->get_ok('/disk')->status_is(200)->element_exists('i.fa-hard-drive[style="color:orange"]', 'a wearing disk')
+    ->element_count_is('i.fa-hard-drive[style="color:red"]', 0, '...read from what was saved, not asked again');
+  $t->get_ok('/disk?action=healthmenu&disk=/dev/sdb')->status_is(200)->element_exists('#smart-state.alert-warning')
+    ->text_like('#smart-test' => qr/Short offline: Completed without error/)->element_exists('#smart tr.warning', 'its counts');
+  like $t->tx->res->dom->at('#smart')->all_text, qr/Sectors moved away\s*8/, '...that it moved 8';
+  $t->get_ok('/filesystem')->text_is('tr.warning .label-warning' => 'Disk wearing', 'its file system says so');
+  put("$sm/sdc", $kv->('smart=1', 'state=failing', 'passed=0', 'time=1800000000'));
+  $t->get_ok('/filesystem')->text_is('tr.danger .label-danger' => 'Disk failing', 'a failing one: before anything else');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('#status-health.alert-danger')
+    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Failed');
+  $t->get_ok('/')->element_exists('i.fa-database[style="color:red"][title="data: Disk failing"]', '...and on the dashboard');
+  put("$sm/vda", $kv->('smart=0', 'state=unknown', 'time=1800000000'));
+  $t->get_ok('/disk?action=healthmenu&disk=/dev/vda')->status_is(200)->text_like('#smart p' => qr/no SMART/, 'a virtual disk');
+  $t->get_ok('/disk?action=healthmenu&disk=/dev/nvme0n1')->status_is(200)->text_like('#smart p' => qr/Not read yet/, 'not read yet');
+  $sm->remove_tree;
+}
+
 # ---- a disk of a pool that is gone
 {
   my ($mounts, $fstab) = map { slurp("$r/$_") } qw(proc/mounts etc/fstab);

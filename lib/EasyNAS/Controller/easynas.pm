@@ -32,7 +32,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring device_errors networks_info cpu_info memory_info
+                     disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
                      get_update_state update_progress raid_status
                      set_current_lang get_admin_group is_nas_admin
@@ -1304,15 +1304,46 @@ sub health_info
     {
         my $disk = "/dev/$name";
         my $health="disk_unknown";
-        foreach (root_query('smart-health',$disk))
-        {
-          next unless (/^(?:SMART overall-health .*result|SMART Health Status):\s*(.*)/);
-          $health = $1 =~ /PASSED|OK/ ? "disk_good" : "disk_bad";
+        # What startup/smart-check.pl read of it; until it has, ask the disk.
+        my $s = smart_state($name);
+        if (%$s) {
+          $health = { good => "disk_good", wearing => "disk_warn", failing => "disk_bad" }->{$s->{state} // ""} // "disk_unknown";
+        }
+        else {
+          foreach (root_query('smart-health',$disk))
+          {
+            next unless (/^(?:SMART overall-health .*result|SMART Health Status):\s*(.*)/);
+            $health = $1 =~ /PASSED|OK/ ? "disk_good" : "disk_bad";
+          }
         }
         $health{$disk}=[$health, device_errors($disk)];
      }
 
  return(%health);
+}
+
+# What startup/smart-check.pl last read of a disk ("sdb"): its SMART, its
+# state (good, wearing, failing, unknown) and its last self-test; {} when it
+# hasn't yet (the first minute after a start).
+our $SMART_DIR = '/run/easynas-smart';
+sub smart_state
+{
+ my ($name)=@_;
+ return {} unless (defined $name && $name =~ /^[A-Za-z0-9]{2,32}$/);
+ open(my $fh,'<',"$SMART_DIR/$name") or return {};
+ my %h;
+ while (my $l=<$fh>) { $h{$1}=$2 if ($l =~ /^(\w+)=(.*)$/) }
+ close $fh;
+ return \%h;
+}
+
+# The disk a device is on: /dev/sdb1 -> sdb, /dev/nvme0n1p2 -> nvme0n1.
+sub disk_of
+{
+ my ($dev)=@_;
+ return undef unless (defined $dev);
+ $dev =~ s{^/dev/}{};
+ return $dev =~ /^((?:[shv]|xv)d[a-z]+|nvme\d+n\d+|mmcblk\d+)/ ? $1 : undef;
 }
 
 # btrfs's error counters of a device in a pool (write, read, flush,
@@ -1470,6 +1501,7 @@ sub fs_info
  my $devcount;
  my $missing;
  my %filesystems;
+ my %members;     # the devices of each, for their disks' SMART
  my $dir;
  my @filesystem_list = root_query('btrfs-show');
  my @usage;
@@ -1506,6 +1538,7 @@ sub fs_info
        {
         $devcount++;
         (undef,undef,undef,undef,undef,undef,undef,$path) = split(' ',$_) if (m{path\s+/dev/\S+\s*$});
+        push @{$members{$fs}}, $1 if (m{path\s+(/dev/\S+)\s*$});
        }
 
 
@@ -1564,7 +1597,9 @@ sub fs_info
  #       until a later check finds none
  #   (1) any btrfs I/O/corruption error counter on a member disk ("disk_errors")
  #   (2) fewer disks than the RAID profile is meant to run on ("insufficient")
- #   and, before (1), all disks back after it ran without one ("one_copy")
+ #   and, before (1), all disks back after it ran without one ("one_copy"),
+ #   and what its disks say of themselves (SMART): one failing ("disk_failing",
+ #   before (1)), or wearing ("disk_wearing", after (1))
  # A missing device ("degraded", set above) is the most severe and wins over both.
  # Both checks need a mountpoint to probe, so unmounted volumes keep their
  # first-pass health.
@@ -1578,7 +1613,13 @@ sub fs_info
      # lacks its second copy until restored (Restore the second copies). The
      # errors a disk gives then are its old copies: not a failing disk.
      if (fs_note($filesystems{$fs}[0])) { $filesystems{$fs}[1] = "one_copy"; next; }
-     next unless ($filesystems{$fs}[8] eq "Mounted");  # need a mount to probe
+     # What its disks say of themselves (SMART): one failing, or wearing.
+     my %smart = map { ((smart_state(disk_of($_)) // {})->{state} // "") => 1 } @{$members{$fs} // []};
+     if ($smart{failing}) { $filesystems{$fs}[1] = "disk_failing"; next; }
+     if ($filesystems{$fs}[8] ne "Mounted") {          # need a mount to probe
+       $filesystems{$fs}[1] = "disk_wearing" if ($smart{wearing});
+       next;
+     }
      my $d = ($fs eq "ROOT") ? "/" : $mount_dir."/".$fs;
 
      # (1) Disk errors: any non-zero *_errs counter across the member devices.
@@ -1588,6 +1629,7 @@ sub fs_info
          if (/_errs\s+(\d+)/ && $1 > 0) { $err = 1; last; }
         }
      if ($err) { $filesystems{$fs}[1] = "disk_errors"; next; }
+     if ($smart{wearing}) { $filesystems{$fs}[1] = "disk_wearing"; next; }
 
      # (2) Under-provisioned RAID: fewer disks than the profile expects. When
      # not degraded the present-device count equals Total devices ([6]).

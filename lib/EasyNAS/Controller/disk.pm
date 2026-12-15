@@ -37,7 +37,9 @@ sub view ($self) {
   if (!exists $health{$disk} && $disk =~ m{^/dev/[A-Za-z0-9]{2,32}$}) {
    $health{$disk}=["disk_unknown",device_errors($disk)];
   }
+  my ($name)=$disk =~ m{^/dev/([A-Za-z0-9]{2,32})$};
   $self->stash(disk => $disk,
+	       smart => (defined $name && smart_state($name)) || {},
 	       health => \%health,
                result => $result,
                msg => $msg);

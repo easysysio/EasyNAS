@@ -92,7 +92,7 @@
 <table style="border-collapse:separate;border-spacing:12px 10px">
 <tr>
 % foreach my $fs (keys (%$filesystems)) {
- % my $color = {good => 'green', one_copy => 'orange', insufficient => 'orange'}->{$filesystems->{$fs}[1]} || 'red';
+ % my $color = {good => 'green', one_copy => 'orange', insufficient => 'orange', disk_wearing => 'orange'}->{$filesystems->{$fs}[1]} || 'red';
     <td><a href="<%= ($addons->{'filesystem'}->{program}) %>?action=settingsmenu&fs=<%= $fs %>"><i class="fa fa-database fa-5x" style="color:<%= $color %>" title="<%= $fs %>: <%= ($TEXT->{$filesystems->{$fs}[1]} || $filesystems->{$fs}[1]) %>"></i></a>&nbsp</td>
 %}
 </tr><tr>

@@ -15,21 +15,18 @@
     <div class="tab-content">
 <div class="tab-pane fade in active" id="tab-status"><br>
 % my $h = $info->[1] // '';
-% my %hc = (good=>'success', insufficient=>'warning', one_copy=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
+% my %hc = (good=>'success', insufficient=>'warning', one_copy=>'warning', disk_wearing=>'warning', disk_failing=>'danger', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
 % my %hm = (good => 'Nothing wrong was found.', degraded => 'A disk is missing. See the disks below.',
 %           damaged => 'The last check found data it could not repair. See Health check.',
 %           disk_errors => 'A disk gave errors, also when a check repaired them. See its health on the Disk page.',
 %           insufficient => 'Fewer disks than the RAID level should have.',
-%           one_copy => 'All disks are there again. What was written while one was missing has one copy only.');
-% my $failing = grep { ($_->{status} // '') eq 'Failed' } @$fsdisks;
+%           one_copy => 'All disks are there again. What was written while one was missing has one copy only.',
+%           disk_failing => 'A disk of it says it is failing (SMART). Replace it soon: see the disks below.',
+%           disk_wearing => 'A disk of it has had to move or give up sectors (SMART). Keep an eye on it: see the disks below.');
 % if ($h ne '') {
- <div class="alert alert-<%= ($failing && $h eq 'good') ? 'warning' : ($hc{$h} || 'info') %>" id="status-health">
+ <div class="alert alert-<%= $hc{$h} || 'info' %>" id="status-health">
   <b><%= ($TEXT->{'fs_health'} || 'Health') %>: <%= ($TEXT->{$h} || $h) %>.</b>
-% if ($failing) {
-  <span id="status-disk-failing"><%= ($TEXT->{'fs_disk_failing'} || 'A disk of it is failing its own health test. Replace it soon: see the disks below.') %></span>
-% } else {
   <%= ($TEXT->{"fs_health_$h"} || $hm{$h} || '') %>
-% }
 % if ($h eq 'damaged') {
   <a href="#tab-check" data-toggle="tab" onclick="$('a[href=&quot;#tab-check&quot;]').tab('show'); return false;"><%= ($TEXT->{'fs_check'} || 'Health check') %></a>
 % }
@@ -69,7 +66,7 @@
 %  if ($d->{missing}) {
    <tr class="danger"><td><%= ($TEXT->{'fs_missing_disk'} || 'The missing disk') %><%= $d->{number} ne '' ? " (no. $d->{number})" : '' %></td><td></td><td></td><td><span class="label label-danger"><%= ($TEXT->{'fs_disk_missing'} || 'Missing') %></span></td></tr>
 %  } else {
-%   my %dc = (OK => 'success', Failed => 'danger');
+%   my %dc = (OK => 'success', Failed => 'danger', Wearing => 'warning');
    <tr><td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><%= $d->{disk} %></a></td><td><%= $d->{size} %></td><td><%= $d->{used} %></td>
        <td><span class="label label-<%= $dc{$d->{status}} || 'default' %>"><%= $d->{status} %></span></td></tr>
 %  }

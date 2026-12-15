@@ -8,7 +8,44 @@
    </div>
    <div class="panel-body">
     <div class="row">
+      <div class="col-lg-6" id="smart">
+       <h4><%= ($TEXT->{'disk_smart'} || 'What the disk says of itself (SMART)') %></h4>
+% my $s = $smart || {};
+% if (!%$s) {
+       <p class="text-muted"><%= ($TEXT->{'disk_smart_later'} || 'Not read yet: it is, a minute after the NAS starts, and every hour.') %></p>
+% } elsif (!$s->{smart}) {
+       <p class="text-muted"><%= ($TEXT->{'disk_smart_none'} || 'This disk has no SMART, or it could not be read. Virtual disks have none.') %></p>
+% } else {
+%  my %sc = (good => 'success', wearing => 'warning', failing => 'danger');
+%  my %sh = (good => 'Nothing wrong was found.', wearing => 'It has had to move or give up sectors. Some disks live long with a few; if the number grows, replace it.',
+%            failing => 'It says it is failing. Replace it soon, and make sure there is a backup.');
+       <div class="alert alert-<%= $sc{$s->{state}} || 'info' %>" id="smart-state"><%= ($TEXT->{"disk_smart_$s->{state}"} || $sh{$s->{state}} || '') %></div>
+       <table class="table">
+% for my $row (['model', 'disk_model', 'Model'], ['serial', 'disk_serial', 'Serial number']) {
+%  next if ($s->{$row->[0]} // '') eq '';
+        <tr><th><%= ($TEXT->{$row->[1]} || $row->[2]) %></th><td><%= $s->{$row->[0]} %></td></tr>
+% }
+        <tr><th><%= ($TEXT->{'disk_verdict'} || 'Its verdict') %></th>
+            <td><%= $s->{passed} eq '1' ? ($TEXT->{'disk_passed'} || 'Passed') : $s->{passed} eq '0' ? ($TEXT->{'disk_failed'} || 'Failed') : '' %></td></tr>
+% for my $row (['reallocated', 'disk_reallocated', 'Sectors moved away'], ['pending', 'disk_pending', 'Sectors waiting to be moved'],
+%              ['uncorrectable', 'disk_uncorrectable', 'Sectors it can\'t read'], ['media_errors', 'disk_media_errors', 'Media errors']) {
+%  next if ($s->{$row->[0]} // '') eq '';
+        <tr<%== $s->{$row->[0]} > 0 ? ' class="warning"' : '' %>><th><%= ($TEXT->{$row->[1]} || $row->[2]) %></th><td><%= $s->{$row->[0]} %></td></tr>
+% }
+        <tr><th><%= ($TEXT->{'disk_selftest'} || 'Last self-test') %></th>
+            <td id="smart-test"><%= ($s->{testing} // '') ne '' ? ($TEXT->{'disk_selftest_running'} || 'Running').", $s->{testing}% ".($TEXT->{'disk_selftest_left'} || 'left')
+                 : ($s->{test} // '') ne '' ? $s->{test} : ($TEXT->{'disk_selftest_none'} || 'None yet') %>
+% if (($s->{test_started} || 0) > 0) {
+             <br><small class="text-muted"><%= ($TEXT->{'disk_selftest_started'} || 'Last started') %>: <%= easynas::iso_date($s->{test_started}) %></small>
+% }
+            </td></tr>
+        <tr><th><%= ($TEXT->{'disk_smart_read'} || 'Read') %></th><td><%= easynas::iso_date($s->{time} || 0) %> <%= sprintf('%02d:%02d', (localtime($s->{time} || 0))[2, 1]) %></td></tr>
+       </table>
+       <p class="help-block"><%= ($TEXT->{'disk_selftest_weekly'} || 'The disk tests itself once a week: a short test of about two minutes, inside the disk, that doesn\'t slow the shares.') %></p>
+% }
+      </div>
       <div class="col-lg-6">
+       <h4><%= ($TEXT->{'disk_btrfs_errors'} || 'Errors btrfs counted') %></h4>
 	 <table class="table">
 	  <tr><th><%= ($TEXT->{'disk_write_io_errs'}) %></th>
  	  <td><%= $health->{$disk}[1] %></td></tr>

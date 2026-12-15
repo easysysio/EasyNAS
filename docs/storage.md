@@ -15,14 +15,23 @@ Disks  ──►  File System (Btrfs pool, RAID/compression)  ──►  Volumes
 - **Used** — part of a filesystem
 - **Free** — available for a new filesystem
 
-Its health comes from the disk itself (SMART): **Good**, **Bad**, or **Unknown** when it
-gives no report, as virtual disks and some USB adapters do. Click it for the Btrfs error
-counters.
+Its health comes from the disk itself (SMART), read a minute after the NAS starts and
+then every hour, without waking a disk that sleeps:
+
+| Health | Meaning |
+|---|---|
+| Good | Nothing wrong was found |
+| Wearing | It has had to move or give up sectors, or (NVMe) it had media errors. Some disks live long with a few; replace it if the number grows |
+| Bad | It says it is failing, or its last self-test failed. Replace it soon |
+| Unknown | It gives no report, as virtual disks and some USB adapters do |
+
+*From EasyNAS 2.1*, every disk also tests itself once a week: a short self-test of about
+two minutes, inside the disk, that doesn't slow the shares. Click a disk's health for the
+counts, its last self-test, and the Btrfs error counters. A disk's health is part of the
+health of the filesystem it belongs to.
 
 **Format** erases the disk and every partition on it. The button is there only for a disk
 nothing uses: not the system's, nor one of a mounted filesystem.
-
-Disk health (SMART self-test results and Btrfs error counters) is surfaced on the dashboard.
 
 ## File systems (pools)
 
@@ -62,6 +71,8 @@ The result is part of the filesystem's health, on the File System page and the d
 | Good | Nothing wrong was found |
 | Disk errors | A disk gave errors, also when a check repaired them. See the disk's health on the Disk page |
 | Damaged data | The last check found data it could not repair. **Health check** lists the files, if the system log named them. Delete them or restore them from a backup, then check again |
+| Disk failing | A disk says it is failing (SMART), or its last self-test failed. Replace it soon |
+| Disk wearing | A disk has had to move or give up sectors (SMART). Watch it; replace it if the number grows |
 | Insufficient disks | Fewer disks than the RAID level should have |
 | Degraded | A disk is missing. See [When a disk fails](#when-a-disk-fails) |
 | Copies missing | All disks are back, but what was written while one was missing has one copy. Click **Restore the second copies** |

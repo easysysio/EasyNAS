@@ -247,6 +247,30 @@ StandardOutput=append:/var/log/easynas/balance.log
 StandardError=append:/var/log/easynas/balance.log
 EOF
 
+# What each disk says of its health (SMART), for the pages, a minute after each
+# start and every hour; and its weekly short self-test (smart-check.pl).
+cat > %{buildroot}/usr/lib/systemd/system/easynas-smart.service << 'EOF'
+[Unit]
+Description=EasyNAS disk health (SMART) and weekly self-test
+After=local-fs.target easynas-firstboot.service
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/smart-check.pl
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-smart.timer << 'EOF'
+[Unit]
+Description=EasyNAS disk health (SMART), every hour
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target
+EOF
+
 # At each start: a file system whose missing disk is back gets its second
 # copies restored (fs-redundancy.pl). Not waited for: the NAS is up meanwhile.
 cat > %{buildroot}/usr/lib/systemd/system/easynas-restore.service << 'EOF'
@@ -545,6 +569,8 @@ EOF
 /usr/lib/systemd/system/easynas-check.service
 /usr/lib/systemd/system/easynas-check.timer
 /usr/lib/systemd/system/easynas-restore.service
+/usr/lib/systemd/system/easynas-smart.service
+/usr/lib/systemd/system/easynas-smart.timer
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -613,7 +639,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was
@@ -628,7 +654,7 @@ sed -i '/# easynas-mariadb-storage/s/x-systemd\.requires-mount-for=/x-systemd.re
 if [ -d /run/systemd/system ]; then
     /easynas/startup/firstboot.sh
     systemctl daemon-reload
-    systemctl start easynas-check.timer
+    systemctl start easynas-check.timer easynas-smart.timer
     if systemctl -q is-active easynas.socket; then
         # The socket stays open: connections wait for the new app instead of
         # being refused.
@@ -1240,7 +1266,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1256,7 +1282,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1272,7 +1298,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1288,7 +1314,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

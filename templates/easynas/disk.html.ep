@@ -40,6 +40,9 @@
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_bad")  {
                                                     <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:red" title="Settings"></i></a>
                                                    %}
+						   %if ($health->{'/dev/'.$disk}[0] eq "disk_warn")  {
+                                                    <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:orange" title="Settings"></i></a>
+                                                   %}
 						   %if ($health->{'/dev/'.$disk}[0] eq "disk_unknown")  {
                                                     <a href="#" data-toggle="modal" data-target="#<%= $disk %>"><i class="fa fa-hard-drive fa-2x" style="color:gray" title="Settings"></i></a>
                                                    %}
