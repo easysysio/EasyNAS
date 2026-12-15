@@ -16,6 +16,7 @@ repo_url: https://github.com/easysysio/EasyNAS
 repo_name: easysysio/EasyNAS
 copyright: >
   GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easysys.io">support@easysys.io</a> ·
+  <a href="#__consent">Cookie settings</a> ·
   <a href="https://easysys.io/privacy/">Privacy</a>
 
 nav:
@@ -104,6 +105,23 @@ plugins:
   - privacy
 
 extra:
+  # Google Analytics loads only after a visitor accepts the cookie banner;
+  # "Cookie settings" in the footer opens the choice again. Same setup as
+  # easywaf.easysys.io, with EasyNAS's own property.
+  analytics:
+    provider: google
+    property: G-JETDMB93ET
+  consent:
+    title: Cookies
+    description: >-
+      This site uses Google Analytics to count visits and see which pages are
+      read, so the documentation can be made better. Nothing is sent unless
+      you accept. See the <a href="https://easysys.io/privacy/">privacy
+      policy</a>.
+    actions:
+      - accept
+      - reject
+      - manage
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/easysysio/EasyNAS
@@ -119,3 +137,7 @@ extra_css:
   # instead of serving a cached copy.
   - stylesheets/easysys.css?v=2
   - stylesheets/easynas.css?v=1
+
+extra_javascript:
+  # Makes the cookie banner's Accept button accept after an earlier Reject.
+  - javascripts/consent.js?v=1
