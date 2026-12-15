@@ -13,6 +13,10 @@
 # Usage (as root):
 #   ./cloud-auth-spike.sh drive|box|dropbox
 #   ./cloud-auth-spike.sh drive|box|dropbox --clean   delete its cloud folder
+#   CLIENT_ID=<id> ./cloud-auth-spike.sh drive          with your own app's key
+#       (a Google Cloud "Desktop app" client; it asks for the client secret).
+#       rclone's own Google key is shared by every rclone user and often hits
+#       Google's limit on new sign-ins (403 rate_limit_exceeded).
 #
 # What it checks:
 #   1. rclone's local link leads to the provider's approval page.
@@ -41,7 +45,17 @@ echo "rclone: $(rclone version | head -1)"
 
 # ---- 1 and 2: sign in, unless done before
 if [ ! -s "$CONF" ]; then
-  case "$P" in drive) OPT='{"scope":"drive.file"}' ;; *) OPT='{}' ;; esac
+  CID=${CLIENT_ID:-}; CSEC=
+  if [ -n "$CID" ]; then
+    case "$CID" in *[!A-Za-z0-9._-]*) echo "that client ID has odd characters"; exit 2 ;; esac
+    printf 'Client secret for %s: ' "$CID"; read -rs CSEC; echo
+    case "$CSEC" in ''|*[!A-Za-z0-9._-]*) echo "that client secret is empty or has odd characters"; exit 2 ;; esac
+  fi
+  OPT='{'
+  SEP=
+  [ "$P" = drive ] && { OPT="$OPT\"scope\":\"drive.file\""; SEP=,; }
+  [ -n "$CID" ] && OPT="$OPT$SEP\"client_id\":\"$CID\",\"client_secret\":\"$CSEC\""
+  OPT="$OPT}"
   # rclone reads it as URL-safe base64 without the "=" padding.
   B64=$(printf %s "$OPT" | base64 -w0 | tr '+/' '-_' | tr -d '=')
   : > "$W/auth.out"
@@ -80,6 +94,7 @@ if [ ! -s "$CONF" ]; then
     echo "[cloud]"
     echo "type = $P"
     [ "$P" = drive ] && echo "scope = drive.file"
+    [ -n "$CID" ] && { echo "client_id = $CID"; echo "client_secret = $CSEC"; }
     echo "token = $TOKEN"
     echo
     echo "[secret]"

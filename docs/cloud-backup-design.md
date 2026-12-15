@@ -67,10 +67,17 @@ NAS. So:
    passes through EasyNAS, and the NAS needs no address on the internet.
 
 Google Drive gets the `drive.file` scope: EasyNAS sees only the files it
-made, not the rest of the account's Drive. rclone's Google app key is shared
-by everyone using rclone and is rate-limited, so the page lets an admin enter
-their own client ID and secret (optional, under "Advanced"); EasyNAS may
-register its own with Google later.
+made, not the rest of the account's Drive.
+
+**rclone's Google app key can't be used.** It is shared by every rclone user,
+and on the first try (2026-12-15) Google refused the sign-in: "403
+rate_limit_exceeded", the app's limit on new sign-ins. So Google Drive needs
+an app of EasyNAS's own (a "Desktop app" client, which may redirect to
+127.0.0.1 on any port). `drive.file` is not a sensitive scope, so Google asks
+only for brand verification (the easynas.org domain, a home page and a privacy
+policy), not a security review. Until then, or instead, an admin can enter
+their own client ID and secret under "Advanced". Box and Dropbox use rclone's
+keys unless they fail the same way.
 
 ## 4. Where things are
 
