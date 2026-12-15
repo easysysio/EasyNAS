@@ -90,7 +90,7 @@
 #   easynas-root net <interface> manual <address> <prefix> <gateway> <dns> <dns>
 #   easynas-root nfs reexport
 #   easynas-root mysql databases|create <db>|drop <db>|root-password
-#   easynas-root iscsi create <fs> <volume> <name> <size> <target> [<initiator>]
+#   easynas-root iscsi create <fs> <volume>|- <name> <size> <target> [<initiator>]
 #   easynas-root iscsi delete <tid>
 #   easynas-root iscsi check
 #
@@ -1139,11 +1139,14 @@ sub mysql_cmd {
   refuse("usage: mysql databases|create|drop|root-password ...");
 }
 
-# iscsi create <fs> <volume> <name> <size><M|G> <target iqn> [<initiator address>]
+# iscsi create <fs> <volume>|- <name> <size><M|G> <target iqn> [<initiator address>]
 # iscsi delete <tid>
 # iscsi check
 #   The backing file is made by the helper (never through a link left in the
-#   volume), then the LUN; the live targets go to tgt/targets.conf.
+#   volume), then the LUN; the live targets go to tgt/targets.conf. With "-"
+#   for the volume, the file goes on iSCSI's own volume on that filesystem,
+#   <fs>/iscsi, made if it isn't there (or iscsi-2..5, when a volume of that
+#   name is someone else's).
 #
 #   tgtd (root) opens a backing file by its path each time it starts, so
 #   whoever can write in the volume could put a link there and have the
@@ -1201,16 +1204,39 @@ sub iscsi_cmd {
   refuse("usage: iscsi create <fs> <volume> <name> <size> <target> [<initiator>]")
     unless $op eq 'create' && (@a == 5 || @a == 6) && !grep { !defined } @a;
   my ($fs, $vol, $name, $size, $iqn, $acl) = @a;
-  my $dir = vol_path($fs, $vol);
-  my @st = lstat($dir);
-  refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
-  refuse("the volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)")
-    unless root_only_dir("$PREFIX$MNT/$fs") && root_only_dir($dir);
+  fs_arg($fs);
+  # Everything that can be refused comes before a volume is made.
   refuse("not a file name") unless $name =~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
   refuse("bad size") unless $size =~ /^(\d{1,6})([MG])$/ && $1 > 0;
   my $bytes = $1 * ($2 eq 'G' ? 1 << 30 : 1 << 20);
   refuse("not a target name") unless $iqn =~ /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/;
   refuse("not an initiator address") if defined $acl && $acl !~ m{^[0-9a-fA-F][0-9a-fA-F.:/]{2,44}$};
+  if ($vol eq '-') {
+    refuse("the file system $fs is not mounted") unless mounted_at("$PREFIX$MNT/$fs");
+    refuse("the file system $fs must belong to root and not be writable by others")
+      unless root_only_dir("$PREFIX$MNT/$fs");
+    undef $vol;
+    for my $n ('iscsi', map { "iscsi-$_" } 2 .. 5) {
+      my $p = vol_path($fs, $n);
+      if (root_only_dir($p)) { $vol = $n; last }
+      next if lstat($p);
+      my $rc = system { bin('btrfs') } bin('btrfs'), 'subvolume', 'create', $p;
+      my @n = lstat($p);
+      unless ($rc == 0 && @n && S_ISDIR($n[2]) && chmod(0755, $p) && root_only_dir($p)) {
+        print STDERR "easynas-root: cannot make the volume $fs/$n\n"; exit 1;
+      }
+      $vol = $n;
+      last;
+    }
+    refuse("no name is free for iSCSI's volume on $fs") unless defined $vol;
+  }
+  my $dir = vol_path($fs, $vol);
+  my @st = lstat($dir);
+  refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
+  refuse("the file system $fs must belong to root and not be writable by others")
+    unless root_only_dir("$PREFIX$MNT/$fs");
+  refuse("the volume $fs/$vol must belong to root and not be writable by others")
+    unless root_only_dir($dir);
   my $file = "$dir/$name";
   sysopen(my $fh, $file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600)
     or do { print STDERR "easynas-root: $file: $!\n"; exit 1 };

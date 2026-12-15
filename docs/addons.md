@@ -69,6 +69,11 @@ another place later moves them there. The file system, and a volume you pick,
 must belong to root and not be writable by others, as a new one is; if it isn't,
 the page says how to fix it.
 
+**iSCSI** keeps each target's disk file on a volume. When you add a target you
+choose either a file system, where it makes a volume of its own, `iscsi` (from
+EasyNAS 2.1.1), or one of your volumes. The same rule applies: the file system,
+and a volume you pick, must belong to root and not be writable by others.
+
 **phpMyAdmin** runs apart from the web interface, over HTTPS on port 8443, and
 is off until you turn it on. Sign in with a MariaDB account (`root`, with the
 password set on the MariaDB page). Its page has its own update button:

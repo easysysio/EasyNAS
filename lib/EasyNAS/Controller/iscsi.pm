@@ -38,8 +38,13 @@ sub view ($self) {
 
 ##### create menu #####
  if (defined($action) && $action eq "createmenu") {
+  # Where the disk file can go: iSCSI's own volume on a filesystem (made by
+  # the root helper), or a volume of the admin's.
+  my %fs = fs_info();
   my %vol = vol_info();
-  $self->stash(volumes => \%vol);
+  $self->stash(filesystems => [sort grep { /^[A-Za-z0-9_-]+$/ && $_ ne "ROOT" && $_ ne "BOOT" } keys %fs],
+               volumes => [sort grep { m{^([A-Za-z0-9_-]+)/[A-Za-z0-9_][A-Za-z0-9_.-]*$} && $1 ne "ROOT" && $1 ne "BOOT"
+                                       && !m{/iscsi(?:-[2-5])?$} } keys %vol]);
   $self->render(template => 'easynas/iscsi_create');
   return;
  }
@@ -55,7 +60,7 @@ sub view ($self) {
   # All of these reach dd/tgt shell commands.
   if (!defined $target || $target !~ /^[A-Za-z0-9_.:-]{1,128}$/
       || !defined $name || $name !~ /^[A-Za-z0-9_.-]{1,64}$/
-      || !defined $vol || $vol !~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$}
+      || !defined $vol || $vol !~ m{^([A-Za-z0-9_][A-Za-z0-9_-]*)(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)?$} || $1 eq "ROOT" || $1 eq "BOOT"
       || !defined $size || $size !~ /^\d{1,6}$/
       || $size_type !~ /^[MG]$/
       || ($acl ne "" && $acl !~ /^[0-9a-fA-F.:\/]{3,45}$/)) {
@@ -64,16 +69,25 @@ sub view ($self) {
   }
   else {
    # The root helper makes the sparse backing file on the volume (never
-   # through a link left there), sets up the LUN and saves the targets.
+   # through a link left there), sets up the LUN and saves the targets. A
+   # filesystem alone ("-" for the volume): iSCSI's own volume there.
    my ($fs,$v)=split(m{/},$vol,2);
-   my ($ok,$err)=root_do('iscsi','create',$fs,$v,$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
+   my ($ok,$err)=root_do('iscsi','create',$fs,$v // '-',$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
    if (!$ok) {
     write_log($addon->{"name"},"ERROR","iscsi: target $target not created: $err");
     $result="fail";
-    # A volume others can write in is refused: they could swap the file for a link.
-    $msg=($err // '') =~ /must belong to root/
-       ? ($TEXT{'iscsi_volume_unsafe'} || "The volume must belong to root and not be writable by others (Volumes page: owner root, mode 755).")
-       : $TEXT{'iscsi_failed_create_lun'};
+    # A place others can write in is refused: they could swap the file for a link.
+    my $mnt=get_mount_dir();
+    $err //= '';
+    if ($err =~ m{the volume ([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+) must belong to root}) {
+     $msg=sprintf($TEXT{'iscsi_volume_unsafe'}, $1, "$mnt/$1", "$mnt/$1");
+    } elsif ($err =~ m{the file system ([A-Za-z0-9_-]+) must belong to root}) {
+     $msg=sprintf($TEXT{'iscsi_fs_unsafe'}, $1, "$mnt/$1", "$mnt/$1");
+    } elsif ($err =~ m{the file system ([A-Za-z0-9_-]+) is not mounted}) {
+     $msg=sprintf($TEXT{'iscsi_fs_not_mounted'}, $1);
+    } else {
+     $msg=$TEXT{'iscsi_failed_create_lun'};
+    }
    }
    else {
     write_log($addon->{"name"},"INFO","iSCSI target $target created");

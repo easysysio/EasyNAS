@@ -267,6 +267,11 @@ if [ "\$1 \$2" = "filesystem show" ]; then
   [ -f "\$f" ] && cat "\$f" && exit 0
   exit 1
 fi
+# (iSCSI's own volume is made as a directory)
+if [ "\$1 \$2" = "subvolume create" ]; then
+  [ -e "$d/fail-btrfs" ] && exit 1
+  case "\$3" in */iscsi|*/iscsi-[2-5]) mkdir "\$3" ;; esac
+fi
 exit 0
 SH
 chmod 0755, "$d/bin/btrfs";
@@ -961,6 +966,56 @@ for my $bad (['shared', 'vol', 'the volume'], ['okfs', 'vol', 'sticky is not eno
 }
 ($rc, $calls) = run(qw(iscsi create okfs vol lun 1M iqn.x:ok));
 is $rc, 0, 'iscsi create: a volume that is root\'s alone';
+
+# ...or "-": iSCSI's own volume on the filesystem, made if it isn't there
+# (data is mounted, in proc/mounts)
+($rc, $calls) = run(qw(iscsi create data - lun 1M iqn.x:own));
+is $rc, 0, 'iscsi create on a filesystem: its own volume';
+like $calls, qr{^btrfs subvolume create \Q$r\E/mnt/data/iscsi$}m, '...data/iscsi made';
+is((stat "$r/mnt/data/iscsi")[2] & 07777, 0755, '...root\'s, 0755');
+ok -f "$r/mnt/data/iscsi/lun", '...the disk file on it';
+like $calls, qr{^tgt-setup-lun -n iqn.x:own -d \Q$r\E/mnt/data/iscsi/lun$}m, '...and the LUN';
+($rc, $calls) = run(qw(iscsi create data - lun2 1M iqn.x:own2));
+is $rc, 0, 'again';
+unlike $calls, qr/^btrfs /m, '...the same volume, not a new one';
+ok -f "$r/mnt/data/iscsi/lun2", '...the file on it';
+# a volume "iscsi" that others can write in is someone else's: iscsi-2
+chmod 0777, "$r/mnt/data/iscsi";
+($rc, $calls) = run(qw(iscsi create data - lun3 1M iqn.x:own3));
+is $rc, 0, 'its volume taken by someone else';
+like $calls, qr{^btrfs subvolume create \Q$r\E/mnt/data/iscsi-2$}m, '...iscsi-2 made';
+ok -f "$r/mnt/data/iscsi-2/lun3" && !-e "$r/mnt/data/iscsi/lun3", '...the file there, not in the other';
+chmod 0755, "$r/mnt/data/iscsi";
+# refused before anything is made
+my $mounts = slurp("$r/proc/mounts");
+mkdir "$r/mnt/three"; chmod 0755, "$r/mnt/three";
+put("$r/proc/mounts", $mounts . "/dev/sdx $r/mnt/grp btrfs rw 0 0\n/dev/sdy $r/mnt/three btrfs rw 0 0\n");
+for my $bad ([qw(okfs - x 1M iqn.x:a), 'not mounted', qr/the file system okfs is not mounted/],
+             [qw(grp - x 1M iqn.x:a), 'others can write in it', qr/the file system grp must belong to root/],
+             [qw(data - ../x 1M iqn.x:a), 'a bad file name', qr/not a file name/],
+             [qw(data - x 0M iqn.x:a), 'a bad size', qr/bad size/],
+             [qw(ROOT - x 1M iqn.x:a), 'the system disk', qr/./]) {
+  my ($why, $err) = splice @$bad, 5;
+  open(my $keep, '>&', \*STDERR) or die $!; open(STDERR, '>', "$d/err") or die $!;
+  ($rc, $calls) = run('iscsi', 'create', @$bad);
+  open(STDERR, '>&', $keep) or die $!;
+  is $rc, 2, "iscsi create on a filesystem refused: $why";
+  like slurp("$d/err"), $err, '...and says so (the page reads it)';
+  unlike $calls, qr/^(?:btrfs|tgt-setup-lun) /m, '...nothing made';
+}
+# the page reads which volume others can write in
+chmod 0777, "$r/mnt/okfs/vol";
+open(my $keep, '>&', \*STDERR) or die $!; open(STDERR, '>', "$d/err") or die $!;
+($rc) = run(qw(iscsi create okfs vol y 1M iqn.x:y));
+open(STDERR, '>&', $keep) or die $!;
+chmod 0755, "$r/mnt/okfs/vol";
+like slurp("$d/err"), qr{the volume okfs/vol must belong to root}, 'a volume others can write in: named';
+put("$d/fail-btrfs", '');
+($rc, $calls) = run(qw(iscsi create three - x 1M iqn.x:a));
+unlink "$d/fail-btrfs";
+is $rc, 1, 'a volume that cannot be made: fails';
+unlike $calls, qr/^tgt-setup-lun /m, '...no LUN';
+put("$r/proc/mounts", $mounts);
 
 # check: what the tgtd unit runs before it starts the daemon
 my $targets = "$r/etc/easynas/tgt/targets.conf";

@@ -49,7 +49,11 @@ $TEXT{'iscsi_stopped'} = "usługa iSCSI zatrzymana";
 $TEXT{'iscsi_not_installed'} = "iSCSI nie zainstalowane";
 $TEXT{'iscsi_deleted'} = "iSCSI udostępnienie skasowane";
 
-$TEXT{'iscsi_volume_unsafe'} = "Wolumin musi należeć do root i nie może być zapisywalny dla innych (strona Woluminy: właściciel root, tryb 755).";
+$TEXT{'iscsi_volume_unsafe'} = "Wolumin %s musi należeć do roota i nikt inny nie może w nim zapisywać, inaczej ktoś mógłby podmienić jego pliki dysków. Wybierz własny wolumin dla iSCSI albo napraw to, jako root: chown root:root %s; chmod 755 %s";
+$TEXT{'iscsi_fs_unsafe'} = "System plików %s musi należeć do roota i nikt inny nie może w nim zapisywać, inaczej ktoś mógłby podmienić jego pliki dysków. Aby to naprawić, jako root: chown root:root %s; chmod 755 %s";
+$TEXT{'iscsi_fs_not_mounted'} = "System plików %s nie jest zamontowany.";
+$TEXT{'iscsi_group_own'} = "Własny wolumin (iscsi), utworzony w";
+$TEXT{'iscsi_group_vols'} = "Jeden z Twoich woluminów";
 $TEXT{'iscsi_bad_input'} = "Nieprawidłowe parametry celu.";
 $TEXT{'iscsi_disk'} = "Plik magazynu";
 $TEXT{'iscsi_delete'} = "Usunąć cel?";

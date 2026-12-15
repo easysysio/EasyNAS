@@ -55,8 +55,8 @@ Provides:       easynas(jellyfin-helper) = 2
 # (the console menu's reset to default settings); 13: query databases (the
 # MariaDB page), and the mariadb client by its own name; 14: reset factory,
 # in place of reset settings; 15: fs check-every, and fs scrub through
-# fs-check.pl
-Provides:       easynas(root-helper) = 15
+# fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there)
+Provides:       easynas(root-helper) = 16
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -1225,11 +1225,11 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 10
+Requires:       easynas(root-helper) >= 16
 Requires:       tgt
 
 %description stg-iscsi

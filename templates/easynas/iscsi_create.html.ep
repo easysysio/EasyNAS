@@ -19,9 +19,20 @@
          </div>
          <div class="form-group">
           <label><%= ($TEXT->{'iscsi_vol'} || 'Volume') %></label>
-          <select class="form-control" name="vol">
-% foreach my $vol (sort keys %$volumes) {
-           <option value="<%= $vol %>"><%= $vol %></option>
+          <select class="form-control" name="vol" id="iscsi-vol">
+% if (@$filesystems) {
+           <optgroup label="<%= ($TEXT->{'iscsi_group_own'} || 'A volume of its own (iscsi), made on') %>">
+%  for my $f (@$filesystems) {
+            <option value="<%= $f %>"><%= $f %></option>
+%  }
+           </optgroup>
+% }
+% if (@$volumes) {
+           <optgroup label="<%= ($TEXT->{'iscsi_group_vols'} || 'One of your volumes') %>">
+%  for my $v (@$volumes) {
+            <option value="<%= $v %>"><%= $v %></option>
+%  }
+           </optgroup>
 % }
           </select>
          </div>
