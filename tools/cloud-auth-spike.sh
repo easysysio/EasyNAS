@@ -42,7 +42,8 @@ echo "rclone: $(rclone version | head -1)"
 # ---- 1 and 2: sign in, unless done before
 if [ ! -s "$CONF" ]; then
   case "$P" in drive) OPT='{"scope":"drive.file"}' ;; *) OPT='{}' ;; esac
-  B64=$(printf %s "$OPT" | base64 -w0)
+  # rclone reads it as URL-safe base64 without the "=" padding.
+  B64=$(printf %s "$OPT" | base64 -w0 | tr '+/' '-_' | tr -d '=')
   : > "$W/auth.out"
   timeout 600 rclone authorize "$P" "$B64" --auth-no-open-browser > "$W/auth.out" 2>&1 &
   PID=$!
