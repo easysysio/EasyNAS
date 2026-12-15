@@ -32,7 +32,7 @@ sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if
 EOF2
 sub get_mount_dir { $mount_dir }
 sub mount_table { map { ["/dev/$_", "/mnt/$_", 'btrfs', $MOUNTED{$_}] } sort keys %MOUNTED }
-sub health_info { ('/dev/sdb' => ['disk_good'], '/dev/sdc' => ['disk_bad']) }
+sub health_info { ('/dev/sdb' => ['disk_good'], '/dev/sdc' => ['disk_bad'], '/dev/sdd' => ['disk_unknown']) }
 sub disk_info { (sda => ['sda', 'sat', '32G', 'disk_system'], sdb => ['sdb', 'sat', '4T', 'disk_used'], sde => ['sde', 'sat', '4T', 'disk_free']) }
 sub mounted { $MOUNTED{$_[0]} ? 'Mounted' : 'UnMounted' }
 sub get_compress_status { 'zstd' }
@@ -193,6 +193,7 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
     ->element_exists('#status-meta', 'metadata in RAID 5: says so')
     ->element_exists('#status-meta a[data-post][href="?action=changeraid&fs=data&raid=raid5&force=1"]', '...with the button')
     ->text_like('#status-meta a' => qr/Move the metadata to RAID1/);
+  $t->text_is('#status-disks tr:nth-child(3) .label' => 'Unknown', 'a disk without SMART: Unknown, as on the Disk page');
   like $t->tx->res->body, qr{value="raid5".*?RAID 5 consists[^<]*<p class="text-warning".*?considered unstable}s, 'RAID 5 warns';
   $does->({action => 'changeraid', raid => 'raid5', force => 'on'}, ['fs convert /mnt/data raid5'], 'its metadata moves');
   like $t->tx->res->body, qr/Moving its metadata to RAID1/, '...and it says so';
