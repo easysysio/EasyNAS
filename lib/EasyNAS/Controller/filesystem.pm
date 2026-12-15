@@ -384,7 +384,10 @@ sub view($self) {
 	push @fsdisks, { number => $d->{id}, disk => $disk, missing => $d->{missing},
 	                 size => $d->{size}, used => $d->{used}, status => $status };
       }
+      # For the Status tab: what the File System page shows of it.
+      my %all = fs_info();
       $self->stash( fs_name => $fs,
+		    info => $all{$fs} || [],
 		    uuid => $uuid,
 		    check => fs_check($real_uuid),
 		    is_mounted => (mounted($fs) eq "Mounted" ? 1 : 0),

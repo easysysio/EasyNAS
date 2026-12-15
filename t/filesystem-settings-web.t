@@ -159,6 +159,28 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
   is $gone->(3, 'single'), 0, '...nor JBOD';
 }
 
+# ---- the Status tab, first: health, what it is, and its disks
+{
+  local %easynas::MOUNTED = (data => 'rw,compress=zstd:3');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+    ->element_exists('li.active a[href="#tab-status"]', 'it opens first')->element_exists('#tab-status.active')
+    ->text_like('#status-health b' => qr/Health: Good/)
+    ->text_is('#status-facts tr:nth-child(1) td' => 'Mounted')->text_is('#status-facts tr:nth-child(2) td' => 'RAID1')
+    ->text_is('#status-facts tr:nth-child(3) td' => '2')
+    ->element_exists('#status-disks a[href="disk?action=healthmenu&disk=/dev/sdb"]')
+    ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Failed', 'a disk in trouble shows')
+    ->element_exists('#status-health.alert-warning #status-disk-failing', '...and is said first')
+    ->text_unlike('#status-health' => qr/Nothing wrong/, '...not that all is well')
+    ->text_is('#status-facts tr:nth-child(6) td' => '4.00TiB', 'what is free');
+  like $t->tx->res->dom->at('#status-facts')->all_text, qr/Optimized/, '...its compression';
+  my $s = "Label: 'data'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdb\n\t*** Some devices missing\n";
+  local @easynas::Q{'btrfs-show', 'btrfs-show data', "btrfs-show $u"} = ($s) x 3;
+  %easynas::MOUNTED = ();
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->text_like('#status-health b' => qr/Degraded/)
+    ->text_is('#status-facts tr:nth-child(1) td' => 'Not mounted')->text_is('#status-facts tr:nth-child(2) th' => 'Drives', 'no RAID level: it is not known')->text_is('#status-disks .label-danger' => 'Missing')
+    ->element_exists('#tab-status a[href="?action=mount&degraded=1&fs=data"]', '...and what to do');
+}
+
 # ---- the options of one that is not mounted: those it has in /etc/fstab
 {
   local %easynas::MOUNTED;

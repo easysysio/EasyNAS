@@ -6,13 +6,74 @@
    <div class="panel-heading"><%= $fs_name %></div>
    <div class="panel-body">
     <ul class="nav nav-tabs">
-    <li class="active"><a href="#tab-default-1" data-toggle="tab"><%= ($TEXT->{'fs_name'}) %></a></li>
+    <li class="active"><a href="#tab-status" data-toggle="tab"><%= ($TEXT->{'fs_status'} || 'Status') %></a></li>
+    <li><a href="#tab-default-1" data-toggle="tab"><%= ($TEXT->{'fs_name'}) %></a></li>
     <li><a href="#tab-default-2" data-toggle="tab"><%= ($TEXT->{'fs_raidlevel'}) %></a></li>
     <li><a href="#tab-default-3" data-toggle="tab"><%= ($TEXT->{'fs_mount_options'}) %></a></li>
     <li><a href="#tab-disks" data-toggle="tab"><%= ($TEXT->{'fs_disks'}) %></a></li>
     <li><a href="#tab-check" data-toggle="tab"><%= ($TEXT->{'fs_check'} || 'Health check') %></a></li></ul>
     <div class="tab-content">
-     <div class="tab-pane fade in active" id="tab-default-1"><br><br>
+<div class="tab-pane fade in active" id="tab-status"><br>
+% my $h = $info->[1] // '';
+% my %hc = (good=>'success', insufficient=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
+% my %hm = (good => 'Nothing wrong was found.', degraded => 'A disk is missing. See the disks below.',
+%           damaged => 'The last check found data it could not repair. See Health check.',
+%           disk_errors => 'A disk gave errors, also when a check repaired them. See its health on the Disk page.',
+%           insufficient => 'Fewer disks than the RAID level should have.');
+% my $failing = grep { ($_->{status} // '') eq 'Failed' } @$fsdisks;
+% if ($h ne '') {
+ <div class="alert alert-<%= ($failing && $h eq 'good') ? 'warning' : ($hc{$h} || 'info') %>" id="status-health">
+  <b><%= ($TEXT->{'fs_health'} || 'Health') %>: <%= ($TEXT->{$h} || $h) %>.</b>
+% if ($failing) {
+  <span id="status-disk-failing"><%= ($TEXT->{'fs_disk_failing'} || 'A disk of it is failing its own health test. Replace it soon: see the disks below.') %></span>
+% } else {
+  <%= ($TEXT->{"fs_health_$h"} || $hm{$h} || '') %>
+% }
+% if ($h eq 'damaged') {
+  <a href="#tab-check" data-toggle="tab" onclick="$('a[href=&quot;#tab-check&quot;]').tab('show'); return false;"><%= ($TEXT->{'fs_check'} || 'Health check') %></a>
+% }
+ </div>
+% }
+% if ($missing && !$is_mounted) {
+ <p><a data-post class="btn btn-danger btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_degraded?'} || 'Mount it without the missing disk? Until it is replaced, the failure of another disk can lose everything on it.') %>')" href="?action=mount&degraded=1&fs=<%= $fs_name %>"><i class="fa fa-link"></i> <%= ($TEXT->{'fs_mount_degraded'} || 'Mount without the missing disk') %></a></p>
+% }
+% my %clabel = (zstd=>($TEXT->{'fs_optimized'}||'Optimized'), lzo=>($TEXT->{'fs_faster'}||'Faster'), zlib=>($TEXT->{'fs_better'}||'Better'));
+% my $c0 = $check || {};
+ <table class="table table-condensed" id="status-facts">
+  <tr><th style="width:35%"><%= ($TEXT->{'fs_status'} || 'Status') %></th>
+      <td><%= $is_mounted ? ($TEXT->{'fs_is_mounted'} || 'Mounted') : ($TEXT->{'fs_not_mounted_now'} || 'Not mounted') %></td></tr>
+% if ($is_mounted) {
+  <tr><th><%= ($TEXT->{'fs_raid_level'} || 'Raid Level') %></th>
+      <td><%= $current_raid eq 'single' ? 'JBOD' : uc $current_raid %></td></tr>
+% }
+  <tr><th><%= ($TEXT->{'fs_drives'} || 'Drives') %></th><td><%= $number_disks %></td></tr>
+% if ($is_mounted && ($info->[2] // '') ne '') {
+  <tr><th><%= ($TEXT->{'fs_size'} || 'Size') %></th><td><%= $info->[2] %></td></tr>
+  <tr><th><%= ($TEXT->{'fs_used'} || 'Used') %></th>
+      <td><%= $info->[3] %> (<%= $info->[5] // 0 %>%)
+       <div class="progress" style="margin:4px 0 0 0; height:8px"><div class="progress-bar progress-bar-<%= ($info->[5] // 0) >= 90 ? 'danger' : ($info->[5] // 0) >= 75 ? 'warning' : 'success' %>" style="width:<%= $info->[5] // 0 %>%"></div></div></td></tr>
+  <tr><th><%= ($TEXT->{'fs_free'} || 'Free') %></th><td><%= $info->[4] %></td></tr>
+% }
+  <tr><th><%= ($TEXT->{'fs_compression'} || 'Compression') %></th><td><%= $clabel{$cur_compress} || ($TEXT->{'fs_none'} || 'None') %></td></tr>
+  <tr><th><%= ($TEXT->{'fs_check_last'} || 'Last check') %></th>
+      <td><%= $c0->{time} ? easynas::iso_date($c0->{time}) : ($TEXT->{'fs_not_checked'} || 'Not checked yet') %></td></tr>
+ </table>
+ <table class="table table-bordered" id="status-disks">
+  <thead><tr><th><%= ($TEXT->{'disk'} || 'Disk') %></th><th><%= ($TEXT->{'fs_size'} || 'Size') %></th><th><%= ($TEXT->{'fs_used'} || 'Used') %></th><th><%= ($TEXT->{'disk_health'} || 'Health') %></th></tr></thead>
+  <tbody>
+% for my $d (@$fsdisks) {
+%  if ($d->{missing}) {
+   <tr class="danger"><td><%= ($TEXT->{'fs_missing_disk'} || 'The missing disk') %><%= $d->{number} ne '' ? " (no. $d->{number})" : '' %></td><td></td><td></td><td><span class="label label-danger"><%= ($TEXT->{'fs_disk_missing'} || 'Missing') %></span></td></tr>
+%  } else {
+%   my %dc = (OK => 'success', Failed => 'danger');
+   <tr><td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><%= $d->{disk} %></a></td><td><%= $d->{size} %></td><td><%= $d->{used} %></td>
+       <td><span class="label label-<%= $dc{$d->{status}} || 'default' %>"><%= $d->{status} %></span></td></tr>
+%  }
+% }
+  </tbody>
+ </table>
+</div><!-- end of #tab-status -->
+     <div class="tab-pane fade" id="tab-default-1"><br><br>
       <form method="post" action="/filesystem">
        <input type="hidden" name="fs" value="<%= $fs_name %>" >
        <input type="hidden" name="action" value="changename" >
@@ -221,6 +282,6 @@
 <script>
 // A link may name the tab to open (the File System page does).
 document.addEventListener('DOMContentLoaded', function () {
-  if (location.hash === '#tab-check' || location.hash === '#tab-disks') { $('a[href="' + location.hash + '"]').tab('show'); window.scrollTo(0, 0); }
+  if (/^#tab-(check|disks|status)$/.test(location.hash)) { $('a[href="' + location.hash + '"]').tab('show'); window.scrollTo(0, 0); }
 });
 </script>

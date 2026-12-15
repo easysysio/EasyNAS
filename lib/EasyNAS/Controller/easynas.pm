@@ -1530,10 +1530,8 @@ sub fs_info
         {
          (undef,$used) = split(' ',$_);
         }
-        if($_ =~ m/Free \(/)
-        {
-         (undef,undef,undef,$free) = split(' ',$_);
-        }
+        # "Free (estimated):   8.93GiB   (min: 4.47GiB)"
+        $free=$1 if (/Free \(estimated\):\s*(\S+)/);
        }
 
    	}
