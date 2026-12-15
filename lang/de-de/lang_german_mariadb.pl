@@ -60,4 +60,5 @@ $TEXT{'mariadb_fs_not_root'} = "Das Dateisystem %s muss root gehören, und niema
 $TEXT{'mariadb_move'} = "Dorthin verschieben";
 $TEXT{'mariadb_filesystems_page'} = "Dateisystem";
 $TEXT{'mariadb_no_fs'} = "Es gibt noch kein Dateisystem für sie. Legen Sie zuerst eines an:";
+$TEXT{'mariadb_only_fs'} = "Sie liegen auf %s, dem einzigen Dateisystem. Um sie zu verschieben, legen Sie zuerst ein weiteres an:";
 $TEXT{'mariadb_filesystem'} = "Dateisystem";

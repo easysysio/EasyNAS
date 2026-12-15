@@ -729,7 +729,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

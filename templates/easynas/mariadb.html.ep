@@ -140,6 +140,9 @@
 % }
        ><%= $storage_vol ne "" ? ($TEXT->{'mariadb_move'} || 'Move them there') : ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>
+% } else {
+    <p class="text-muted" id="mariadb-only-fs"><%= sprintf($TEXT->{'mariadb_only_fs'} || 'They are on %s, the only file system. To move them, make another one first:', $on_fs) %>
+     <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
 % }
     </div><!-- end of #tab4 -->
 

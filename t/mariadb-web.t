@@ -117,6 +117,12 @@ $t->get_ok('/mariadb')
   ->element_exists_not('option[value="pool"]', '...not the one they are on')
   ->content_like(qr/Move them there/);
 is_deeply \@easynas::QUERY, ['databases'], 'the list is a query (its output only)';
+{
+  local %easynas::FS = (pool => [], ROOT => []);
+  $t->get_ok('/mariadb')->element_exists_not('form#mariadb-storage', 'on the only filesystem: nothing to move to')
+    ->text_like('#mariadb-only-fs', qr/They are on pool, the only file system/, '...and it says so')
+    ->element_exists('#mariadb-only-fs a[href="/filesystem"]', '...with a way to make another');
+}
 
 # ---- an appliance from before: running on the system disk
 $FSTAB = '';
