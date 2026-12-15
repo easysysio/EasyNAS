@@ -38,6 +38,12 @@
 % if ($missing && !$is_mounted) {
  <p><a data-post class="btn btn-danger btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_degraded?'} || 'Mount it without the missing disk? Until it is replaced, the failure of another disk can lose everything on it.') %>')" href="?action=mount&degraded=1&fs=<%= $fs_name %>"><i class="fa fa-link"></i> <%= ($TEXT->{'fs_mount_degraded'} || 'Mount without the missing disk') %></a></p>
 % }
+% if ($meta_fix ne '') {
+ <div class="alert alert-warning" id="status-meta">
+  <%= sprintf(($TEXT->{'fs_meta_unsafe'} || 'Its metadata, where Btrfs keeps track of its files, is in %s too. Btrfs\'s developers advise keeping it in %s, so that a power cut while writing cannot damage the whole file system. It is small, so this is quick, and your files stay where they are.'), uc $current_raid, uc $meta_fix) %>
+  <p style="margin-top:8px"><a data-post class="btn btn-warning btn-sm" id="status-meta-fix" href="?action=changeraid&fs=<%= $fs_name %>&raid=<%= $current_raid %>&force=1"><i class="fa fa-shield"></i> <%= sprintf(($TEXT->{'fs_meta_fix'} || 'Move the metadata to %s'), uc $meta_fix) %></a></p>
+ </div>
+% }
 % my %clabel = (zstd=>($TEXT->{'fs_optimized'}||'Optimized'), lzo=>($TEXT->{'fs_faster'}||'Faster'), zlib=>($TEXT->{'fs_better'}||'Better'));
 % my $c0 = $check || {};
  <table class="table table-condensed" id="status-facts">
@@ -118,7 +124,7 @@
 	  <tr><td><label class="radio-inline">
            <input type="radio" name="raid" value="raid5" <%= ($current_raid eq "raid5") ? "checked" : "" %>></td>
            <td><img src="/images/raid5.png" width="170" height="100"></td>
-          <td><%= ($TEXT->{'fs_raid5_info'}) %></td>
+          <td><%= ($TEXT->{'fs_raid5_info'}) %><p class="text-warning" style="margin:6px 0 0 0"><i class="fa fa-exclamation-triangle fa-fw"></i> <%= ($TEXT->{'fs_raid56_warning'}) %></p></td>
 	  </label>
           </tr>
 	  %}
@@ -126,7 +132,7 @@
 	  <tr><td><label class="radio-inline">
            <input type="radio" name="raid" value="raid6" <%= ($current_raid eq "raid6") ? "checked" : "" %>></td>
            <td><img src="/images/raid6.png" width="170" height="100"></td>
-	   <td><%= ($TEXT->{'fs_raid6_info'}) %></td>
+	   <td><%= ($TEXT->{'fs_raid6_info'}) %><p class="text-warning" style="margin:6px 0 0 0"><i class="fa fa-exclamation-triangle fa-fw"></i> <%= ($TEXT->{'fs_raid56_warning'}) %></p></td>
           </label>
           </tr>
 	  <tr><td><label class="radio-inline">

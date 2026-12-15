@@ -179,6 +179,33 @@ is_deeply \@easynas::DID, [], 'not confirmed, the same, too few disks, made up: 
     ->element_exists('#tab-status a[href="?action=mount&degraded=1&fs=data"]', '...and what to do');
 }
 
+# ---- RAID 5 and 6: a word of warning, and their metadata in copies
+{
+  local %easynas::MOUNTED = (data => 'rw,compress=zstd:3');
+  my $s = "Label: 'data'  uuid: $u\n\tTotal devices 3 FS bytes used 1.00GiB\n"
+        . join('', map { "\tdevid    $_ size 4.00TiB used 1.00GiB path /dev/sd" . chr(97 + $_) . "\n" } 1 .. 3);
+  local @easynas::Q{'btrfs-show', 'btrfs-show data', "btrfs-show $u"} = ($s) x 3;
+  my $df = sub { "Data, RAID5: total=2.00GiB, used=0.50GiB\nSystem, $_[0]: total=8.00MiB, used=16.00KiB\nMetadata, $_[0]: total=1.00GiB, used=112.00KiB\n" };
+  local $easynas::Q{'btrfs-df /mnt/data'} = $df->('RAID5');
+  is easynas::raid_status('data'), 'RAID5', 'its level is that of its data';
+  is easynas::raid_status('data', 'Metadata'), 'RAID5', '...its metadata asked for';
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+    ->element_exists('#status-meta', 'metadata in RAID 5: says so')
+    ->element_exists('#status-meta a[data-post][href="?action=changeraid&fs=data&raid=raid5&force=1"]', '...with the button')
+    ->text_like('#status-meta a' => qr/Move the metadata to RAID1/);
+  like $t->tx->res->body, qr{value="raid5".*?RAID 5 consists[^<]*<p class="text-warning".*?considered unstable}s, 'RAID 5 warns';
+  $does->({action => 'changeraid', raid => 'raid5', force => 'on'}, ['fs convert /mnt/data raid5'], 'its metadata moves');
+  like $t->tx->res->body, qr/Moving its metadata to RAID1/, '...and it says so';
+  local $easynas::Q{'btrfs-df /mnt/data'} = $df->('RAID1');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists_not('#status-meta', 'in RAID 1: nothing to say');
+  @easynas::DID = ();
+  $t->post_ok('/filesystem' => form => {action => 'changeraid', fs => 'data', raid => 'raid5', force => 'on'})->element_exists('.alert-danger', '...nor to do');
+  is_deeply \@easynas::DID, [], '...nothing done';
+  %easynas::MOUNTED = ();
+  local $easynas::Q{'btrfs-df /mnt/data'} = $df->('RAID5');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists_not('#status-meta', 'not mounted: not offered');
+}
+
 # ---- the options of one that is not mounted: those it has in /etc/fstab
 {
   local %easynas::MOUNTED;

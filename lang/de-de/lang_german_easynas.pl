@@ -616,6 +616,10 @@ $TEXT{'fs_raid0_info'} = "RAID 0 (Striping) verteilt die Daten gleichmäßig auf
 $TEXT{'fs_raid1_info'} = "RAID 1 spiegelt die Daten identisch auf zwei oder mehr Datenträger; ein klassisches RAID-1-Paar besteht aus zwei Laufwerken. Keine Parität, kein Striping.";
 $TEXT{'fs_raid5_info'} = "RAID 5 nutzt Striping auf Blockebene mit verteilter Parität. Fällt ein einzelnes Laufwerk aus, lassen sich die Daten aus der Parität rekonstruieren. RAID 5 erfordert mindestens drei Datenträger.";
 $TEXT{'fs_raid6_info'} = "RAID 6 erweitert RAID 5 um einen zweiten Paritätsblock: Striping auf Blockebene mit zwei über alle Datenträger verteilten Paritätsblöcken.";
+$TEXT{'fs_raid56_warning'} = "Btrfs-RAID 5 und 6 gelten bei den Btrfs-Entwicklern noch als instabil: Ein Stromausfall während des Schreibens kann die gerade geschriebenen Dateien beschädigen. Für Daten, die Sie nicht verlieren dürfen, wählen Sie RAID 1 oder 10, nutzen Sie eine USV und halten Sie eine Sicherung bereit.";
+$TEXT{'fs_meta_unsafe'} = "Seine Metadaten, mit denen Btrfs seine Dateien verwaltet, liegen ebenfalls in %s. Die Btrfs-Entwickler raten, sie in %s zu halten, damit ein Stromausfall beim Schreiben nicht das ganze Dateisystem beschädigen kann. Sie sind klein, das geht also schnell, und Ihre Dateien bleiben, wo sie sind.";
+$TEXT{'fs_meta_fix'} = "Metadaten nach %s verschieben";
+$TEXT{'fs_meta_moving'} = "Die Metadaten werden im Hintergrund nach %s verschoben.";
 $TEXT{'fs_raid10_info'} = "RAID 10 kombiniert Spiegelung und Striping: Die Daten werden über gespiegelte Paare verteilt. Es toleriert einen Laufwerksausfall pro Spiegel und erfordert mindestens vier Laufwerke.";
 
 #### Volumes ####
@@ -827,6 +831,8 @@ $TEXT{'wizard_finish'} = "Fertigstellen";
 $TEXT{'wizard_skipped'} = "Übersprungen";
 $TEXT{'wizard_use_this'} = "Verwenden";
 $TEXT{'wizard_user_intro'} = "Zuerst das Konto, das die Freigabe nutzt. Mit Name und Passwort melden Sie sich von Ihrem Computer aus an.";
+$TEXT{'wizard_backup_title'} = "Halten Sie eine Sicherung bereit.";
+$TEXT{'wizard_backup'} = "EasyNAS tut sein Bestes, um Ihre Dateien zu schützen, aber ein NAS ist keine Sicherung: Datenträger, Strom, Software und Menschen können versagen. Bewahren Sie eine Kopie dessen, was Sie nicht verlieren dürfen, an einem anderen Ort auf. EasyNAS ist freie Software und wird ohne jede Gewährleistung bereitgestellt.";
 $TEXT{'wizard_user_help'} = "Ein normaler Benutzer: Er erreicht seine Freigaben, nicht diese Weboberfläche. Auf der Seite Benutzer können Sie ihn später zum Administrator machen.";
 $TEXT{'wizard_user_create'} = "Benutzer anlegen";
 $TEXT{'wizard_user_chosen'} = "Benutzer: %s";

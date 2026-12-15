@@ -656,6 +656,10 @@ $TEXT{'fs_raid0_info'} = "RAID 0 (also known as a stripe set or striped volume) 
 $TEXT{'fs_raid1_info'} = "RAID 1 consists of an exact copy (or mirror) of a set of data on two or more disks; a classic RAID 1 mirrored pair contains two disks. This configuration offers no parity, striping, or spanning of disk space across multiple disks";
 $TEXT{'fs_raid5_info'} = "RAID 5 consists of block-level striping with distributed parity. Parity information is distributed among the drives. It requires that all drives but one be present to operate. Upon failure of a single drive, subsequent reads can be calculated from the distributed parity such that no data is lost.RAID 5 requires at least three disks.";
 $TEXT{'fs_raid6_info'} = "RAID 6 extends RAID 5 by adding another parity block; thus, it uses block-level striping with two parity blocks distributed across all member disks.";
+$TEXT{'fs_raid56_warning'} = "Btrfs RAID 5 and 6 are still considered unstable by its developers: a power cut while writing can damage the files being written. For data you can't lose, choose RAID 1 or 10, use a UPS, and keep a backup.";
+$TEXT{'fs_meta_unsafe'} = "Its metadata, where Btrfs keeps track of its files, is in %s too. Btrfs's developers advise keeping it in %s, so that a power cut while writing cannot damage the whole file system. It is small, so this is quick, and your files stay where they are.";
+$TEXT{'fs_meta_fix'} = "Move the metadata to %s";
+$TEXT{'fs_meta_moving'} = "Moving its metadata to %s in the background.";
 $TEXT{'fs_raid10_info'} = "RAID 10 combines mirroring and striping: data is striped across mirrored pairs. It tolerates a single drive failure per mirror and requires at least four drives.";
 
 #### Volumes ####
@@ -832,6 +836,8 @@ $TEXT{'wizard_finish'} = "Finish";
 $TEXT{'wizard_skipped'} = "Skipped";
 $TEXT{'wizard_use_this'} = "Use it";
 $TEXT{'wizard_user_intro'} = "First, the account that will use the share. Its name and password are what you sign in with from your computer.";
+$TEXT{'wizard_backup_title'} = "Keep a backup.";
+$TEXT{'wizard_backup'} = "EasyNAS does its best to keep your files safe, but a NAS is not a backup: disks, power, software and people can all fail. Keep a copy of what you can't lose somewhere else. EasyNAS is free software and comes without any warranty.";
 $TEXT{'wizard_user_help'} = "A regular user: it reaches its shares, not this web interface. You can make it an administrator later on the Users page.";
 $TEXT{'wizard_user_create'} = "Create the user";
 $TEXT{'wizard_user_chosen'} = "User: %s";

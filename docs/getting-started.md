@@ -39,6 +39,12 @@ The dashboard shows the system at a glance:
 
 See [Storage](storage.md) for concepts and options.
 
+!!! warning "A NAS is not a backup"
+    EasyNAS does its best to keep your files safe: RAID, monthly checks, disk health.
+    But disks, power, software and people can all fail, and a RAID copies a deleted or
+    overwritten file's loss to every disk at once. Keep a copy of what you can't lose
+    somewhere else. EasyNAS is free software and comes without any warranty.
+
 ## 5. Share it
 
 1. **Sharing → NFS** (or Samba): enable the service with the toggle.

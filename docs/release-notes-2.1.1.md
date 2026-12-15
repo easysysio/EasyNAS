@@ -1,0 +1,25 @@
+# EasyNAS 2.1.1
+
+2.1.1 makes RAID 5 and 6 pools safer, and says plainly what they and a NAS can't do.
+Everything in the [2.1.0 release notes](https://github.com/easysysio/EasyNAS/releases/tag/v2.1.0)
+applies too.
+
+## Changed
+
+- **RAID 5 and 6 keep their metadata in copies.** The metadata, where Btrfs keeps track
+  of a pool's files, was at the pool's own level. Btrfs's developers advise against
+  that: their parity's *write hole* could then damage the whole file system after a
+  power cut. New RAID 5 pools keep it in RAID 1, RAID 6 pools in RAID 1C3 (three
+  copies). Changing a pool's RAID level does the same.
+- **Your RAID 5 and 6 pools:** their **Status** tab offers **Move the metadata**.
+  Only the metadata moves, in the background, so it is quick, and your files stay
+  where they are. Nothing happens until you click it.
+- **RAID 5 and 6 say what they are:** under both, where a pool is made or its level
+  changed, a line says that Btrfs's developers still consider them unstable, and what to
+  choose for data you can't lose.
+- **Keep a backup:** the setup wizard's first step says that a NAS is not a backup.
+
+## Add-ons
+
+The language add-ons carry the new texts. The others are the same as in 2.1.0; they show
+up as updates because they carry the new version number.

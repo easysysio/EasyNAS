@@ -14,6 +14,8 @@ my %TEXT=get_lang_text($addon->{'name'});
 ####### disk counts #######
 # The disks a RAID level is meant to run on.
 my %RAID_MIN = (single=>1, raid0=>2, raid1=>2, raid1c3=>3, raid1c4=>4, raid5=>3, raid6=>4, raid10=>4);
+# The metadata a RAID 5/6 pool should have (as startup/easynas-root makes it).
+my %META = (raid5=>'raid1', raid6=>'raid1c3');
 
 ####### input validation #######
 # Every action interpolates the fs name (and often the uuid) into sudo shell
@@ -393,6 +395,10 @@ sub view($self) {
 		    is_mounted => (mounted($fs) eq "Mounted" ? 1 : 0),
 		    number_disks => $number_disks,
 		    current_raid => $current_raid,
+		    # A RAID 5/6 pool made before 2.1.1 has its metadata at its own
+		    # level: what it should be, to offer moving it.
+		    meta_fix => ($META{$current_raid} && mounted($fs) eq "Mounted"
+		                 && lc(raid_status($fs,'Metadata') // '') ne $META{$current_raid}) ? $META{$current_raid} : '',
 		    cur_compress => $cur_compress,
 		    cur_ro => $cur_ro,
 		    cur_ssd => $cur_ssd,
@@ -515,7 +521,10 @@ sub changeraid($self) {
  # Current profile, canonicalised to the radio values (single/raidN).
  my $current = lc(raid_status($fs));
  $current = "single" if $current eq "jbod";
- if ($current eq $raid) {
+ # The same RAID 5/6 level again: only its metadata moves, to copies.
+ my $meta_only = ($current eq $raid && $META{$raid}
+                  && lc(raid_status($fs,'Metadata') // '') ne $META{$raid}) ? 1 : 0;
+ if ($current eq $raid && !$meta_only) {
    $result="fail";
    $msg=$TEXT{'raid_the_same'};
    return;
@@ -547,7 +556,7 @@ sub changeraid($self) {
  return unless fs_do("changeraid $fs to $raid",$TEXT{'fs_op_ctl_failed'} || "Could not start the conversion.",
                     'fs','convert',$mount,$raid);
  $result="success";
- $msg=$TEXT{'raid_converting'}
+ $msg=$meta_only ? sprintf($TEXT{'fs_meta_moving'} || "Moving its metadata to %s in the background.", uc $META{$raid}) : $TEXT{'raid_converting'}
       || "Converting the filesystem to $raid in the background. This can take a while.";
  return;
 }

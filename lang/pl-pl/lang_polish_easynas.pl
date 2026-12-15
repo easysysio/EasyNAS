@@ -616,6 +616,10 @@ $TEXT{'fs_raid0_info'} = "RAID 0 (striping) rozkłada dane równomiernie na dwa 
 $TEXT{'fs_raid1_info'} = "RAID 1 to dokładna kopia (lustro) danych na dwóch lub więcej dyskach; klasyczna para RAID 1 składa się z dwóch dysków. Brak parzystości i stripingu.";
 $TEXT{'fs_raid5_info'} = "RAID 5 to striping na poziomie bloków z rozproszoną parzystością. Po awarii jednego dysku dane można odtworzyć z parzystości. RAID 5 wymaga co najmniej trzech dysków.";
 $TEXT{'fs_raid6_info'} = "RAID 6 rozszerza RAID 5 o drugi blok parzystości: striping na poziomie bloków z dwoma blokami parzystości rozproszonymi na wszystkich dyskach.";
+$TEXT{'fs_raid56_warning'} = "RAID 5 i 6 w Btrfs są przez jego twórców wciąż uznawane za niestabilne: zanik zasilania podczas zapisu może uszkodzić zapisywane właśnie pliki. Dla danych, których nie możesz stracić, wybierz RAID 1 lub 10, używaj UPS-a i miej kopię zapasową.";
+$TEXT{'fs_meta_unsafe'} = "Jego metadane, w których Btrfs przechowuje informacje o plikach, też są w %s. Twórcy Btrfs zalecają trzymać je w %s, aby zanik zasilania podczas zapisu nie mógł uszkodzić całego systemu plików. Są małe, więc trwa to krótko, a pliki zostają na miejscu.";
+$TEXT{'fs_meta_fix'} = "Przenieś metadane do %s";
+$TEXT{'fs_meta_moving'} = "Metadane są przenoszone do %s w tle.";
 $TEXT{'fs_raid10_info'} = "RAID 10 łączy mirroring ze stripingiem: dane są rozkładane na lustrzane pary. Toleruje awarię jednego dysku na lustro i wymaga co najmniej czterech dysków.";
 
 #### Volumes ####
@@ -827,6 +831,8 @@ $TEXT{'wizard_finish'} = "Zakończ";
 $TEXT{'wizard_skipped'} = "Pominięto";
 $TEXT{'wizard_use_this'} = "Użyj";
 $TEXT{'wizard_user_intro'} = "Najpierw konto, które będzie korzystać z udziału. Jego nazwą i hasłem logujesz się z komputera.";
+$TEXT{'wizard_backup_title'} = "Miej kopię zapasową.";
+$TEXT{'wizard_backup'} = "EasyNAS robi, co może, aby chronić Twoje pliki, ale NAS to nie kopia zapasowa: zawieść mogą dyski, zasilanie, oprogramowanie i ludzie. Przechowuj kopię tego, czego nie możesz stracić, w innym miejscu. EasyNAS jest wolnym oprogramowaniem i jest dostarczany bez żadnej gwarancji.";
 $TEXT{'wizard_user_help'} = "Zwykły użytkownik: ma dostęp do swoich udziałów, nie do tego interfejsu. Później możesz nadać mu prawa administratora na stronie Użytkownicy.";
 $TEXT{'wizard_user_create'} = "Utwórz użytkownika";
 $TEXT{'wizard_user_chosen'} = "Użytkownik: %s";

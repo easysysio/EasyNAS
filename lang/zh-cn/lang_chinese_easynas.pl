@@ -616,6 +616,10 @@ $TEXT{'fs_raid0_info'} = "RAID 0（条带化）将数据均匀分布到两块或
 $TEXT{'fs_raid1_info'} = "RAID 1 在两块或更多磁盘上保存完全相同的数据副本（镜像）；经典的 RAID 1 由两块磁盘组成。不提供奇偶校验和条带化。";
 $TEXT{'fs_raid5_info'} = "RAID 5 采用块级条带化和分布式奇偶校验。单块磁盘故障后，可通过奇偶校验重建数据。RAID 5 至少需要三块磁盘。";
 $TEXT{'fs_raid6_info'} = "RAID 6 在 RAID 5 基础上增加了第二个奇偶校验块：块级条带化，两个奇偶校验块分布在所有磁盘上。";
+$TEXT{'fs_raid56_warning'} = "Btrfs 的 RAID 5 和 6 仍被其开发者视为不稳定：写入时断电可能损坏正在写入的文件。对于不能丢失的数据，请选择 RAID 1 或 10，使用 UPS，并保留备份。";
+$TEXT{'fs_meta_unsafe'} = "它的元数据（Btrfs 用来记录其文件的信息）也是 %s。Btrfs 开发者建议将其保存为 %s，这样写入时断电就不会损坏整个文件系统。元数据很小，所以很快完成，您的文件保持不动。";
+$TEXT{'fs_meta_fix'} = "将元数据移至 %s";
+$TEXT{'fs_meta_moving'} = "正在后台将元数据移至 %s。";
 $TEXT{'fs_raid10_info'} = "RAID 10 结合镜像与条带化：数据条带化分布在镜像对上。每个镜像可容忍一块磁盘故障，至少需要四块磁盘。";
 
 #### Volumes ####
@@ -827,6 +831,8 @@ $TEXT{'wizard_finish'} = "完成";
 $TEXT{'wizard_skipped'} = "已跳过";
 $TEXT{'wizard_use_this'} = "使用";
 $TEXT{'wizard_user_intro'} = "首先是使用共享的账户。您将用它的用户名和密码从电脑登录。";
+$TEXT{'wizard_backup_title'} = "请保留备份。";
+$TEXT{'wizard_backup'} = "EasyNAS 会尽力保护您的文件，但 NAS 不是备份：磁盘、电源、软件和人都可能出错。请把不能丢失的数据另存一份在别处。EasyNAS 是自由软件，不提供任何担保。";
 $TEXT{'wizard_user_help'} = "普通用户：可以访问其共享，但不能使用此网页界面。之后可在“用户”页面将其设为管理员。";
 $TEXT{'wizard_user_create'} = "创建用户";
 $TEXT{'wizard_user_chosen'} = "用户：%s";

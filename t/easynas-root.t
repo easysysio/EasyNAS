@@ -290,6 +290,12 @@ put("$d/show/$root_uuid", "Label: 'ROOT'  uuid: $root_uuid\n\tdevid    1 size 1G
 ($rc, $calls) = run(qw(fs mkfs pool raid1 /dev/sdb /dev/sdf));
 is $rc, 0, 'mkfs on two free disks';
 like $calls, qr{^mkfs\.btrfs -f -L pool -d raid1 -m raid1 /dev/sdb /dev/sdf$}m, '...as the page asked';
+mkdir "$r/sys/class/block/sdg";
+($rc, $calls) = run(qw(fs mkfs pool raid5 /dev/sdb /dev/sdf /dev/sdg));
+like $calls, qr{^mkfs\.btrfs -f -L pool -d raid5 -m raid1 /dev/sdb /dev/sdf /dev/sdg$}m, '...RAID 5 with its metadata in RAID 1';
+($rc, $calls) = run(qw(fs mkfs pool raid6 /dev/sdb /dev/sdf /dev/sdg));
+is $rc, 2, '...RAID 6 needs four';
+rmdir "$r/sys/class/block/sdg";
 for my $bad ([qw(pool single /dev/sda)], [qw(pool single /dev/sdc)], [qw(pool single /dev/sdd)],
              [qw(pool single /dev/sde)], [qw(pool raid1 /dev/sdb)], [qw(ROOT single /dev/sdb)],
              [qw(pool raid7 /dev/sdb)], ['po;ol', 'single', '/dev/sdb'], [qw(pool raid1 /dev/sdb /dev/sdb)],
@@ -375,7 +381,11 @@ like $calls, qr{^systemd-run --collect --quiet -p StandardOutput=append:\Q$r\E/v
 ($rc, $calls) = run(qw(fs balance pause /mnt/data));
 is $calls, "btrfs balance pause $r/mnt/data\n", 'balance pause';
 ($rc, $calls) = run(qw(fs convert /mnt/data raid1));
-like $calls, qr{-- \S+/btrfs balance start --force -dconvert=raid1 -mconvert=raid1 \Q$r\E/mnt/data$}m, 'convert';
+like $calls, qr{-- \S+/btrfs balance start --force -dconvert=raid1,soft -mconvert=raid1,soft \Q$r\E/mnt/data$}m, 'convert';
+($rc, $calls) = run(qw(fs convert /mnt/data raid5));
+like $calls, qr{ -dconvert=raid5,soft -mconvert=raid1,soft \Q$r\E/mnt/data$}m, '...RAID 5 keeps its metadata in RAID 1';
+($rc, $calls) = run(qw(fs convert /mnt/data raid6));
+like $calls, qr{ -dconvert=raid6,soft -mconvert=raid1c3,soft \Q$r\E/mnt/data$}m, '...RAID 6 in RAID 1C3';
 ($rc, $calls) = run(qw(fs scrub start /mnt/data));
 like $calls, qr{-- \S+/fs-check run \Q$r\E/mnt/data$}m, 'scrub: fs-check.pl runs it, and notes what it found';
 ($rc, $calls) = run(qw(fs scrub cancel /mnt/data));

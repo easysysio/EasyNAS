@@ -616,6 +616,10 @@ $TEXT{'fs_raid0_info'} = "RAID 0 (striping) distribui os dados uniformemente ent
 $TEXT{'fs_raid1_info'} = "RAID 1 mantém uma cópia exata (espelho) dos dados em dois ou mais discos; um par clássico de RAID 1 tem dois discos. Sem paridade e sem striping.";
 $TEXT{'fs_raid5_info'} = "RAID 5 usa striping em nível de bloco com paridade distribuída. Após a falha de um único disco, os dados podem ser reconstruídos a partir da paridade. RAID 5 exige pelo menos três discos.";
 $TEXT{'fs_raid6_info'} = "RAID 6 estende o RAID 5 com um segundo bloco de paridade: striping em nível de bloco com dois blocos de paridade distribuídos entre todos os discos.";
+$TEXT{'fs_raid56_warning'} = "O RAID 5 e 6 do Btrfs ainda são considerados instáveis pelos seus desenvolvedores: uma queda de energia durante a gravação pode danificar os arquivos que estão sendo gravados. Para dados que você não pode perder, escolha RAID 1 ou 10, use um nobreak e mantenha um backup.";
+$TEXT{'fs_meta_unsafe'} = "Os metadados dele, onde o Btrfs registra seus arquivos, também estão em %s. Os desenvolvedores do Btrfs recomendam mantê-los em %s, para que uma queda de energia durante a gravação não possa danificar o sistema de arquivos inteiro. Eles são pequenos, então isso é rápido, e seus arquivos ficam onde estão.";
+$TEXT{'fs_meta_fix'} = "Mover os metadados para %s";
+$TEXT{'fs_meta_moving'} = "Movendo os metadados para %s em segundo plano.";
 $TEXT{'fs_raid10_info'} = "RAID 10 combina espelhamento e striping: os dados são distribuídos em pares espelhados. Tolera a falha de um disco por espelho e exige pelo menos quatro discos.";
 
 #### Volumes ####
@@ -827,6 +831,8 @@ $TEXT{'wizard_finish'} = "Concluir";
 $TEXT{'wizard_skipped'} = "Pulado";
 $TEXT{'wizard_use_this'} = "Usar";
 $TEXT{'wizard_user_intro'} = "Primeiro, a conta que usará o compartilhamento. É com o nome e a senha dela que você entra a partir do seu computador.";
+$TEXT{'wizard_backup_title'} = "Mantenha um backup.";
+$TEXT{'wizard_backup'} = "O EasyNAS faz o possível para manter seus arquivos seguros, mas um NAS não é um backup: discos, energia, software e pessoas podem falhar. Guarde uma cópia do que você não pode perder em outro lugar. O EasyNAS é software livre e é fornecido sem nenhuma garantia.";
 $TEXT{'wizard_user_help'} = "Um usuário comum: acessa seus compartilhamentos, não esta interface web. Você pode torná-lo administrador depois, na página Usuários.";
 $TEXT{'wizard_user_create'} = "Criar o usuário";
 $TEXT{'wizard_user_chosen'} = "Usuário: %s";

@@ -47,6 +47,20 @@ nothing uses: not the system's, nor one of a mounted filesystem.
 Existing pools can be mounted/unmounted, renamed, grown by adding devices, and monitored
 (usage, health, degraded-array warnings).
 
+### RAID 5 and 6
+
+Btrfs's developers still consider its RAID 5 and 6 unstable. Their parity has a *write
+hole*: when the power is cut while writing, the files being written can be damaged, more
+so while a disk is missing. A check (scrub) of such a pool is also slow. For data you
+can't lose, choose RAID 1 or 10, use a UPS, and keep a backup.
+
+To keep the risk to the files being written, EasyNAS keeps a RAID 5 or 6 pool's
+**metadata**, where Btrfs keeps track of its files, in copies (from EasyNAS 2.1.1):
+RAID 1 for RAID 5, and RAID 1C3 (three copies, so it survives two lost disks) for RAID 6.
+The page shows the level of the data. A RAID 5 or 6 pool made before 2.1.1 has its
+metadata at its own level: its **Status** tab says so, and **Move the metadata** moves
+it, in the background. Only the metadata is moved, so it is quick.
+
 ### Health checks
 
 *From EasyNAS 2.1.*

@@ -683,6 +683,9 @@ sub raid_status
     my $raid="";
     my $result; 
     my $fs=$_[0];
+    # Data unless asked for Metadata: a RAID 5/6 pool keeps its metadata in
+    # copies (RAID 1 or 1C3), and its level is that of its data.
+    my $type=($_[1] // '') eq 'Metadata' ? 'Metadata' : 'Data';
     my @fs_df;
     my $dir;
     if ($fs eq "ROOT") {
@@ -691,12 +694,12 @@ sub raid_status
     else {
      $dir=$mount_dir."/".$fs;
     }
-    @fs_df=grep { /Data/ } root_query('btrfs-df',$dir);
+    @fs_df=grep { /$type/ } root_query('btrfs-df',$dir);
     # More than one when some of it was written while a disk was missing: its
     # level is the one with the most copies, whatever the order.
     my %rank; my $n=0; $rank{$_}=++$n foreach (qw(single RAID0 DUP RAID1 RAID5 RAID10 RAID6 RAID1C3 RAID1C4));
     foreach (@fs_df) {
-        next unless (/^\s*Data, ([A-Za-z0-9]+):/);
+        next unless (/^\s*$type, ([A-Za-z0-9]+):/);
         $raid=$1 if ($raid eq "" || ($rank{$1} // 0) > ($rank{$raid} // 0));
     }
     if ($raid eq "single") {

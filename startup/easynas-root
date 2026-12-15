@@ -545,6 +545,11 @@ sub uuid_arg {
   return lc $u;
 }
 sub profile_arg { my ($p) = @_; refuse("not a RAID profile") unless defined $p && $PROFILE_MIN{$p}; return $p }
+# Metadata for each data profile: with RAID 5 and 6 in copies (RAID 1, and
+# 1C3 for 6, which loses two disks too), as Btrfs's developers advise. Their
+# parity's write hole would hit what holds the whole file system together.
+my %META = (raid5 => 'raid1', raid6 => 'raid1c3');
+sub meta_of { my ($p) = @_; return $META{$p} // $p }
 # Mount options: only those the filesystem page sets. $off: those that turn
 # one off too, for a remount (which keeps every option it does not name).
 sub opts_arg {
@@ -759,7 +764,9 @@ sub fs_cmd {
   my $m = mount_arg($a[0]);
   if ($op eq 'convert') {
     my $p = profile_arg($a[1]);
-    background(bin('btrfs'), 'balance', 'start', '--force', "-dconvert=$p", "-mconvert=$p", $m);
+    # soft: what is at that level already stays, so this also only moves the
+    # metadata of a RAID 5/6 pool that has it at its own level.
+    background(bin('btrfs'), 'balance', 'start', '--force', "-dconvert=$p,soft", '-mconvert=' . meta_of($p) . ',soft', $m);
   }
   run_exec(bin('btrfs'), 'replace', 'cancel', $m)           if $op eq 'replace-cancel';
   if ($op eq 'replace') {
@@ -783,7 +790,7 @@ sub mkfs_cmd {
   refuse("$profile needs $PROFILE_MIN{$profile} disks") if @devs < $PROFILE_MIN{$profile};
   my ($label) = btrfs_show($name);
   refuse("there is a file system $name already") if defined $label && $label eq $name;
-  run_exec(bin('mkfs.btrfs'), '-f', '-L', $name, '-d', $profile, '-m', $profile, @devs);
+  run_exec(bin('mkfs.btrfs'), '-f', '-L', $name, '-d', $profile, '-m', meta_of($profile), @devs);
 }
 
 # A volume: a real directory /mnt/<fs>/<volume> on a mounted file system.

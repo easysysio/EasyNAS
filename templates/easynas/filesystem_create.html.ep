@@ -43,7 +43,7 @@
 	  <tr><td><label class="radio-inline">
            <input type="radio" name="raid" value="raid5"></td>
            <td><img src="/images/raid5.png" width="170" height="100"></td>
-          <td><%= ($TEXT->{'fs_raid5_info'}) %></td>
+          <td><%= ($TEXT->{'fs_raid5_info'}) %><p class="text-warning" style="margin:6px 0 0 0"><i class="fa fa-exclamation-triangle fa-fw"></i> <%= ($TEXT->{'fs_raid56_warning'}) %></p></td>
 	  </label>
           </tr>
 	  %}
@@ -51,7 +51,7 @@
 	  <tr><td><label class="radio-inline">
            <input type="radio" name="raid" value="raid6"></td>
            <td><img src="/images/raid6.png" width="170" height="100"></td>
-	   <td><%= ($TEXT->{'fs_raid6_info'}) %></td>
+	   <td><%= ($TEXT->{'fs_raid6_info'}) %><p class="text-warning" style="margin:6px 0 0 0"><i class="fa fa-exclamation-triangle fa-fw"></i> <%= ($TEXT->{'fs_raid56_warning'}) %></p></td>
           </label>
           </tr>
 	  <tr><td><label class="radio-inline">
