@@ -22,7 +22,8 @@ applies too.
   a volume stay where they are. When a file system can't be used, the page now says why,
   and for one that others can write in, how to fix it.
   MariaDB can also be given its storage on a NAS where it has never run: this failed
-  before, as the folder MariaDB uses was not there yet.
+  before, as the folder MariaDB uses was not there yet. Containers (LXC) get the same
+  fix, and both now say why when their storage can't be set, and keep the one they had.
 - **A NAS is not a backup.** After signing in, an administrator is asked once to agree
   that EasyNAS is no backup and comes without warranty, before going on. This is asked
   once for the NAS, also on one updated from an earlier version, and again after a

@@ -262,8 +262,15 @@ storage)
         mkdir "$dir" || die "cannot make $dir"
     fi
     chmod 755 "$dir"
+    # The place they are shown at, which the package may not have made.
+    if [ -L "$LXCPATH" ] || { [ -e "$LXCPATH" ] && [ ! -d "$LXCPATH" ]; }; then
+        die "$LXCPATH is not a plain directory"
+    fi
+    mkdir -p "$LXCPATH" || die "cannot make $LXCPATH"
 
+    # The bind line there is now, kept whole so a failed move can put it back.
     cur_src=$(sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" | head -1)
+    old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
     if mountpoint -q "$LXCPATH"; then
         umount "$LXCPATH" || die "cannot unmount $LXCPATH (in use?)"
     fi
@@ -282,7 +289,18 @@ storage)
     mkdir -p "$(dirname "$DROPIN")"
     printf '[Unit]\nRequiresMountsFor=%s\n' "$LXCPATH" > "$DROPIN"
     systemctl daemon-reload
-    mount "$LXCPATH" || die "bind mount of $LXCPATH failed"
+    if ! err=$(mount "$LXCPATH" 2>&1); then
+        # Back to how it was: the old line, and the old volume shown again.
+        sed -i "\%$MARKER%d" "$FSTAB"
+        rm -f "$DROPIN"
+        if [ -n "$old_line" ]; then
+            printf '%s\n' "$old_line" >> "$FSTAB"
+            printf '[Unit]\nRequiresMountsFor=%s\n' "$LXCPATH" > "$DROPIN"
+        fi
+        systemctl daemon-reload
+        [ -z "$old_line" ] || mount "$LXCPATH" >> "$LOG" 2>&1
+        die "bind mount of $dir on $LXCPATH failed: $err"
+    fi
     log "storage: $dir"
     ;;
 

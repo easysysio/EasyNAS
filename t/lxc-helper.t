@@ -20,7 +20,7 @@ sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s 
 # was given and makes the container, unless told to fail.
 for my $tool (qw(systemctl lxc-destroy lxc-ls lxc-stop lxc-attach umount mount mountpoint systemd-run ss sleep)) {
   put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n" .
-      ($tool eq 'mountpoint' ? "[ -e $d/mounted ]\n" : $tool eq 'lxc-ls' ? "cat $d/lxc-ls 2>/dev/null\n" : $tool eq 'ss' ? "echo LISTEN\n" : "exit 0\n"));
+      ($tool eq 'mountpoint' ? "[ -e $d/mounted ]\n" : $tool eq 'lxc-ls' ? "cat $d/lxc-ls 2>/dev/null\n" : $tool eq 'ss' ? "echo LISTEN\n" : "[ -e $d/fail-$tool ] && { echo \"$tool: it went wrong\" >&2; exit 1; }\nexit 0\n"));
 }
 put("$d/bin/ip", "#!/bin/sh\necho \"ip \$*\" >> $d/calls\n" .
     "case \"\$*\" in *'route show default'*) echo 'default via 192.168.1.1 dev enp3s0 proto dhcp';; esac\n" .
@@ -183,6 +183,27 @@ is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/lxc\n"
 like $calls, qr/mount \Q$d\E\/lxc/, 'mounted';
 is scalar(() = slurp("$d/fstab") =~ /easynas-lxc-storage/g), 1, 'one bind line: the old one replaced';
 like slurp("$d/fstab"), qr{^/dev/sda1 /mnt/pool}m, 'other lines kept';
+# a failed mount: back to the volume they were on
+{
+  my $was = slurp("$d/fstab");
+  mkdir "$d/mnt/pool/data3"; chmod 0755, "$d/mnt/pool/data3";
+  put("$d/fail-mount", '');
+  ($rc, $calls) = run('storage', "$d/mnt/pool/data3");
+  unlink "$d/fail-mount";
+  is $rc, 1, 'storage: a failed bind mount fails';
+  like slurp("$d/lxc.log"), qr{bind mount of \Q$d\E/mnt/pool/data3/lxc on \Q$d\E/lxc failed: mount: it went wrong}, '...and says why';
+  is slurp("$d/fstab"), $was, '...the old bind line put back';
+  is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/lxc\n", '...and lxc.service still waits for it';
+  is scalar(() = $calls =~ /^mount \Q$d\E\/lxc$/mg), 2, '...and the old volume mounted again';
+  # LXC's directory not there yet: it is made
+  local $ENV{EASYNAS_LXCPATH} = "$d/never";
+  put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n");
+  ($rc, $calls) = run('storage', "$d/mnt/pool/data3");
+  is $rc, 0, 'storage: no LXC directory yet';
+  ok -d "$d/never", '...it is made';
+  like $calls, qr{^mount \Q$d\E/never$}m, '...and the volume shown there';
+  put("$d/fstab", $was);
+}
 ($rc, $calls) = run('storage', 'internal');
 is $rc, 1, 'storage: no going back to the system disk';
 like slurp("$d/fstab"), qr/easynas-lxc-storage/, '...the bind line stays';
