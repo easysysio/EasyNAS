@@ -15,7 +15,8 @@ site_description: A turnkey NAS appliance — one image installs the operating s
 repo_url: https://github.com/easysysio/EasyNAS
 repo_name: easysysio/EasyNAS
 copyright: >
-  GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easysys.io">support@easysys.io</a>
+  GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easysys.io">support@easysys.io</a> ·
+  <a href="https://easysys.io/privacy/">Privacy</a>
 
 nav:
   - Home: index.md
@@ -98,6 +99,9 @@ markdown_extensions:
 plugins:
   - search
   - glightbox
+  # Serves the fonts and other external assets from this site, downloaded at
+  # build time, so visitors' browsers don't contact Google Fonts or CDNs.
+  - privacy
 
 extra:
   social:

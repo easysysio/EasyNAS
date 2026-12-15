@@ -6,3 +6,5 @@
 
 # Old EasyNAS v1 code, kept locally for reference
 /easynasv1/
+# Material privacy plugin downloads
+.cache/
