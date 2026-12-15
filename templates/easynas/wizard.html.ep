@@ -33,10 +33,6 @@
     </ul>
 
 % if ($step == 1) {
-    <div class="alert alert-info" id="wizard-backup">
-     <i class="fa fa-life-ring fa-fw"></i> <b><%= $TEXT->{'wizard_backup_title'} %></b>
-     <%= $TEXT->{'wizard_backup'} %>
-    </div>
     <p><%= $TEXT->{'wizard_user_intro'} %></p>
     % if ($w_user ne '') {
     <p class="text-success" id="wizard-chosen"><i class="fa fa-check fa-fw"></i> <%= sprintf($TEXT->{'wizard_user_chosen'}, $w_user) %></p>

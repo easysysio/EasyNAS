@@ -55,6 +55,7 @@ put("$r/etc/easynas/minidlna", "port=8200\nfriendly_name=EasyNAS\nnotify_interva
 put("$r/etc/easynas/tftp", "TFTP_USER=root\nTFTP_DIRECTORY=/mnt/data/music \n");
 put("$r/etc/easynas/easynas.lang", "en-en\n");
 put("$r/etc/easynas/easynas.conf", "EASYNAS_PORT=1443\n");
+put("$r/etc/easynas/notice.agreed", "1 admin\n");   # its box: t/notice-web.t
 $r->child('etc/easynas/addons')->make_path;
 $r->child('etc/easynas/tgt')->make_path;
 $r->child('var/log/easynas')->make_path;

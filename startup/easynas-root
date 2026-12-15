@@ -1417,14 +1417,14 @@ sub root_password_cmd {
 #     with the share markers in the volumes;
 #   - the NAS users and groups are deleted;
 #   - the web administrator's password is cleared (the console asks for a new
-#     one at once), with the setup wizard's mark, the language, the port, the
+#     one at once), with the setup wizard's mark, the notice agreed to, the language, the port, the
 #     TLS certificate and key, and the scheduled jobs (firstboot.sh makes them
 #     again);
 #   - every network interface goes back to DHCP, the update channel to stable.
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
 # add-ons, the root password and the host name.
-my @RESET_FILES = qw(admin.conf wizard.done easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images);
+my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images);
 
 # The settings files as the add-ons' %post first writes them (easynas.spec).
 my %FACTORY = (

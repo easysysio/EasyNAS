@@ -17,7 +17,10 @@ applies too.
 - **RAID 5 and 6 say what they are:** under both, where a pool is made or its level
   changed, a line says that Btrfs's developers still consider them unstable, and what to
   choose for data you can't lose.
-- **Keep a backup:** the setup wizard's first step says that a NAS is not a backup.
+- **A NAS is not a backup.** After signing in, an administrator is asked once to agree
+  that EasyNAS is no backup and comes without warranty, before going on. This is asked
+  once for the NAS, also on one updated from an earlier version, and again after a
+  factory reset.
 
 ## Add-ons
 

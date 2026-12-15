@@ -12,6 +12,9 @@
  my $update = $username ? update_progress() : { state => "" };
  # Pending EasyNAS package updates, for the sidebar Addons badge.
  my $addon_updates = $username ? get_update_count() : 0;
+ # An administrator agrees once to the notice (no backup, no warranty)
+ # before using the NAS: until then, a box over every page.
+ my $notice = ($username && ($self->session('role') // 'admin') eq 'admin') ? notice_needed() : 0;
 
 %>
 
@@ -395,6 +398,24 @@
           f.submit();
         });
         </script>
+% if ($notice) {
+        <div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"
+             style="position:fixed; top:0; left:0; right:0; bottom:0; z-index:2000; background:rgba(0,0,0,0.6); overflow-y:auto">
+         <div class="panel panel-warning" style="max-width:560px; margin:10vh auto 20px auto">
+          <div class="panel-heading"><h4 id="notice-title" style="margin:0"><i class="fa fa-life-ring fa-fw"></i> <%= ($TEXT->{'notice_title'} || 'Before you go on') %></h4></div>
+          <div class="panel-body">
+           <p><%= ($TEXT->{'notice_text'} || '') %></p>
+           <p><%= ($TEXT->{'notice_warranty'} || '') %></p>
+           <form method="post" action="/notice" style="margin-top:15px">
+            <input type="hidden" name="agree" value="1">
+            <input type="hidden" name="back" value="<%= $self->req->url->path->to_string %>">
+            <button type="submit" class="btn btn-primary" id="notice-agree" autofocus><%= ($TEXT->{'notice_agree'} || 'I understand and agree') %></button>
+            <a href="/logout" class="btn btn-default" id="notice-signout"><%= ($TEXT->{'sign_out'} || 'Sign out') %></a>
+           </form>
+          </div>
+         </div>
+        </div>
+% } # notice
     </body>
 
 </html>

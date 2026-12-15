@@ -35,7 +35,7 @@ APP_USER=${EASYNAS_APP_USER:-easynas}
 APP_GROUP=${EASYNAS_APP_GROUP:-easynas}
 MARK="$CONF_DIR/.root-owned"
 
-APP_FILES="admin.conf easynas.cert easynas.key easynas.conf easynas.lang session.secret wizard.done lxc-images"
+APP_FILES="admin.conf easynas.cert easynas.key easynas.conf easynas.lang session.secret wizard.done notice.agreed lxc-images"
 APP_LOGS="easynas.log"
 ROOT_DIRS="addons rsyncd raddb tgt checks"
 ROOT_FILES="minidlna tftp pure-ftpd.conf jellyfin.conf"

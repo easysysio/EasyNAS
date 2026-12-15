@@ -608,6 +608,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/settings.pm
 /easynas/lib/EasyNAS/Controller/power.pm
 /easynas/lib/EasyNAS/Controller/language.pm
+/easynas/lib/EasyNAS/Controller/notice.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
 /easynas/templates/layouts
 /easynas/templates/easynas/disk*
@@ -1266,7 +1267,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1282,7 +1283,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1298,7 +1299,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1314,7 +1315,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

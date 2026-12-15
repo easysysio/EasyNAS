@@ -94,8 +94,7 @@ $t->get_ok('/wizard')->status_is(200)
   ->element_exists('#wizard-steps li.active', 'the steps are shown')
   ->text_like('#wizard-steps li.active a' => qr/1\.\s+User/)
   ->element_exists('form#wizard-user-new[method=post] input[name=user_name]')
-  ->element_exists('form#wizard-user-existing select[name=existing] option[value=alice]', 'an existing user can be picked')
-  ->text_like('#wizard-backup' => qr/a NAS is not a backup.*without any warranty/s, 'first: keep a backup');
+  ->element_exists('form#wizard-user-existing select[name=existing] option[value=alice]', 'an existing user can be picked');
 
 $post->({action => 'user', mode => 'new', user_name => 'carol', password1 => 'a', password2 => 'b'});
 $next->(1);
@@ -115,7 +114,7 @@ $next->(1);
 
 # ---- 2: filesystem
 $t->get_ok('/wizard?step=1')->text_like('#wizard-chosen' => qr/carol/, 'the user picked is shown');
-$t->get_ok('/wizard?step=2')->status_is(200)->element_exists_not('#wizard-backup', '...said once')
+$t->get_ok('/wizard?step=2')->status_is(200)
   ->element_exists('input[name=disks][value=sdb]', 'a free disk is offered')
   ->element_exists('input[name=disks][value=sdd]')
   ->element_exists_not('input[name=disks][value=sda]', 'the system disk is not')

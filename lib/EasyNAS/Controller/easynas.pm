@@ -34,7 +34,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares
-                     get_update_state update_progress raid_status
+                     get_update_state update_progress raid_status notice_needed notice_agree
                      set_current_lang get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -374,6 +374,23 @@ sub setup_done
  open(my $fh, '>', $wizard_done) or return 0;
  print $fh time(), "\n";
  close $fh;
+ return 1;
+}
+
+############# notice ###############
+# The notice an administrator agrees to once, before using the NAS: that it
+# is no backup, and comes without warranty. When and by whom, in
+# notice.agreed (easynas's; a factory reset deletes it).
+my $notice_agreed = "$conf_dir/notice.agreed";
+sub notice_needed { return -e $notice_agreed ? 0 : 1 }
+sub notice_agree
+{
+ my ($user) = @_;
+ $user = ($user // '') =~ /\A[A-Za-z0-9._-]{1,64}\z/ ? $user : 'admin';
+ open(my $fh, '>', $notice_agreed) or return 0;
+ print $fh time(), " $user\n";
+ close $fh;
+ write_log("easynas", "INFO", "$user agreed to the notice: a NAS is no backup, and comes without warranty");
  return 1;
 }
 
