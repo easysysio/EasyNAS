@@ -71,7 +71,7 @@
                 </div>
 
                 <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
-                    <span class="sr-only">Toggle navigation</span>
+                    <span class="sr-only"><%= ($TEXT->{'toggle_nav'} || 'Toggle navigation') %></span>
                     <span class="icon-bar"></span>
                     <span class="icon-bar"></span>
                     <span class="icon-bar"></span>
@@ -93,7 +93,7 @@
                             </li>
                             <li class="divider"></li>
                             <li>
-                                <a href="/logout"><i class="fa fa-sign-out fa-fw"></i> Logout</a>
+                                <a href="/logout"><i class="fa fa-sign-out fa-fw"></i> <%= ($TEXT->{'logout'} || 'Log out') %></a>
                             </li>
                         </ul>
                     </li>
@@ -120,14 +120,14 @@
                             <li>
                                 <a href="#" data-toggle="modal" data-target="#restart">
                                     <div>
-                                        <i class="fa fa-rotate-right fa-fw"></i> Restart 
+                                        <i class="fa fa-rotate-right fa-fw"></i> <%= ($TEXT->{'restart'} || 'Restart') %>
                                     </div>
                                 </a>
                             </li>
                             <li>
                                 <a href="#" data-toggle="modal" data-target="#shutdown">
                                     <div>
-                                        <i class="fa fa-power-off fa-fw"></i> Shutdown
+                                        <i class="fa fa-power-off fa-fw"></i> <%= ($TEXT->{'shutdown'} || 'Shutdown') %>
                                     </div>
                                 </a>
                             </li>
@@ -139,18 +139,18 @@
                             </li>
 			    <li>
                                     <div>
-                                        <a href="/addons"><i class="fa fa-cloud-download fa-fw"></i> Update</a>
+                                        <a href="/addons"><i class="fa fa-cloud-download fa-fw"></i> <%= ($TEXT->{'update'} || 'Update') %></a>
                                     </div>
                             </li>
 			    <li>         
                                	    <div>
-                                        <a href="https://easynas.org/getting-started/" target="_blank" rel="noopener noreferrer"><i class="fa fa-question-circle fa-fw"></i> Help</a>
+                                        <a href="https://easynas.org/getting-started/" target="_blank" rel="noopener noreferrer"><i class="fa fa-question-circle fa-fw"></i> <%= ($TEXT->{'help'} || 'Help') %></a>
                                     </div>
                             </li>
 			    <li>
                                 <a href="#" data-toggle="modal" data-target="#about">
                                     <div>
-                                        <i class="fa fa-exclamation-circle fa-fw"></i> About
+                                        <i class="fa fa-exclamation-circle fa-fw"></i> <%= ($TEXT->{'about'} || 'About') %>
                                     </div>
                                 </a>
                             </li>
@@ -168,7 +168,7 @@
                     <ul class="nav" id="side-menu">
                         <li class="sidebar-search">
                             <div class="input-group custom-search-form">
-                                <input type="text" class="form-control" placeholder="Search...">
+                                <input type="text" class="form-control" placeholder="<%= ($TEXT->{'search'} || 'Search') %>...">
                                 <span class="input-group-btn">
                                     <button class="btn btn-primary" type="button">
                                         <i class="fa fa-search"></i>
@@ -177,7 +177,7 @@
                             </div>
                         </li>
                         <li>
-                            <a href="/" class="active"><i class="fa fa-dashboard fa-fw"></i> Dashboard</a>
+                            <a href="/" class="active"><i class="fa fa-dashboard fa-fw"></i> <%= ($TEXT->{'dashboard'} || 'Dashboard') %></a>
                         </li>
 			% foreach my $categorie (@menu) {
   			<li>
@@ -271,18 +271,17 @@
 
         </div>
 
-	<!-- Restart / Shutdown confirmation modals (triggered from the top-nav menu).
-	     English is hardcoded because this chrome renders on every page. -->
+	<!-- Restart / Shutdown confirmation modals (triggered from the top-nav menu). -->
 	<div class="modal fade" id="restart" tabindex="-1" role="dialog" aria-hidden="true">
 	  <div class="modal-dialog"><div class="modal-content">
 	    <div class="modal-header">
 	      <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-	      <h4 class="modal-title">Restart</h4>
+	      <h4 class="modal-title"><%= ($TEXT->{'restart'} || 'Restart') %></h4>
 	    </div>
-	    <div class="modal-body">Restart the appliance now? Services stop and filesystems unmount cleanly during the reboot.</div>
+	    <div class="modal-body"><%= ($TEXT->{'power_restart_q'} || 'Restart the appliance now? Services stop and filesystems unmount cleanly during the reboot.') %></div>
 	    <div class="modal-footer">
-	      <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-	      <a data-post class="btn btn-warning" href="/power?action=reboot"><i class="fa fa-rotate-right fa-fw"></i> Restart</a>
+	      <button type="button" class="btn btn-default" data-dismiss="modal"><%= ($TEXT->{'cancel'} || 'Cancel') %></button>
+	      <a data-post class="btn btn-warning" href="/power?action=reboot"><i class="fa fa-rotate-right fa-fw"></i> <%= ($TEXT->{'restart'} || 'Restart') %></a>
 	    </div>
 	  </div></div>
 	</div>
@@ -291,12 +290,12 @@
 	  <div class="modal-dialog"><div class="modal-content">
 	    <div class="modal-header">
 	      <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-	      <h4 class="modal-title">Shutdown</h4>
+	      <h4 class="modal-title"><%= ($TEXT->{'shutdown'} || 'Shutdown') %></h4>
 	    </div>
-	    <div class="modal-body">Shut the appliance down now? Services stop and filesystems unmount cleanly during shutdown.</div>
+	    <div class="modal-body"><%= ($TEXT->{'power_shutdown_q'} || 'Shut the appliance down now? Services stop and filesystems unmount cleanly during shutdown.') %></div>
 	    <div class="modal-footer">
-	      <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-	      <a data-post class="btn btn-danger" href="/power?action=shutdown"><i class="fa fa-power-off fa-fw"></i> Shutdown</a>
+	      <button type="button" class="btn btn-default" data-dismiss="modal"><%= ($TEXT->{'cancel'} || 'Cancel') %></button>
+	      <a data-post class="btn btn-danger" href="/power?action=shutdown"><i class="fa fa-power-off fa-fw"></i> <%= ($TEXT->{'shutdown'} || 'Shutdown') %></a>
 	    </div>
 	  </div></div>
 	</div>

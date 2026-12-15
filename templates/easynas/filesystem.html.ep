@@ -58,7 +58,7 @@
 % my $rowc = {degraded => 'danger', disk_failing => 'danger', one_copy => 'warning', disk_wearing => 'warning'}->{$filesystems->{$fs}[1]};
                                                 <tr<%== $rowc ? qq{ class="$rowc"} : '' %>>
 % my $fslink = $fs_ops->{$fs} ? "?action=progress&fs=$fs" : "?action=settingsmenu&fs=$fs";
-                                                    <td><a href="<%= $fslink %>"><i class="fa fa-database fa-2x" title="<%= $fs_ops->{$fs} ? 'Progress' : 'Settings' %>"></i></a></td>
+                                                    <td><a href="<%= $fslink %>"><i class="fa fa-database fa-2x" title="<%= $fs_ops->{$fs} ? ($TEXT->{'fs_progress'} || 'Progress') : ($TEXT->{'settings'} || 'Settings') %>"></i></a></td>
 						    <td><a href="<%= $fslink %>"><%= $fs %></a></td>
 						    <td>
 % my $h=$filesystems->{$fs}[1];
@@ -72,7 +72,7 @@
 </td>
 						    <td><%= $filesystems->{$fs}[2] %></td>
 						    <td><%= $filesystems->{$fs}[6] %></td>
-						    <td><%= $filesystems->{$fs}[8] %></td>
+						    <td><%= $filesystems->{$fs}[8] eq "Mounted" ? ($TEXT->{'fs_state_mounted'} || 'Mounted') : ($TEXT->{'fs_state_unmounted'} || 'Not mounted') %></td>
 						    <td><%= $filesystems->{$fs}[9] %></td>
 % my %clabel=(zstd=>($TEXT->{'fs_optimized'}||'Optimized'), lzo=>($TEXT->{'fs_faster'}||'Faster'), zlib=>($TEXT->{'fs_better'}||'Better'));
 						    <td><%= $clabel{$filesystems->{$fs}[10]} || ($TEXT->{'fs_none'}||'None') %></td>
@@ -109,7 +109,7 @@
                                         </table>
                                     </div>
 				</div>
-			        <br><br><a href="?action=createfsmenu">[Create File System]</a>
+			        <br><br><a href="?action=createfsmenu">[<%= ($TEXT->{'fs_create'} || 'Create File System') %>]</a>
 
 
 

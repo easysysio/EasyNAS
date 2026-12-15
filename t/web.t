@@ -260,7 +260,7 @@ my $L = 'EasyNAS::Controller::Login';
   any '/login' => sub { EasyNAS::Controller::Login::view(shift) };
   my $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'admin', pass => 'wrong' })
-     ->content_like(qr/Bad Username or Password/) for 1 .. 5;
+     ->content_like(qr/Wrong user name or password/) for 1 .. 5;
   $tl->post_ok('/login' => form => { action => 'login', user => 'admin', pass => 'secret' })
      ->content_like(qr/Too many failed sign-in attempts\. Try again in 1 minute\(s\)\./,
                     'locked out even with the right password');
@@ -334,10 +334,10 @@ my $L = 'EasyNAS::Controller::Login';
 
   $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'alice', pass => 'nope' })
-     ->content_like(qr/Bad Username or Password/, 'an administrator still needs the right password');
+     ->content_like(qr/Wrong user name or password/, 'an administrator still needs the right password');
   $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'pw' })
-     ->content_like(qr/Bad Username or Password/,
+     ->content_like(qr/Wrong user name or password/,
                     'not an administrator, and no add-on open to NAS users: no sign-in');
   $tl->get_ok('/whoami')->json_is('/role' => undef);
 }
