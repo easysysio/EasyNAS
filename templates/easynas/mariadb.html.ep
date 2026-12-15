@@ -113,26 +113,34 @@
     <p class="text-muted"><%= ($TEXT->{'mariadb_storage_help'} || '') %></p>
     <p><b><%= ($TEXT->{'mariadb_current_storage'} || 'Current location') %>:</b>
        <%= $storage_vol ne "" ? $storage_vol : ($TEXT->{'mariadb_not_chosen'} || 'Not chosen yet') %></p>
-% my ($on_fs) = split m{/}, $storage_vol;
-% my @to = grep { $_ ne ($on_fs // '') } @$filesystems;
+%# Where they can go: a volume of their own on a filesystem (not the one
+%# they are on, if it is theirs), or a volume of the admin's.
+% my @own  = grep { my $f = $_; $storage_vol !~ m{^\Q$f\E/mariadb(?:-[2-5])?$} } @$filesystems;
+% my @vols = grep { $_ ne $storage_vol && !m{/mariadb(?:-[2-5])?$} } @$volumes;
 % unless (@$filesystems) {
     <p class="text-muted" id="mariadb-no-fs"><%= ($TEXT->{'mariadb_no_fs'} || 'There is no file system for them yet. Make one first:') %>
      <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
-% } elsif (@to) {
+% } elsif (@own || @vols) {
     <form role="form" method="post" action="/mariadb" id="mariadb-storage">
      <input type="hidden" name="action" value="setstorage">
      <div class="form-group">
-      <label><%= ($TEXT->{'mariadb_filesystem'} || 'File system') %></label>
-%  if (@to == 1) {
-      <input type="hidden" name="fs" value="<%= $to[0] %>">
-      <p class="form-control-static"><%= $to[0] %></p>
-%  } else {
-      <select class="form-control" name="fs">
-%   for my $f (@to) {
-       <option value="<%= $f %>"><%= $f %></option>
+      <label for="mariadb-to"><%= ($TEXT->{'mariadb_location'} || 'Keep them on') %></label>
+      <select class="form-control" name="to" id="mariadb-to">
+%  if (@own) {
+       <optgroup label="<%= ($TEXT->{'mariadb_group_own'} || 'A volume of their own, made on') %>">
+%   for my $f (@own) {
+        <option value="<%= $f %>"><%= $f %></option>
 %   }
-      </select>
+       </optgroup>
 %  }
+%  if (@vols) {
+       <optgroup label="<%= ($TEXT->{'mariadb_group_vols'} || 'One of your volumes') %>">
+%   for my $v (@vols) {
+        <option value="<%= $v %>"><%= $v %></option>
+%   }
+       </optgroup>
+%  }
+      </select>
      </div>
      <button type="submit" class="btn btn-default"
 % if ($storage_vol ne "") {
@@ -141,7 +149,8 @@
        ><%= $storage_vol ne "" ? ($TEXT->{'mariadb_move'} || 'Move them there') : ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>
 % } else {
-    <p class="text-muted" id="mariadb-only-fs"><%= sprintf($TEXT->{'mariadb_only_fs'} || 'They are on %s, the only file system. To move them, make another one first:', $on_fs) %>
+    <p class="text-muted" id="mariadb-nowhere"><%= ($TEXT->{'mariadb_nowhere'} || 'There is nowhere else to move them yet. Make another volume or file system first:') %>
+     <a href="/volume"><%= ($TEXT->{'mariadb_volumes_page'} || 'Volumes') %></a>,
      <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
 % }
     </div><!-- end of #tab4 -->

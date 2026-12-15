@@ -17,10 +17,11 @@ applies too.
 - **RAID 5 and 6 say what they are:** under both, where a pool is made or its level
   changed, a line says that Btrfs's developers still consider them unstable, and what to
   choose for data you can't lose.
-- **MariaDB makes its own volume.** Its Storage tab asks for a file system, not a
-  volume: the databases get a volume of their own there, `mariadb`. Databases already on
-  a volume stay where they are. When a file system can't be used, the page now says why,
-  and for one that others can write in, how to fix it.
+- **MariaDB makes its own volume.** On its Storage tab you can now choose a file
+  system, and the databases get a volume of their own there, `mariadb`, or one of your
+  volumes, as before. They can be moved again later, between either. When a place
+  can't be used, the page now says why, and for one that others can write in, how to
+  fix it.
   MariaDB can also be given its storage on a NAS where it has never run: this failed
   before, as the folder MariaDB uses was not there yet. Containers (LXC) get the same
   fix, and both now say why when their storage can't be set, and keep the one they had.

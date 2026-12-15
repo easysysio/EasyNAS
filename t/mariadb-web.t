@@ -1,5 +1,6 @@
 # Tests for the MariaDB add-on's page: the databases are kept on a volume of
-# their own, on the filesystem picked here (there is no system-disk choice),
+# their own, on the filesystem picked here, or on a volume picked (there is no
+# system-disk choice),
 # MariaDB isn't started before it has one, and the database list is the
 # query's output.
 #
@@ -63,33 +64,33 @@ $t->get_ok('/mariadb')->status_is(200)
   ->element_exists_not('a[href="?action=mariadbon"]', 'no switch before there is a volume')
   ->element_exists('p.mariadb-pick', '...it says to choose one')
   ->element_exists_not('input[value="internal"]', 'no system-disk choice')
-  ->element_exists('form#mariadb-storage select[name="fs"] option[value="pool"]', 'the filesystems are on offer')
-  ->element_exists('select[name="fs"] option[value="two"]')
+  ->element_exists('form#mariadb-storage select[name="to"] option[value="pool"]', 'a volume of their own on a filesystem is on offer')
+  ->element_exists('select[name="to"] option[value="two"]')
+  ->element_exists('select[name="to"] option[value="pool/data"]', '...and the volumes there are')
   ->element_exists_not('option[value="ROOT"]', '...not the system\'s')
-  ->element_exists_not('select[name="vol"]', 'no volume to pick: it gets its own')
-  ->content_like(qr/Not chosen yet/)->content_like(qr/a volume of their own, mariadb/);
+  ->content_like(qr/Not chosen yet/)->content_like(qr/one of their own, mariadb/);
 reset_calls();
 $t->post_ok('/mariadb?action=mariadbon')->content_like(qr/Choose a file system for the databases/);
 is_deeply \@easynas::SERVICE, [], 'turning it on without a volume: not started';
-{
-  local %easynas::FS = (pool => [], ROOT => []);
-  $t->get_ok('/mariadb')->element_exists('form#mariadb-storage input[type=hidden][name="fs"][value="pool"]', 'one filesystem: no list')
-    ->element_exists_not('select[name="fs"]');
-}
 
 # ---- the system disk, or what is no filesystem's name, can't be asked for
-for my $bad (qw(ROOT BOOT a/b -x), 'a b', '') {
+for my $bad (qw(ROOT BOOT ROOT/x BOOT/x -x a/b/c a/.. a/.x ../a /a a/), 'a b', 'a/b c', '') {
   reset_calls();
-  $t->post_ok('/mariadb' => form => { action => 'setstorage', fs => $bad })->content_like(qr/Please choose a file system/);
+  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => $bad })->content_like(qr/Please choose a file system or a volume/);
   is_deeply \@SYS, [], "setstorage \"$bad\": the script is not run";
 }
 
 # ---- choosing a filesystem
 reset_calls();
 $FSTAB = "/mnt/pool/mariadb/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n";   # as the script leaves it
-$t->post_ok('/mariadb' => form => { action => 'setstorage', fs => 'pool' })->content_like(qr{The databases are on pool/mariadb\.});
+$t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool' })->content_like(qr{The databases are on pool/mariadb\.});
 is_deeply \@SYS, [['/usr/bin/sudo', '/easynas/startup/mariadb-storage.sh', 'pool']], 'the storage script gets the filesystem';
 is_deeply \@easynas::SERVICE, ['enable mariadb.service'], '...and it starts at boot';
+# ...or a volume
+reset_calls();
+$FSTAB = $bound;
+$t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool/data' })->content_like(qr{The databases are on pool/data\.});
+is_deeply \@SYS, [['/usr/bin/sudo', '/easynas/startup/mariadb-storage.sh', '/mnt/pool/data']], 'the storage script gets the volume\'s path';
 $FSTAB = '';
 
 # ---- refused: why
@@ -98,8 +99,13 @@ for my $case ([3, qr{The file system two must belong to root.*chown root:root /m
               [1, qr/journalctl -u easynas/, 'anything else']) {
   local $RC = $case->[0];
   reset_calls();
-  $t->post_ok('/mariadb' => form => { action => 'setstorage', fs => 'two' })->element_exists('.alert-danger')->content_like($case->[1], "refused, $case->[2]: says so");
+  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'two' })->element_exists('.alert-danger')->content_like($case->[1], "refused, $case->[2]: says so");
   is_deeply \@easynas::SERVICE, [], '...not enabled';
+}
+{
+  local $RC = 5;
+  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool/data' })
+    ->content_like(qr{The volume pool/data must belong to root.*chown root:root /mnt/pool/data; chmod 755 /mnt/pool/data}s, 'refused, a volume others can change: says so');
 }
 
 # ---- on a volume, running
@@ -113,15 +119,25 @@ $t->get_ok('/mariadb')
   ->element_exists_not('a[href="?action=deletedb&dbname=mysql"]', 'not the system ones')
   ->element_exists_not('.alert-warning')
   ->content_like(qr{pool/data})
-  ->element_exists('form#mariadb-storage input[name="fs"][value="two"]', 'the other filesystem is offered')
-  ->element_exists_not('option[value="pool"]', '...not the one they are on')
+  ->element_exists('form#mariadb-storage option[value="two"]', 'the other filesystem is offered')
+  ->element_exists('option[value="pool"]', '...and a volume of their own on this one')
+  ->element_exists_not('option[value="pool/data"]', '...not the volume they are on')
   ->content_like(qr/Move them there/);
 is_deeply \@easynas::QUERY, ['databases'], 'the list is a query (its output only)';
 {
+  # on their own volume, on the only filesystem, with no other volume
   local %easynas::FS = (pool => [], ROOT => []);
-  $t->get_ok('/mariadb')->element_exists_not('form#mariadb-storage', 'on the only filesystem: nothing to move to')
-    ->text_like('#mariadb-only-fs', qr/They are on pool, the only file system/, '...and it says so')
-    ->element_exists('#mariadb-only-fs a[href="/filesystem"]', '...with a way to make another');
+  local %easynas::VOL = ('pool/mariadb' => [257, 'mariadb', 'pool', '1G']);
+  local $FSTAB = "/mnt/pool/mariadb/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n";
+  $t->get_ok('/mariadb')->element_exists_not('form#mariadb-storage', 'nowhere else to go: no form')
+    ->text_like('#mariadb-nowhere', qr/nowhere else to move them/, '...and it says so')
+    ->element_exists('#mariadb-nowhere a[href="/volume"]', '...with a way to make a volume')
+    ->element_exists('#mariadb-nowhere a[href="/filesystem"]', '...or a filesystem');
+  # with another volume there, it is offered
+  $easynas::VOL{'pool/data'} = [256, 'data', 'pool', '1G'];
+  $t->get_ok('/mariadb')->element_exists('form#mariadb-storage option[value="pool/data"]', 'another volume: offered')
+    ->element_exists_not('option[value="pool"]', '...not the own one they are on')
+    ->element_exists_not('option[value="pool/mariadb"]');
 }
 
 # ---- an appliance from before: running on the system disk

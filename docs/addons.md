@@ -62,12 +62,12 @@ that. Problems are logged in `/var/log/easynas/jellyfin.log` and in
 | `srv-phpmyadmin` | phpMyAdmin, to manage the MariaDB databases in the browser |
 | `srv-radius` | FreeRADIUS server |
 
-**MariaDB** keeps its databases on a volume of its own, `mariadb`, which it makes
-on the file system you choose on its **Storage** tab (from EasyNAS 2.1.1; before,
-you picked a volume, and databases on one stay there). It starts once they have
-one. Choosing another file system moves them there. The file system must belong
-to root and not be writable by others, as a new one is; if it isn't, the page
-says how to fix it.
+**MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
+either a file system, where it makes a volume of its own, `mariadb` (from
+EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
+another place later moves them there. The file system, and a volume you pick,
+must belong to root and not be writable by others, as a new one is; if it isn't,
+the page says how to fix it.
 
 **phpMyAdmin** runs apart from the web interface, over HTTPS on port 8443, and
 is off until you turn it on. Sign in with a MariaDB account (`root`, with the

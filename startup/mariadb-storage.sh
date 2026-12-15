@@ -2,13 +2,14 @@
 #========================================================================
 # mariadb-storage.sh <filesystem> | <volume-path>
 #
-# Given a filesystem (the page's way, from EasyNAS 2.1.1), the databases get
-# a volume of their own there: <filesystem>/mariadb, made if it isn't there
-# (or mariadb-2..5, when a volume of that name is someone else's). When they
-# are on that filesystem already, they stay on the volume they have.
+# Given a filesystem, the databases get a volume of their own there:
+# <filesystem>/mariadb, made if it isn't there (or mariadb-2..5, when a volume
+# of that name is someone else's). Given a volume, /mnt/<filesystem>/<volume>,
+# they go on that one.
 #
 # Exit codes: 2 a bad request, 3 the filesystem does not belong to root or
-# others can write in it, 4 it is not mounted, 1 anything else.
+# others can write in it, 4 it is not mounted, 5 the volume does not belong to
+# root or others can write in it, 1 anything else.
 #
 # Relocate MariaDB's data onto an EasyNAS volume (so it survives a firmware
 # update, which wipes the root filesystem). There is no way back to the system
@@ -74,22 +75,17 @@ case "$target" in
     safe_dir "$MNT/$fs" \
       || { log "the filesystem $fs must belong to root and not be writable by others"; exit 3; }
     target=""
-    # On it already: the volume they are on.
-    cur=$(sed -n "s%^\([^ ]*\)/mariadb [^ ]* .*# easynas-mariadb-storage%\1%p" "$FSTAB" | head -1)
-    case "$cur" in "$MNT/$fs"/*) safe_dir "$cur" && target=$cur ;; esac
-    if [ -z "$target" ]; then
-        for n in mariadb mariadb-2 mariadb-3 mariadb-4 mariadb-5; do
-            v="$MNT/$fs/$n"
-            if safe_dir "$v"; then target=$v; break; fi
-            if [ -e "$v" ] || [ -L "$v" ]; then continue; fi
-            btrfs subvolume create "$v" >/dev/null 2>&1 && chmod 755 "$v" \
-              || { log "cannot make the volume $fs/$n"; exit 1; }
-            log "made the volume $fs/$n"
-            target=$v
-            break
-        done
-        [ -n "$target" ] || { log "no name is free for the databases' volume on $fs"; exit 1; }
-    fi
+    for n in mariadb mariadb-2 mariadb-3 mariadb-4 mariadb-5; do
+        v="$MNT/$fs/$n"
+        if safe_dir "$v"; then target=$v; break; fi
+        if [ -e "$v" ] || [ -L "$v" ]; then continue; fi
+        btrfs subvolume create "$v" >/dev/null 2>&1 && chmod 755 "$v" \
+          || { log "cannot make the volume $fs/$n"; exit 1; }
+        log "made the volume $fs/$n"
+        target=$v
+        break
+    done
+    [ -n "$target" ] || { log "no name is free for the databases' volume on $fs"; exit 1; }
     ;;
 esac
 
@@ -97,10 +93,14 @@ case "$target" in
   "$MNT"/*)
     rest=${target#"$MNT"/}
     echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || { log "bad target: $target"; exit 2; }
+    case "${rest%%/*}" in ROOT|BOOT) log "bad target: $target"; exit 2 ;; esac
+    [ -d "$MNT/${rest%%/*}" ] && mountpoint -q "$MNT/${rest%%/*}" \
+      || { log "the filesystem ${rest%%/*} is not mounted"; exit 4; }
     safe_dir "$MNT/${rest%%/*}" \
       || { log "the filesystem ${rest%%/*} must belong to root and not be writable by others"; exit 3; }
+    [ -e "$target" ] || [ -L "$target" ] || { log "there is no volume $rest"; exit 1; }
     safe_dir "$target" \
-      || { log "the volume must belong to root and not be writable by others (Volumes page: owner root, mode 755)"; exit 1; }
+      || { log "the volume $rest must belong to root and not be writable by others"; exit 5; }
     ;;
   *) log "bad target: $target"; exit 2 ;;
 esac

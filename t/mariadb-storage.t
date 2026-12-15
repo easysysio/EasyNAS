@@ -44,6 +44,7 @@ $ENV{EASYNAS_FSTAB} = "$d/fstab";
 $ENV{EASYNAS_MNT} = "$d/mnt";
 my $base = "/dev/sda1 /mnt/pool btrfs defaults 0 0\n";
 put("$d/fstab", $base);
+put("$d/fs-mounted", '');
 
 # Its output goes to "out" (the journal, on the NAS).
 sub run { unlink "$d/calls"; system('/bin/sh', '-c', "/bin/sh '$script' \"\$@\" > '$d/out' 2>&1", 'sh', @_); my $rc = $? >> 8; return ($rc, slurp("$d/calls") // '') }
@@ -108,7 +109,7 @@ mkdir "$d/mnt/pool/plain"; chmod 0755, "$d/mnt/pool/plain";
 put("$d/mnt/pool/plain/mariadb", "a file\n");
 for my $name (qw(shared group link linked plain)) {
   ($rc, $calls) = run("$d/mnt/pool/$name");
-  is $rc, 1, "a volume: $name, refused";
+  is $rc, ($name =~ /^(?:shared|group|link)$/ ? 5 : 1), "a volume: $name, refused" . ($name =~ /^(?:shared|group|link)$/ ? ' (5: others can change it)' : '');
   unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing run, nothing changed';
 }
 ok !-e "$d/elsewhere", 'nothing made through the link';
@@ -154,12 +155,24 @@ is $rc, 0, 'the same again';
 unlike $calls, qr/^btrfs /m, '...no new volume';
 like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb }m, '...the same one';
 
-# on that filesystem already, on a volume picked before 2.1.1: they stay there
+# on that filesystem already, on a volume of the admin's: to their own
 put("$d/fstab", $base . "$d/mnt/pool/data2/mariadb $d/mysql none bind 0 0 # easynas-mariadb-storage\n");
 ($rc, $calls) = run('pool');
 is $rc, 0, 'on it already, on another volume';
-unlike $calls, qr/^btrfs /m, '...no new volume';
-like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...they stay on theirs';
+unlike $calls, qr/^btrfs /m, '...their own is there already';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb }m, '...moved onto it';
+# and back to a volume picked
+($rc, $calls) = run("$d/mnt/pool/data2");
+is $rc, 0, 'a volume picked';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...moved there';
+# a volume on a filesystem not mounted, or the system's
+unlink "$d/fs-mounted";
+($rc, $calls) = run("$d/mnt/pool/data");
+is $rc, 4, 'a volume on a filesystem not mounted: 4';
+unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing run';
+put("$d/fs-mounted", '');
+($rc) = run("$d/mnt/ROOT/x");
+is $rc, 2, 'a volume on the system disk: refused';
 
 # a volume "mariadb" that others can write in is someone else's: mariadb-2
 mkdir "$d/mnt/two"; chmod 0755, "$d/mnt/two";

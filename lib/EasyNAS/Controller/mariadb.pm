@@ -80,13 +80,15 @@ sub view ($self) {
    }
   }
   my $storage_vol=storage_vol();
-  # The filesystems the databases can be kept on; their own volume there is
-  # made by mariadb-storage.sh.
+  # Where the databases can be kept: a volume of their own on a filesystem
+  # (made by mariadb-storage.sh), or a volume of the admin's.
   my %fs = fs_info();
+  my %vol = vol_info();
   $self->stash(service_active => $active,
 	       dbver => $dbver,
 	       databases => \@databases,
 	       filesystems => [sort grep { /^[A-Za-z0-9_-]+$/ && $_ ne "ROOT" && $_ ne "BOOT" } keys %fs],
+	       volumes => [sort grep { m{^([A-Za-z0-9_-]+)/[A-Za-z0-9_][A-Za-z0-9_.-]*$} && $1 ne "ROOT" && $1 ne "BOOT" } keys %vol],
 	       storage_vol => $storage_vol,
 	       result => $result,
 	       msg => $msg);
@@ -109,28 +111,33 @@ sub storage_vol {
 }
 
 ##### setstorage #####
-# Put MariaDB's data on a filesystem: mariadb-storage.sh makes the databases'
-# own volume there (<filesystem>/mariadb), or keeps the one they are on, then
-# stops, migrates, bind-mounts, persists and starts. Here we just validate and
-# dispatch, and say why it was refused.
+# Put MariaDB's data on "<filesystem>", a volume of their own there that
+# mariadb-storage.sh makes (<filesystem>/mariadb), or on "<filesystem>/<volume>",
+# one of the admin's; the script then stops, migrates, bind-mounts, persists
+# and starts. Here we just validate and dispatch, and say why it was refused.
 sub setstorage($self) {
- my $fs=$self->param("fs") // "";
- if ($fs !~ /^[A-Za-z0-9_][A-Za-z0-9_-]*$/ || $fs eq "ROOT" || $fs eq "BOOT") {
+ my $to=$self->param("to") // "";
+ my ($fs,$vol) = $to =~ m{^([A-Za-z0-9_][A-Za-z0-9_-]*)(?:/([A-Za-z0-9_][A-Za-z0-9_.-]*))?$};
+ if (!defined $fs || $fs eq "ROOT" || $fs eq "BOOT") {
   $result="fail"; $msg=$TEXT{'mariadb_bad_vol'}; return;
  }
+ my $mnt=get_mount_dir();
  # LIST form: no shell parsing of user data.
- my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",$fs);
+ my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",
+               defined $vol ? "$mnt/$fs/$vol" : $fs);
  $rc = $rc == -1 ? 1 : $rc >> 8;
  if ($rc==0) {
   service_ctl('enable',$service);   # the script started it
-  my $vol=storage_vol();
-  write_log($addon->{"name"},"INFO","MariaDB storage set to $vol");
-  $result="success"; $msg=sprintf($TEXT{'mariadb_storage_saved'} || "The databases are on %s.", $vol);
+  my $now=storage_vol();
+  write_log($addon->{"name"},"INFO","MariaDB storage set to $now");
+  $result="success"; $msg=sprintf($TEXT{'mariadb_storage_saved'} || "The databases are on %s.", $now);
  } elsif ($rc==3) {
-  my $mnt=get_mount_dir()."/$fs";
-  $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_root'}, $fs, $mnt, $mnt);
+  my $at="$mnt/$fs";
+  $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_root'}, $fs, $at, $at);
  } elsif ($rc==4) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_mounted'}, $fs);
+ } elsif ($rc==5 && defined $vol) {
+  $result="fail"; $msg=sprintf($TEXT{'mariadb_vol_not_root'}, "$fs/$vol", "$mnt/$fs/$vol", "$mnt/$fs/$vol");
  } else {
   $result="fail"; $msg=$TEXT{'mariadb_storage_failed'};
  }
