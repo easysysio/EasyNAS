@@ -1564,6 +1564,7 @@ sub fs_info
  #       until a later check finds none
  #   (1) any btrfs I/O/corruption error counter on a member disk ("disk_errors")
  #   (2) fewer disks than the RAID profile is meant to run on ("insufficient")
+ #   and, before (1), all disks back after it ran without one ("one_copy")
  # A missing device ("degraded", set above) is the most severe and wins over both.
  # Both checks need a mountpoint to probe, so unmounted volumes keep their
  # first-pass health.
@@ -1573,6 +1574,10 @@ sub fs_info
     {
      next if ($filesystems{$fs}[1] eq "degraded");     # already critical
      if (fs_check($filesystems{$fs}[0])->{damaged}) { $filesystems{$fs}[1] = "damaged"; next; }
+     # All disks back after it was used without one: what it wrote meanwhile
+     # lacks its second copy until restored (Restore the second copies). The
+     # errors a disk gives then are its old copies: not a failing disk.
+     if (fs_note($filesystems{$fs}[0])) { $filesystems{$fs}[1] = "one_copy"; next; }
      next unless ($filesystems{$fs}[8] eq "Mounted");  # need a mount to probe
      my $d = ($fs eq "ROOT") ? "/" : $mount_dir."/".$fs;
 

@@ -15,11 +15,12 @@
     <div class="tab-content">
 <div class="tab-pane fade in active" id="tab-status"><br>
 % my $h = $info->[1] // '';
-% my %hc = (good=>'success', insufficient=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
+% my %hc = (good=>'success', insufficient=>'warning', one_copy=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
 % my %hm = (good => 'Nothing wrong was found.', degraded => 'A disk is missing. See the disks below.',
 %           damaged => 'The last check found data it could not repair. See Health check.',
 %           disk_errors => 'A disk gave errors, also when a check repaired them. See its health on the Disk page.',
-%           insufficient => 'Fewer disks than the RAID level should have.');
+%           insufficient => 'Fewer disks than the RAID level should have.',
+%           one_copy => 'All disks are there again. What was written while one was missing has one copy only.');
 % my $failing = grep { ($_->{status} // '') eq 'Failed' } @$fsdisks;
 % if ($h ne '') {
  <div class="alert alert-<%= ($failing && $h eq 'good') ? 'warning' : ($hc{$h} || 'info') %>" id="status-health">
@@ -33,6 +34,9 @@
   <a href="#tab-check" data-toggle="tab" onclick="$('a[href=&quot;#tab-check&quot;]').tab('show'); return false;"><%= ($TEXT->{'fs_check'} || 'Health check') %></a>
 % }
  </div>
+% }
+% if ($h eq 'one_copy' && $is_mounted) {
+ <p><a data-post class="btn btn-primary btn-sm" id="status-restore" href="?action=restore&fs=<%= $fs_name %>"><i class="fa fa-clone"></i> <%= ($TEXT->{'fs_restore'} || 'Restore the second copies') %></a></p>
 % }
 % if ($missing && !$is_mounted) {
  <p><a data-post class="btn btn-danger btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_degraded?'} || 'Mount it without the missing disk? Until it is replaced, the failure of another disk can lose everything on it.') %>')" href="?action=mount&degraded=1&fs=<%= $fs_name %>"><i class="fa fa-link"></i> <%= ($TEXT->{'fs_mount_degraded'} || 'Mount without the missing disk') %></a></p>

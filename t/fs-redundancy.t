@@ -56,7 +56,7 @@ ok !-e "$d/root/run/easynas-redundancy-$u", '...until it is done';
 
 put($note, ''); put("$d/df", $clean);
 (undef, $calls) = run(qw(replace /dev/sdb /dev/sdd /mnt/data));
-is $calls, "btrfs replace start -f /dev/sdb /dev/sdd /mnt/data\n", 'all of it has two: no balance';
+is $calls, "btrfs replace start -f /dev/sdb /dev/sdd /mnt/data\n", 'all of it has two: no balance; the errors of the others stay';
 ok !-e $note, '...no note';
 
 put("$d/df", "Data, RAID5: total=1\nSystem, RAID1: total=1\nSystem, single: total=1\nMetadata, RAID1: total=1\n");
@@ -80,11 +80,11 @@ ok -e $note, '...the note stays';
 
 ($rc, $calls) = run(qw(restore /mnt/data));
 is $rc, 0, 'restore: started';
-is $calls, "fs-check run /mnt/data\nbtrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft /mnt/data\n", '...a check first, for what it missed';
+is $calls, "fs-check run /mnt/data\nbtrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft /mnt/data\nbtrfs device stats -z /mnt/data\n", '...a check first, for what it missed; its errors forgotten';
 ok !-e $note, '...and the note goes';
 put($note, ''); put("$d/check-fails", '');
 (undef, $calls) = run(qw(restore /mnt/data));
-unlike $calls, qr/balance/, 'the check was stopped: not done';
+unlike $calls, qr/balance|stats/, 'the check was stopped: not done';
 ok -e $note, '...the note stays';
 unlink "$d/check-fails";
 
@@ -93,5 +93,43 @@ missing(1);
 unlike $calls, qr/balance/, 'a disk missing still: nothing is converted to fewer copies';
 ok -e $note, '...the note stays';
 
-for my $bad ([], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
+# ---- at the start: the mounted ones whose disk is back, by themselves
+missing(0);
+make_path("$d/root/proc", "$d/root/mnt/data");
+my $mounts = "$d/root/proc/mounts";
+put($mounts, "/dev/sda2 / btrfs rw 0 0\n/dev/sdb $d/root/mnt/data btrfs rw,degraded 0 0\n");
+put($note, ''); put("$d/df", $both); unlink "$d/pids";
+($rc, $calls) = run('due');
+is $rc, 0, 'due: done';
+is $calls, "fs-check run $d/root/mnt/data\nbtrfs balance start -dconvert=raid1,soft -mconvert=raid1,soft $d/root/mnt/data\nbtrfs device stats -z $d/root/mnt/data\n",
+  '...restored, and waited for';
+ok !-e $note, '...the note goes';
+like slurp("$d/pids"), qr/^\d+$/m, '...it said it works meanwhile';
+ok !-e "$d/root/run/easynas-redundancy-$u", '...and no longer';
+($rc, $calls) = run('due');
+is $calls, '', 'nothing noted: nothing to do';
+
+put($note, '');
+missing(1);
+(undef, $calls, $out) = run('due');
+is $calls, '', 'a disk missing still: it waits for the button';
+like $out, qr/a disk is missing still/, '...and says so';
+missing(0);
+put($mounts, "/dev/sda2 / btrfs rw 0 0\n");
+(undef, $calls, $out) = run('due');
+is $calls, '', 'not mounted: later';
+like $out, qr/not mounted/, '...and says so';
+put($mounts, "/dev/sdb $d/root/mnt/data btrfs rw 0 0\n");
+put("$d/root/run/easynas-redundancy-$u", "$$\n");
+(undef, $calls) = run('due');
+is $calls, '', 'at work on it already: not twice';
+ok -e $note, '...the note stays';
+unlink "$d/root/run/easynas-redundancy-$u";
+put("$d/check-fails", '');
+($rc, $calls) = run('due');
+is $rc, 1, 'the check stopped: not done';
+ok -e $note, '...the note stays, for the next start or the button';
+unlink "$d/check-fails";
+
+for my $bad ([], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
 done_testing;

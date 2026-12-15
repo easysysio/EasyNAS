@@ -55,13 +55,14 @@
                                             </thead>
                                             <tbody>
 						% foreach my $fs (sort keys (%$filesystems)) {
-                                                <tr>
+% my $rowc = {degraded => 'danger', one_copy => 'warning'}->{$filesystems->{$fs}[1]};
+                                                <tr<%== $rowc ? qq{ class="$rowc"} : '' %>>
 % my $fslink = $fs_ops->{$fs} ? "?action=progress&fs=$fs" : "?action=settingsmenu&fs=$fs";
                                                     <td><a href="<%= $fslink %>"><i class="fa fa-database fa-2x" title="<%= $fs_ops->{$fs} ? 'Progress' : 'Settings' %>"></i></a></td>
 						    <td><a href="<%= $fslink %>"><%= $fs %></a></td>
 						    <td>
 % my $h=$filesystems->{$fs}[1];
-% my %hc=(good=>'success', insufficient=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
+% my %hc=(good=>'success', insufficient=>'warning', one_copy=>'warning', disk_errors=>'danger', degraded=>'danger', damaged=>'danger');
 <a href="<%= $fs_ops->{$fs} ? $fslink : "$fslink#tab-check" %>"><span class="label label-<%= ($hc{$h} || 'default') %>"><%= ($TEXT->{$h} || $h) %></span></a>
 % my $checked=($checks->{$fs} || {})->{time};
 <br><small class="text-muted fs-checked"><%= $checked ? ($TEXT->{'fs_checked'} || 'Checked').' '.easynas::iso_date($checked) : ($TEXT->{'fs_not_checked'} || 'Not checked yet') %></small>

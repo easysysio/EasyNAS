@@ -12,9 +12,15 @@
 #       smaller, say) and goes on in the background.
 #   fs-redundancy.pl restore <mount point>
 #       For a disk that came back after the file system was in use without it:
-#       a scrub gives it what it missed. Goes on in the background too.
+#       a scrub gives it what it missed. Goes on in the background too. The
+#       error counts of the disks start from 0 again when all was repaired:
+#       those were its old copies.
+#   fs-redundancy.pl due
+#       At each start (easynas-restore.service): restore, one after another,
+#       the mounted file systems whose missing disk is back, as "restore" does,
+#       and wait for it. One with a disk missing still waits for the button.
 #
-# Both end with the conversion btrfs doesn't do by itself: what was written
+# They end with the conversion btrfs doesn't do by itself: what was written
 # while too few disks were there has a single copy, and stays so, also on a
 # complete RAID 1. Those parts only are converted ("soft").
 #
@@ -43,7 +49,7 @@ my $CHECK  = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}fs-check" : '/easynas/startu
 
 $| = 1;
 sub say_log { print scalar(localtime), " redundancy: @_\n" }
-sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point>\n"; exit 2 }
+sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | due\n"; exit 2 }
 sub btrfs   { no warnings 'exec'; return system({ "${BIN}btrfs" } 'btrfs', @_) >> 8 }
 sub output {
   my $pid = open(my $fh, '-|') // return '';
@@ -109,16 +115,47 @@ sub all_there {   # no disk of it missing?
   return 1;
 }
 
-sub finish {
-  my ($mp, $uuid) = @_;
-  if (defined $uuid && !all_there($uuid)) { say_log("$mp: a disk is missing still"); exit 1 }
-  convert_rest($mp) or exit 1;
-  unlink "$DIR/$uuid.degraded" if defined $uuid;
-  exit 0;
-}
-
 my ($cmd, @a) = @ARGV;
 $cmd //= '';
+
+# 1 when all of it has its copies again.
+sub finish {
+  my ($mp, $uuid, $restore) = @_;
+  if (defined $uuid && !all_there($uuid)) { say_log("$mp: a disk is missing still"); return 0 }
+  convert_rest($mp) or return 0;
+  # A disk that came back gave errors for what it had missed, as the check
+  # found and repaired them: they don't mean it is failing. Counted from now.
+  if ($restore) { btrfs('device', 'stats', '-z', $mp) == 0 and say_log("$mp: its disks' error counts start again from 0") }
+  unlink "$DIR/$uuid.degraded" if defined $uuid;
+  return 1;
+}
+
+# A check gives the disk that came back what it missed; then as above.
+sub restore {
+  my ($mp, $uuid) = @_;
+  { no warnings 'exec'; system({ $CHECK } $CHECK, 'run', $mp) == 0 or do { say_log("$mp: the check did not finish"); return 0 } }
+  return finish($mp, $uuid, 1);
+}
+
+# Where a file system is mounted, by its uuid: /mnt/<its label>.
+sub mount_of {
+  my ($uuid) = @_;
+  my ($label) = output('filesystem', 'show', $uuid) =~ /Label:\s*'([A-Za-z0-9_-]+)'/ or return;
+  my $mp = "/mnt/$label";
+  open(my $fh, '<', "$PREFIX/proc/mounts") or return;
+  my $is = grep { my @f = split ' '; @f > 2 && $f[1] eq "$PREFIX$mp" && $f[2] eq 'btrfs' } <$fh>;
+  close $fh;
+  return $is ? "$PREFIX$mp" : undef;
+}
+
+sub busy {   # at work on it already?
+  my ($uuid) = @_;
+  open(my $fh, '<', "$PREFIX/run/easynas-redundancy-$uuid") or return 0;
+  my ($pid) = (<$fh> // '') =~ /^(\d+)$/;
+  close $fh;
+  return defined $pid && kill(0, $pid);
+}
+
 if ($cmd eq 'replace' && @a == 3) {
   my ($old, $new, $mp) = @a;
   say_log("$mp: replace $old with $new");
@@ -131,14 +168,29 @@ if ($cmd eq 'replace' && @a == 3) {
   $s =~ s/\s+/ /g;
   say_log("$mp: replace: $s");
   exit 1 unless $s =~ /finished/i;
-  finish($mp, $uuid);
+  exit(finish($mp, $uuid) ? 0 : 1);
 }
 elsif ($cmd eq 'restore' && @a == 1) {
   my ($mp) = @a;
   say_log("$mp: restore");
   my $uuid = uuid_of($mp);
   go_on($uuid);
-  { no warnings 'exec'; system({ $CHECK } $CHECK, 'run', $mp) == 0 or do { say_log("$mp: the check did not finish"); exit 1 } }
-  finish($mp, $uuid);
+  exit(restore($mp, $uuid) ? 0 : 1);
+}
+elsif ($cmd eq 'due' && !@a) {
+  my $ok = 1;
+  for my $note (sort glob("$DIR/*.degraded")) {
+    my ($uuid) = $note =~ m{/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.degraded$} or next;
+    my $mp = mount_of($uuid);
+    if (!defined $mp)       { say_log("$uuid: not mounted; its copies are restored once it is"); next }
+    if (!all_there($uuid))  { say_log("$mp: a disk is missing still"); next }
+    if (busy($uuid))        { next }
+    say_log("$mp: all its disks are back: restore");
+    my $f = "$PREFIX/run/easynas-redundancy-$uuid";
+    if (open(my $n, '>', $f)) { print $n "$$\n"; close $n; $RUN = $f }
+    restore($mp, $uuid) or $ok = 0;
+    unlink $f; $RUN = undef;
+  }
+  exit($ok ? 0 : 1);
 }
 usage();

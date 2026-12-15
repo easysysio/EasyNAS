@@ -259,7 +259,11 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   # It is back.
   unlink "$tmp/calls.gone";
   put("$r/sys/fs/btrfs/$uuid/devinfo/2/missing", "0\n");
-  $t->get_ok('/filesystem')->element_exists_not('#missing-data')->element_exists('#restore-data a[data-post][href="?action=restore&fs=data"]');
+  $t->get_ok('/filesystem')->element_exists_not('#missing-data')->element_exists('#restore-data a[data-post][href="?action=restore&fs=data"]')
+    ->text_is('tr.warning .label-warning' => 'Copies missing', 'its health says so, in yellow');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('#status-health.alert-warning')
+    ->element_exists('#status-restore[data-post][href="?action=restore&fs=data"]', '...and its Status tab offers it');
+  $t->get_ok('/')->status_is(200)->element_exists('i.fa-database[style="color:orange"][title="data: Copies missing"]', '...and the dashboard');
   # At work on it already, between two steps of btrfs: not offered.
   put("$r/run/easynas-redundancy-$uuid", "4711\n");
   $r->child('proc/4711')->make_path;
@@ -274,7 +278,8 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   $t->post_ok('/filesystem' => form => {action => 'restore', fs => 'data'})->element_exists('.alert-success');
   like calls(), qr{^systemd-run .* -- \S+/fs-redundancy restore \S+/mnt/data$}m, 'its copies restored';
   unlink "$r/etc/easynas/checks/$uuid.degraded";
-  $t->get_ok('/filesystem')->element_exists_not('#restore-data')->element_exists_not('#missing-data');
+  $t->get_ok('/filesystem')->element_exists_not('#restore-data')->element_exists_not('#missing-data')
+    ->element_exists_not('tr.warning')->content_unlike(qr/Copies missing/, 'restored: no longer');
 }
 
 # ---- every page the menu and the router know

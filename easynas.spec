@@ -247,6 +247,23 @@ StandardOutput=append:/var/log/easynas/balance.log
 StandardError=append:/var/log/easynas/balance.log
 EOF
 
+# At each start: a file system whose missing disk is back gets its second
+# copies restored (fs-redundancy.pl). Not waited for: the NAS is up meanwhile.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-restore.service << 'EOF'
+[Unit]
+Description=EasyNAS second copies of file systems whose missing disk is back
+After=local-fs.target easynas-firstboot.service
+
+[Service]
+Type=simple
+ExecStart=/easynas/startup/fs-redundancy.pl due
+StandardOutput=append:/var/log/easynas/balance.log
+StandardError=append:/var/log/easynas/balance.log
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
 [Unit]
 Description=EasyNAS regular check of the file systems, at night
@@ -527,6 +544,7 @@ EOF
 /usr/lib/systemd/system/easynas-firstboot.service
 /usr/lib/systemd/system/easynas-check.service
 /usr/lib/systemd/system/easynas-check.timer
+/usr/lib/systemd/system/easynas-restore.service
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -595,7 +613,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was

@@ -64,6 +64,7 @@ The result is part of the filesystem's health, on the File System page and the d
 | Damaged data | The last check found data it could not repair. **Health check** lists the files, if the system log named them. Delete them or restore them from a backup, then check again |
 | Insufficient disks | Fewer disks than the RAID level should have |
 | Degraded | A disk is missing. See [When a disk fails](#when-a-disk-fails) |
+| Copies missing | All disks are back, but what was written while one was missing has one copy. Click **Restore the second copies** |
 
 ### When a disk fails
 
@@ -91,9 +92,11 @@ everything else works. **Storage → File System** says which filesystem lacks a
 **Go on without it** appears instead where enough disks are left for the RAID level, for
 example with three disks in RAID 1. The data is then copied again among the others.
 
-If the missing disk comes back after the filesystem was used without it, the page offers
-to **Restore the second copies**: the disk gets what it missed, and everything has two
-copies again.
+If the missing disk comes back after the filesystem was used without it, what was written
+meanwhile has one copy. When the NAS starts with the disk back, it restores the second
+copies by itself, in the background. If the disk comes back while the NAS runs, the health
+is *Copies missing*: click **Restore the second copies**. The check that does it reports
+the old copies it corrected; they don't mean the disk is failing.
 
 With JBOD (single) or RAID 0 there are no second copies. The NAS still starts, but the
 filesystem can't be used without the disk: restore it from a backup.
