@@ -22,7 +22,10 @@ sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s 
 for my $tool (qw(systemctl umount mount cp chown mariadb-install-db mysql_install_db)) {
   put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n[ -e $d/fail-$tool ] && exit 1\nexit 0\n");
 }
-put("$d/bin/mountpoint", "#!/bin/sh\necho \"mountpoint \$*\" >> $d/calls\n[ -e $d/mounted ]\n");
+# mountpoint: the data directory when "mounted" is there, a filesystem when
+# "fs-mounted" is. btrfs makes a volume as a directory.
+put("$d/bin/mountpoint", "#!/bin/sh\necho \"mountpoint \$*\" >> $d/calls\ncase \"\$2\" in */mysql) [ -e $d/mounted ] ;; *) [ -e $d/fs-mounted ] ;; esac\n");
+put("$d/bin/btrfs", "#!/bin/sh\necho \"btrfs \$*\" >> $d/calls\n[ -e $d/fail-btrfs ] && exit 1\n[ \"\$1 \$2\" = 'subvolume create' ] && mkdir \"\$3\"\n");
 chmod 0755, glob("$d/bin/*");
 # The script is written for GNU sed and stat (the appliance's); on a Mac use gsed.
 if ($^O eq 'darwin') {
@@ -71,7 +74,7 @@ unlink "$d/mounted";
 
 # ---- no way back to the system disk
 ($rc, $calls) = run('internal');
-is $rc, 2, 'refused: internal';
+ok $rc == 2 || $rc == 4, 'refused: internal (no filesystem of that name is mounted)';
 like slurp("$d/fstab"), qr/easynas-mariadb-storage/, '...the bind line stays';
 unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing run';
 
@@ -84,7 +87,7 @@ for my $bad ('/etc', '/mnt/pool/data', "$d/mnt", "$d/mnt/pool", "$d/mnt/pool/dat
              "$d/mnt/pool/data /etc none bind 0 0 #", "$d/mnt/pool/data\n/etc /x none bind 0 0", "$d/mnt/pool/data;reboot",
              "$d/mnt/pool/\$(id)", "$d/mnt/nosuch/vol", "$d/mnt/pool/nosuch", 'relative', 'Internal', '', '-n') {
   ($rc, $calls) = run($bad);
-  ok $rc == 1 || $rc == 2, "refused: " . ($bad =~ s/\n/\\n/gr);
+  ok $rc >= 1 && $rc <= 4, "refused: " . ($bad =~ s/\n/\\n/gr);
   unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing run';
 }
 ($rc) = run("$d/mnt/pool/data", 'extra');
@@ -111,7 +114,7 @@ ok !-e "$d/elsewhere", 'nothing made through the link';
 is slurp("$d/fstab"), $before, 'the bind line is as it was';
 chmod 0777, "$d/mnt/pool";
 ($rc) = run("$d/mnt/pool/data2");
-is $rc, 1, 'a filesystem others can write in: refused';
+is $rc, 3, 'a filesystem others can write in: refused, and said so';
 chmod 0755, "$d/mnt/pool";
 is slurp("$d/fstab"), $before, '...and the bind line is as it was';
 
@@ -120,5 +123,60 @@ put("$d/fail-mount", '');
 ($rc, $calls) = run("$d/mnt/pool/data2");
 is $rc, 1, 'a failed bind mount fails';
 unlink "$d/fail-mount";
+
+
+# ---- given a filesystem: a volume of their own there
+put("$d/fstab", $base);
+put("$d/fs-mounted", '');
+($rc, $calls) = run('pool');
+is $rc, 0, 'a filesystem';
+like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/pool/mariadb$}m, '...its volume made: pool/mariadb';
+is((stat "$d/mnt/pool/mariadb")[2] & 07777, 0755, '...root\'s, 0755');
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb \Q$d\E/mysql none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool,}m, '...and the databases on it';
+($rc, $calls) = run('pool');
+is $rc, 0, 'the same again';
+unlike $calls, qr/^btrfs /m, '...no new volume';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb }m, '...the same one';
+
+# on that filesystem already, on a volume picked before 2.1.1: they stay there
+put("$d/fstab", $base . "$d/mnt/pool/data2/mariadb $d/mysql none bind 0 0 # easynas-mariadb-storage\n");
+($rc, $calls) = run('pool');
+is $rc, 0, 'on it already, on another volume';
+unlike $calls, qr/^btrfs /m, '...no new volume';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...they stay on theirs';
+
+# a volume "mariadb" that others can write in is someone else's: mariadb-2
+mkdir "$d/mnt/two"; chmod 0755, "$d/mnt/two";
+mkdir "$d/mnt/two/mariadb"; chmod 0777, "$d/mnt/two/mariadb";
+($rc, $calls) = run('two');
+is $rc, 0, 'another filesystem';
+like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/two/mariadb-2$}m, '...where "mariadb" is someone else\'s: mariadb-2';
+like slurp("$d/fstab"), qr{^\Q$d\E/mnt/two/mariadb-2/mariadb }m, '...moved there';
+is((stat "$d/mnt/two/mariadb")[2] & 07777, 0777, '...the other one left alone');
+
+# refused, nothing changed
+$before = slurp("$d/fstab");
+chmod 0775, "$d/mnt/two";
+($rc, $calls) = run('two');
+is $rc, 3, 'a filesystem others can write in: 3';
+unlike $calls, qr/^(?:btrfs|systemctl|umount|mount|cp|chown) /m, '...nothing run';
+chmod 0755, "$d/mnt/two";
+unlink "$d/fs-mounted";
+($rc, $calls) = run('two');
+is $rc, 4, 'not mounted: 4';
+unlike $calls, qr/^(?:btrfs|systemctl|umount|mount|cp|chown) /m, '...nothing run';
+put("$d/fs-mounted", '');
+for my $bad (qw(ROOT BOOT -x a.b nosuch)) {
+  ($rc, $calls) = run($bad);
+  ok $rc == 2 || $rc == 4, "refused: $bad";
+  unlike $calls, qr/^(?:btrfs|systemctl|umount|mount|cp|chown) /m, '...nothing run';
+}
+mkdir "$d/mnt/three"; chmod 0755, "$d/mnt/three";
+put("$d/fail-btrfs", '');
+($rc, $calls) = run('three');
+is $rc, 1, 'a volume that cannot be made: 1';
+unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown) /m, '...nothing else run';
+unlink "$d/fail-btrfs";
+is slurp("$d/fstab"), $before, 'the bind line is as it was';
 
 done_testing;

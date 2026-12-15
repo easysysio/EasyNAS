@@ -163,7 +163,7 @@ Get started
 </div>
 <ul class="en-list">
 <li><code>srv-lxc</code> — Linux containers with a web terminal</li>
-<li><code>srv-mariadb</code> — a database server on the volume you choose</li>
+<li><code>srv-mariadb</code> — a database server, on its own volume on the file system you choose</li>
 <li><code>srv-radius</code> — FreeRADIUS</li>
 <li>Language packs for German, Polish, Portuguese and Chinese</li>
 </ul>

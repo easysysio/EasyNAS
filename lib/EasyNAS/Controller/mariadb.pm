@@ -80,11 +80,13 @@ sub view ($self) {
    }
   }
   my $storage_vol=storage_vol();
-  my %vol = vol_info();
+  # The filesystems the databases can be kept on; their own volume there is
+  # made by mariadb-storage.sh.
+  my %fs = fs_info();
   $self->stash(service_active => $active,
 	       dbver => $dbver,
 	       databases => \@databases,
-	       volumes => \%vol,
+	       filesystems => [sort grep { /^[A-Za-z0-9_-]+$/ && $_ ne "ROOT" && $_ ne "BOOT" } keys %fs],
 	       storage_vol => $storage_vol,
 	       result => $result,
 	       msg => $msg);
@@ -107,22 +109,28 @@ sub storage_vol {
 }
 
 ##### setstorage #####
-# Put MariaDB's data on an EasyNAS volume (the first one, or another one). The
-# heavy lifting -- stop, migrate, bind-mount, persist, start -- is in
-# startup/mariadb-storage.sh; here we just validate and dispatch.
+# Put MariaDB's data on a filesystem: mariadb-storage.sh makes the databases'
+# own volume there (<filesystem>/mariadb), or keeps the one they are on, then
+# stops, migrates, bind-mounts, persists and starts. Here we just validate and
+# dispatch, and say why it was refused.
 sub setstorage($self) {
- my $vol=$self->param("vol") // "";
- if ($vol !~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$}) {
+ my $fs=$self->param("fs") // "";
+ if ($fs !~ /^[A-Za-z0-9_][A-Za-z0-9_-]*$/ || $fs eq "ROOT" || $fs eq "BOOT") {
   $result="fail"; $msg=$TEXT{'mariadb_bad_vol'}; return;
  }
- my $target=get_mount_dir()."/$vol";
- # LIST form: target is a whitelisted volume path, so no shell parsing of user
- # data.
- my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",$target);
+ # LIST form: no shell parsing of user data.
+ my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",$fs);
+ $rc = $rc == -1 ? 1 : $rc >> 8;
  if ($rc==0) {
   service_ctl('enable',$service);   # the script started it
-  write_log($addon->{"name"},"INFO","MariaDB storage set to $target");
-  $result="success"; $msg=$TEXT{'mariadb_storage_saved'};
+  my $vol=storage_vol();
+  write_log($addon->{"name"},"INFO","MariaDB storage set to $vol");
+  $result="success"; $msg=sprintf($TEXT{'mariadb_storage_saved'} || "The databases are on %s.", $vol);
+ } elsif ($rc==3) {
+  my $mnt=get_mount_dir()."/$fs";
+  $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_root'}, $fs, $mnt, $mnt);
+ } elsif ($rc==4) {
+  $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_mounted'}, $fs);
  } else {
   $result="fail"; $msg=$TEXT{'mariadb_storage_failed'};
  }

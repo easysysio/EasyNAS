@@ -33,11 +33,11 @@
     <p><b><%= ($TEXT->{'mariadb_port'} || 'Port') %>:</b> 3306</p>
 % if ($storage_vol eq "" && $service_active) {
     <div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i>
-     <%= ($TEXT->{'mariadb_on_system_disk'} || 'The databases are on the system disk, which a firmware update wipes. Choose a volume for them on the Storage tab.') %></div>
+     <%= ($TEXT->{'mariadb_on_system_disk'} || '') %></div>
 % }
 % if ($storage_vol eq "" && !$service_active) {
     <p class="mariadb-pick"><i class="fa fa-hdd-o"></i>
-     <%= ($TEXT->{'mariadb_pick_volume'} || 'Choose a volume for the databases on the Storage tab. MariaDB starts once it has one.') %></p>
+     <%= ($TEXT->{'mariadb_pick_volume'} || '') %></p>
 % } else {
     <label><%= ($TEXT->{$addon->{'description'}}) %></label>
     <br>
@@ -110,26 +110,35 @@
     %# ===== Storage =====
     <div class="tab-pane fade" id="tabs-4">
     <br>
-    <p class="text-muted"><%= ($TEXT->{'mariadb_storage_help'} || 'The databases are kept on one of your volumes. Choosing another one moves them there.') %></p>
+    <p class="text-muted"><%= ($TEXT->{'mariadb_storage_help'} || '') %></p>
     <p><b><%= ($TEXT->{'mariadb_current_storage'} || 'Current location') %>:</b>
        <%= $storage_vol ne "" ? $storage_vol : ($TEXT->{'mariadb_not_chosen'} || 'Not chosen yet') %></p>
-% unless (keys %$volumes) {
-    <p class="text-muted"><%= ($TEXT->{'mariadb_no_vol'} || 'No volumes available. Create a volume first.') %>
-     <a href="/volume"><%= ($TEXT->{'mariadb_volumes_page'} || 'Volumes') %></a></p>
-% } else {
-    <form role="form" method="post" action="/mariadb">
+% my ($on_fs) = split m{/}, $storage_vol;
+% my @to = grep { $_ ne ($on_fs // '') } @$filesystems;
+% unless (@$filesystems) {
+    <p class="text-muted" id="mariadb-no-fs"><%= ($TEXT->{'mariadb_no_fs'} || 'There is no file system for them yet. Make one first:') %>
+     <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
+% } elsif (@to) {
+    <form role="form" method="post" action="/mariadb" id="mariadb-storage">
      <input type="hidden" name="action" value="setstorage">
      <div class="form-group">
-      <label><%= ($TEXT->{'mariadb_volume'} || 'Volume') %></label>
-      <select class="form-control" name="vol">
-% for my $v (sort keys %$volumes) {
-       <option value="<%= $v %>" <%= ($v eq $storage_vol) ? "selected" : "" %>><%= $v %></option>
-% }
+      <label><%= ($TEXT->{'mariadb_filesystem'} || 'File system') %></label>
+%  if (@to == 1) {
+      <input type="hidden" name="fs" value="<%= $to[0] %>">
+      <p class="form-control-static"><%= $to[0] %></p>
+%  } else {
+      <select class="form-control" name="fs">
+%   for my $f (@to) {
+       <option value="<%= $f %>"><%= $f %></option>
+%   }
       </select>
+%  }
      </div>
      <button type="submit" class="btn btn-default"
-             onclick="return confirm('<%= ($TEXT->{'mariadb_storage_confirm'} || 'Move the database now? The service will restart.') %>')">
-       <%= ($TEXT->{'mariadb_save'} || 'Save') %></button>
+% if ($storage_vol ne "") {
+             onclick="return confirm('<%= ($TEXT->{'mariadb_storage_confirm'} || 'Move the database now? The service will restart.') %>')"
+% }
+       ><%= $storage_vol ne "" ? ($TEXT->{'mariadb_move'} || 'Move them there') : ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>
 % }
     </div><!-- end of #tab4 -->
