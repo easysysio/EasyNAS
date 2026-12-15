@@ -1,6 +1,7 @@
 # EasyNAS 2.1.1
 
 2.1.1 makes RAID 5 and 6 pools safer, and says plainly what they and a NAS can't do.
+MariaDB and iSCSI can make a volume of their own, and their storage can be moved.
 Everything in the [2.1.0 release notes](https://github.com/easysysio/EasyNAS/releases/tag/v2.1.0)
 applies too.
 
@@ -33,7 +34,13 @@ applies too.
   once for the NAS, also on one updated from an earlier version, and again after a
   factory reset.
 
+## Fixed
+
+- **A disk without SMART** (as in most virtual machines) showed as "Used" on a file
+  system's Status tab. It now shows as "Unknown", as on the Disks page.
+
 ## Add-ons
 
-The language add-ons carry the new texts. The others are the same as in 2.1.0; they show
-up as updates because they carry the new version number.
+MariaDB and iSCSI carry the changes above, and the language add-ons the new texts. The
+others are the same as in 2.1.0; they show up as updates because they carry the new
+version number.
