@@ -68,8 +68,11 @@ NAS. So:
    rclone 1.76 prints it as URL-safe base64 of `{"token":"<token JSON>"}`
    (older ones printed the JSON). It must never reach the page or a log.
 
-Tried on the VM on 2026-12-15 with Google and an app of one's own: the link
-led to Google, the pasted address gave a token.
+Tried on the VM on 2026-12-15 (rclone 1.76.1) with Google Drive and an app of
+one's own: ALL OK. The link led to Google, the pasted address gave a token
+with a refresh token; a backup, a change and a deletion left the old copies in
+versions/; deleting old versions ran; the encrypted copy showed only
+scrambled names in Drive and a 3 MB file came back the same.
 
 Google Drive gets the `drive.file` scope: EasyNAS sees only the files it
 made, not the rest of the account's Drive.
