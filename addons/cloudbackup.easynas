@@ -1,0 +1,11 @@
+<addon>
+ <name>cloudbackup</name>
+ <enable>true</enable>
+ <description>cloudbackup</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>storage</type>
+ <program>cloudbackup</program>
+ <service>easynas-cloudbackup.timer</service>
+ <icon>fa-cloud-arrow-up</icon>
+</addon>

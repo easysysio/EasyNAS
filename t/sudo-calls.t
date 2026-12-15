@@ -23,7 +23,7 @@ my $root = abs_path(dirname(__FILE__) . '/..');
 
 # The helpers: each checks its arguments itself.
 # (The same ones the sudoers rule names: t/sudoers.t.)
-my $HELPER = qr{/easynas/startup/(?:easynas-root|lxc-helper\.sh|mariadb-storage\.sh|jellyfin-helper\.sh)\b|\$ROOT_HELPER\b};
+my $HELPER = qr{/easynas/startup/(?:easynas-root|lxc-helper\.sh|mariadb-storage\.sh|jellyfin-helper\.sh|cloudbackup-helper\.sh)\b|\$ROOT_HELPER\b};
 
 my %count;
 find({ no_chdir => 1, wanted => sub {

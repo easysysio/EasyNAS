@@ -931,3 +931,8 @@ $TEXT{'fs_bad_disk'} = "Nieprawidłowy dysk.";
 $TEXT{'fs_unmounted_ok'} = "System plików odmontowany";
 $TEXT{'login_bad'} = "Nieprawidłowa nazwa użytkownika lub hasło";
 $TEXT{'login_no_admin'} = "Konto administratora nie jest jeszcze skonfigurowane. Dokończ konfigurację pierwszego uruchomienia na konsoli.";
+
+#### Cloud Backup (2.2.0) ####
+$TEXT{'about_cloudbackup'} = "Kopia w chmurze: kopie zapasowe woluminów w Google Drive, Box lub Dropbox, ze starszymi wersjami i opcjonalnym szyfrowaniem.";
+$TEXT{'dashboard_cloud_failed'} = "Kopia zapasowa w chmurze nie powiodła się.";
+$TEXT{'dashboard_cloud_open'} = "Otwórz Kopię w chmurze";

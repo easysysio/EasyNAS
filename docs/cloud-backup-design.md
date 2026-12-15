@@ -18,8 +18,8 @@ providers from the start, encryption optional.
   NAS before upload (rclone crypt), so the provider sees only scrambled names.
   The page says plainly: without the password, the backup can't be read, by
   anyone, EasyNAS included.
-- **Restore** a volume, or a dated version of it, into a new folder in a volume
-  (`restored-<date>`), never over files that are there.
+- **Restore** a volume, or a dated version of it, into a new volume next to it
+  (`<volume>-restored-<date>`), never over files that are there.
 - **Status** per job: last run, result, how much, next run; a failed job shows
   on the Dashboard. A log per job.
 - **Bandwidth limit** for uploads (optional).
@@ -38,15 +38,23 @@ Cloud layout, per job:
 A run:
 
 1. Take a read-only btrfs snapshot of the volume, so the backup is one moment
-   in time rather than files caught half-written.
+   in time rather than files caught half-written. It is in
+   `<fs>/.easynas-cloudbackup/<job>`, which only root can write in; the
+   Volumes page leaves out names starting with a dot.
 2. `rclone sync <snapshot> <remote>:.../current --backup-dir <remote>:.../versions/<now>`
    with `--bwlimit` when set.
-3. Delete versions older than the days kept (`rclone delete --min-age`,
-   then `rclone rmdirs`).
+3. Purge the `versions/<date>` folders older than the days kept, by the date
+   in their name. (Not `rclone delete --min-age`: a file's own date is when it
+   was last changed, so a file unchanged for years and replaced today would go
+   at once.)
 4. Remove the snapshot; write the status.
 
-With encryption, `<remote>` is a crypt remote over the provider's remote
-(`password` and `password2` from `rclone obscure`), so the same commands work.
+With encryption, `<remote>` is a crypt remote over the provider's remote, so
+the same commands work. It has a `password` (from `rclone obscure`) and no
+`password2`: a random salt kept only on the NAS would be lost with the NAS,
+and the backup with it. With the password alone, the backup opens on any
+computer with rclone. The crypt remote is given to rclone in its environment
+(`RCLONE_CONFIG_EASYNAS_CRYPT_*`), which no one else can read.
 
 ## 3. Signing in (the risky part; see tools/cloud-auth-spike.sh)
 
@@ -89,13 +97,16 @@ keys unless they fail the same way.
 
 ## 4. Where things are
 
-- `/etc/easynas/cloudbackup/rclone.conf` (root, 0600): the remotes, their
-  tokens, the obscured encryption passwords. rclone writes it when it renews
-  a token. On the config partition, so it survives a firmware update.
-- `/etc/easynas/cloudbackup/jobs.conf` (root, 0600): one line per job: name,
-  remote, filesystem/volume, schedule, days kept, bandwidth limit. Read line
-  by line and checked, never sourced.
-- `/var/lib/easynas/cloudbackup/<job>.status` and `<job>.log`.
+- `/etc/easynas/cloudbackup` (root, 0700; on the config partition, so it
+  survives a firmware update):
+  - `accounts/<id>.conf`: one account for rclone (`drive1`, `box1`...), with
+    its token. One file each, so that rclone renewing one account's token
+    never writes over another's.
+  - `jobs/<id>.conf`: one backup (`job1`...), key=value, read line by line
+    and checked again, never sourced; `jobs/<id>.key`, its obscured password.
+- `/var/lib/easynas/cloudbackup/<job>.status` (readable: the Dashboard reads
+  it) and `<job>.log` (root's).
+- Backups and restores run one at a time (a lock in `/run/easynas-cloudbackup`).
 - `easynas-cloudbackup.timer`, hourly, runs the jobs that are due;
   `easynas-cloudbackup@<job>.service` runs one (so "Back up now" and the timer
   never run the same job twice at once).
@@ -106,23 +117,30 @@ keys unless they fail the same way.
 argument, like the MariaDB and Jellyfin helpers:
 
 - `status`, `log <job>`
-- `auth-start <drive|box|dropbox> [<client id>]`, `auth-finish <query>`
-  (the client secret, if any, on standard input)
-- `remote-add <name> <provider>`; `remote-crypt <name>` with the password on
-  standard input, never as an argument; `remote-del <name>` (refused while a
-  job uses it)
-- `job-set <job> <remote> <fs>/<vol> <daily|weekly:<day>> <hour> <days> <bwlimit>`,
-  `job-del <job>` (the cloud copy stays), `run <job>`, `stop <job>`
-- `restore <job> current|<version> <fs>/<vol>`: into `<fs>/<vol>/restored-<date>`,
-  then given the volume's owner and group (the cloud keeps no owners).
+- `auth-start <drive|box|dropbox> [own]` (an own client ID and secret on
+  standard input), `auth-finish` (the pasted address on standard input),
+  `auth-cancel`
+- `account-del <id>` (refused while a backup uses it), `account-test <id>`;
+  the encryption password is given to `job-add` on standard input, never as
+  an argument
+- `job-add`, `job-set`, `job-del` (the cloud copy stays), `run`, `stop`,
+  `versions`, `log`; the full list is at the top of the script.
+- `restore <job> current|<version>`: into a new volume, `<vol>-restored-<date>`,
+  which only root can write in until it is done, then given the original
+  volume's owner, group and mode (the cloud keeps no owners). Never into a
+  volume someone else could change while root writes there.
 
 Factory reset removes `/etc/easynas/cloudbackup` and the status files; the
 cloud copies stay, and the page says so.
 
 ## 6. Open points
 
-- Box and Dropbox app keys: rclone's own, like Drive's, until there's a reason
-  to register EasyNAS's.
+- **EasyNAS's own Google app** (built in 2026-12, not registered yet). Until
+  it is, Google Drive with rclone's key is likely refused (rate limit), and
+  an admin needs their own key (Advanced). When it is registered, its client
+  ID and secret go into the helper as the default for Google Drive.
+- Box and Dropbox: rclone's keys, untried (the user has no account there).
+  Register EasyNAS's own if they refuse sign-ins the same way.
 - A volume shared over Samba/NFS while it's backed up: the snapshot covers it.
 - Later: more providers (OneDrive, S3, B2), a two-way sync clearly labeled as
   a sync, backing up the NAS's own settings.

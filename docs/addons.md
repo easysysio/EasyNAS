@@ -26,6 +26,58 @@ updates.
 | `fs-rsyncd` | rsync daemon |
 | `stg-iscsi` | iSCSI target |
 
+### Backup
+
+| Add-on | Provides |
+|---|---|
+| `stg-cloudbackup` | Volumes backed up to Google Drive, Box or Dropbox (from EasyNAS 2.2) |
+
+**Cloud Backup** (from EasyNAS 2.2) copies volumes to a cloud account, one way:
+the cloud copy follows the NAS, and nothing in the cloud ever changes the NAS
+except a restore you start. On its page:
+
+1. **Connect** an account: Google Drive, Box or Dropbox. *Open the sign-in
+   page*, sign in and allow EasyNAS access. Your browser then shows an error
+   page, because it is sent to `127.0.0.1` (your own computer, not the NAS):
+   that is expected. Copy the whole address from the browser's address bar,
+   paste it into the EasyNAS page and *Finish connecting*. Google Drive gives
+   EasyNAS access only to the files it makes itself.
+2. **Add a backup**: a volume, the account, when (every day or every week at an
+   hour you pick, or only when you ask), how many days to keep older versions,
+   and an upload limit if you want one.
+3. **Back up now** makes the first copy right away. A first backup can take
+   hours or days; Google Drive takes at most about 750 GB a day, and the next
+   backup continues where the last one stopped.
+
+In the account, each volume is in `EasyNAS/<the NAS's name>/<file system>/<volume>`:
+`current` holds the volume as it was at the last backup, and `versions/<date>`
+the files that backup changed or deleted, as they were before. Versions older
+than the days you chose are removed (0 keeps them for ever). Each backup is
+taken from a snapshot of the volume, so it is one moment in time.
+
+**Encryption** is optional, per backup. Files and their names are encrypted on
+the NAS before they are uploaded, so the provider cannot read them. Without the
+password nobody can read the backup, EasyNAS included: write it down and keep
+it away from the NAS. It is rclone's encryption, with the password and no
+second password (salt), so the backup can also be read on any computer with
+rclone.
+
+**Restore** puts a backup, or the files of one of its older versions, into a
+new volume next to the original, `<volume>-restored-<date>`, with the original
+volume's owner and permissions. Nothing on the NAS is overwritten: copy what
+you need, then delete the new volume.
+
+If a backup fails, the page and the Dashboard say so, with the reason; each
+backup has a log of its last run. Removing a backup or an account leaves the
+copies in the cloud; to withdraw EasyNAS's access completely, also remove it in
+the account's settings with the provider. A factory reset removes the accounts
+and backups from EasyNAS, not from the cloud.
+
+If the provider refuses the sign-in (for example Google says the app has
+reached its sign-in limit), use *Advanced: connect with your own app key*:
+create a *Desktop app* client with the provider (for Google: in the Google
+Cloud console, with the Google Drive API enabled) and enter its ID and secret.
+
 ### Media
 
 | Add-on | Provides |

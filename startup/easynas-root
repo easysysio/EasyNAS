@@ -521,7 +521,7 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
            firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
-           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl');
+           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -1446,6 +1446,8 @@ sub root_password_cmd {
 #     one at once), with the setup wizard's mark, the notice agreed to, the language, the port, the
 #     TLS certificate and key, and the scheduled jobs (firstboot.sh makes them
 #     again);
+#   - the cloud backups and their accounts are removed (the copies in the
+#     cloud stay);
 #   - every network interface goes back to DHCP, the update channel to stable.
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
@@ -1572,6 +1574,9 @@ sub reset_cmd {
   # check found stays: it is about the data, which stays too.
   unlink glob("$PREFIX/etc/easynas/checks/*.every");
   $try->('first-boot setup', bin('firstboot'));
+  # Cloud Backup's accounts (their tokens) and backups; the copies in the
+  # cloud stay.
+  $try->('cloud backups', bin('cloudbackup'), 'reset') if -x bin('cloudbackup');
 
   # Network: DHCP on every network card. Not on what is no card (no device
   # behind it): the containers' bridge has its own address. A card with no

@@ -1,0 +1,301 @@
+% layout 'default';
+
+% if ($result eq "fail") {
+<div class="alert alert-danger alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% }
+% if ($result eq "success") {
+<div class="alert alert-success alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% }
+% my $T = sub { $TEXT->{$_[0]} // $_[0] };
+% my $sched_text = sub {
+%  my $j = shift;
+%  return $T->('cloud_when_asked') if $j->{schedule} eq 'manual';
+%  my $at = sprintf('%02d:00', $j->{hour});
+%  return $j->{schedule} eq 'weekly' ? sprintf($T->('cloud_weekly_at'), $T->("cloud_day_$j->{day}"), $at) : sprintf($T->('cloud_daily_at'), $at);
+% };
+% my $label = sub {
+%  my $r = shift // ''; my %c = (ok => 'success', failed => 'danger', running => 'info', waiting => 'default', stopped => 'warning');
+%  return '' unless $c{$r};
+%  return Mojo::ByteStream->new(qq(<span class="label label-$c{$r}">) . Mojo::Util::xml_escape($T->("cloud_result_$r")) . '</span>');
+% };
+%# The schedule fields, for a new backup and for changing one.
+% my $schedule_fields = begin
+%  my $j = shift;
+     <div class="form-group">
+      <label for="cloud-schedule"><%= $T->('cloud_schedule') %></label>
+      <select class="form-control" name="schedule" id="cloud-schedule">
+%  for my $s (qw(daily weekly manual)) {
+       <option value="<%= $s %>"<%= $j->{schedule} eq $s ? ' selected' : '' %>><%= $T->("cloud_sched_$s") %></option>
+%  }
+      </select>
+     </div>
+     <div class="form-group form-inline">
+      <label for="cloud-day"><%= $T->('cloud_day') %></label>
+      <select class="form-control" name="day" id="cloud-day">
+%  for my $d (1 .. 6, 0) {
+       <option value="<%= $d %>"<%= $j->{day} == $d ? ' selected' : '' %>><%= $T->("cloud_day_$d") %></option>
+%  }
+      </select>
+      &nbsp; <label for="cloud-hour"><%= $T->('cloud_hour') %></label>
+      <select class="form-control" name="hour" id="cloud-hour">
+%  for my $h (0 .. 23) {
+       <option value="<%= $h %>"<%= $j->{hour} == $h ? ' selected' : '' %>><%= sprintf('%02d:00', $h) %></option>
+%  }
+      </select>
+      <p class="help-block"><%= $T->('cloud_day_help') %></p>
+     </div>
+     <div class="form-group">
+      <label for="cloud-keep"><%= $T->('cloud_keep') %></label>
+      <input type="number" class="form-control" name="keep" id="cloud-keep" min="0" max="3650" value="<%= $j->{keep} %>" style="max-width:10em">
+      <p class="help-block"><%= $T->('cloud_keep_help') %></p>
+     </div>
+     <div class="form-group">
+      <label for="cloud-bwlimit"><%= $T->('cloud_bwlimit') %></label>
+      <input type="number" class="form-control" name="bwlimit" id="cloud-bwlimit" min="0" max="10000" value="<%= $j->{bwlimit} %>" style="max-width:10em">
+      <p class="help-block"><%= $T->('cloud_bwlimit_help') %></p>
+     </div>
+% end
+<div class="row">
+ <div class="col-lg-10">
+  <div class="panel panel-default">
+   <div class="panel-heading">
+    <%= $T->($addon->{'description'}) %>
+   </div>
+   <div class="panel-body">
+% if ($view eq 'main') {
+    <p class="text-muted"><%= $T->('about_cloudbackup_long') %></p>
+%  if ($busy) {
+    <script>
+    // Asked for again, not reloaded: a reload would repeat a POST.
+    setTimeout(function () { location.replace(location.pathname); }, 10000);
+    </script>
+%  }
+%# ===== A sign-in waiting for the address the browser ended at =====
+%  if ($auth && $auth->{state} eq 'waiting') {
+    <div class="well" id="cloud-auth">
+     <h4><%= sprintf($T->('cloud_auth_title'), $providers->{$auth->{provider}} // $auth->{provider}) %></h4>
+     <ol>
+      <li><p><%= $T->('cloud_auth_step1') %></p>
+       <p><a class="btn btn-primary" id="cloud-auth-open" href="<%= $auth->{url} %>" target="_blank" rel="noopener noreferrer"><i class="fa fa-external-link"></i> <%= $T->('cloud_auth_open') %></a></p></li>
+      <li><p><%= $T->('cloud_auth_step2') %></p></li>
+      <li><p><%= $T->('cloud_auth_step3') %></p>
+       <form role="form" id="cloud-finish" method="post" action="/cloudbackup">
+        <input type="hidden" name="action" value="finish">
+        <div class="form-group">
+         <input type="text" class="form-control" name="back" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:53682/?state=...&amp;code=...">
+        </div>
+        <button type="submit" class="btn btn-primary"><%= $T->('cloud_auth_finish') %></button>
+       </form></li>
+     </ol>
+     <p class="text-muted"><%= $T->('cloud_auth_time') %></p>
+     <form role="form" method="post" action="/cloudbackup">
+      <input type="hidden" name="action" value="cancelauth">
+      <button type="submit" class="btn btn-default btn-sm"><%= $T->('cloud_cancel') %></button>
+     </form>
+    </div>
+%  } elsif ($auth) {
+    <div class="alert alert-warning" id="cloud-auth-ended"><%= $T->('cloud_auth_ended') %>
+     <form role="form" method="post" action="/cloudbackup" style="display:inline">
+      <input type="hidden" name="action" value="cancelauth">
+      <button type="submit" class="btn btn-default btn-xs"><%= $T->('cloud_close') %></button>
+     </form></div>
+%  }
+%# ===== Accounts =====
+    <h4><%= $T->('cloud_accounts') %></h4>
+%  if (@$accounts) {
+    <table class="table table-condensed" id="cloud-accounts">
+     <thead><tr><th><%= $T->('cloud_account') %></th><th><%= $T->('cloud_connected_on') %></th><th></th></tr></thead>
+     <tbody>
+%   for my $a (@$accounts) {
+      <tr><td><%= $a->{name} %>
+%    if ($a->{ownkey}) {
+        <span class="label label-default"><%= $T->('cloud_own_key') %></span>
+%    }
+       </td><td><%= $when->($a->{added}) %></td>
+       <td class="text-right">
+        <form role="form" method="post" action="/cloudbackup" style="display:inline">
+         <input type="hidden" name="action" value="testaccount"><input type="hidden" name="account" value="<%= $a->{id} %>">
+         <button type="submit" class="btn btn-default btn-xs"><%= $T->('cloud_test') %></button>
+        </form>
+        <form role="form" method="post" action="/cloudbackup" style="display:inline" onsubmit="return confirm('<%= $T->('cloud_account_delete_q') %>')">
+         <input type="hidden" name="action" value="delaccount"><input type="hidden" name="account" value="<%= $a->{id} %>">
+         <button type="submit" class="btn btn-danger btn-xs"><%= $T->('cloud_remove') %></button>
+        </form>
+       </td></tr>
+%   }
+     </tbody>
+    </table>
+%  } else {
+    <p id="cloud-no-accounts"><%= $T->('cloud_no_accounts') %></p>
+%  }
+%  unless ($auth && $auth->{state} eq 'waiting') {
+    <form role="form" id="cloud-connect" method="post" action="/cloudbackup">
+     <input type="hidden" name="action" value="connect">
+%   for my $p (qw(drive box dropbox)) {
+     <button type="submit" class="btn btn-default" name="provider" value="<%= $p %>"><i class="fa fa-plus"></i> <%= sprintf($T->('cloud_connect'), $providers->{$p}) %></button>
+%   }
+    </form>
+    <p><a data-toggle="collapse" href="#cloud-advanced"><%= $T->('cloud_advanced') %></a></p>
+    <div class="collapse" id="cloud-advanced">
+     <p class="help-block"><%= $T->('cloud_own_key_help') %></p>
+     <form role="form" id="cloud-connect-own" method="post" action="/cloudbackup">
+      <input type="hidden" name="action" value="connect"><input type="hidden" name="own" value="1">
+      <div class="form-group"><label for="cloud-own-provider"><%= $T->('cloud_provider') %></label>
+       <select class="form-control" name="provider" id="cloud-own-provider" style="max-width:15em">
+%   for my $p (qw(drive box dropbox)) {
+        <option value="<%= $p %>"><%= $providers->{$p} %></option>
+%   }
+       </select></div>
+      <div class="form-group"><label for="cloud-client-id"><%= $T->('cloud_client_id') %></label>
+       <input type="text" class="form-control" name="client_id" id="cloud-client-id" autocomplete="off" spellcheck="false"></div>
+      <div class="form-group"><label for="cloud-client-secret"><%= $T->('cloud_client_secret') %></label>
+       <input type="password" class="form-control" name="client_secret" id="cloud-client-secret" autocomplete="off"></div>
+      <button type="submit" class="btn btn-default"><%= $T->('cloud_connect_own') %></button>
+     </form>
+    </div>
+%  }
+    <hr>
+%# ===== Backups =====
+    <h4><%= $T->('cloud_backups') %></h4>
+%  if (@$jobs) {
+    <table class="table table-condensed" id="cloud-jobs">
+     <thead><tr><th><%= $T->('cloud_volume') %></th><th><%= $T->('cloud_account') %></th><th><%= $T->('cloud_schedule') %></th>
+      <th><%= $T->('cloud_last') %></th><th><%= $T->('cloud_next') %></th><th></th></tr></thead>
+     <tbody>
+%   for my $j (@$jobs) {
+%    my $r = $j->{run} // {};
+%    my $going = ($r->{result} // '') =~ /^(?:waiting|running)$/;
+      <tr id="cloud-job-<%= $j->{id} %>"><td><%= $j->{volume} %>
+%    if ($j->{encrypt}) {
+        <i class="fa fa-lock" title="<%= $T->('cloud_encrypted') %>"></i>
+%    }
+       </td>
+       <td><%= $j->{account_name} %></td>
+       <td><%= $sched_text->($j) %><br><small class="text-muted"><%= $j->{keep} ? sprintf($T->('cloud_keep_days'), $j->{keep}) : $T->('cloud_keep_forever') %></small></td>
+       <td class="cloud-last"><%= $label->($r->{result}) %>
+%    if (($r->{result} // '') eq 'running' && $j->{progress}) {
+        <br><small><%= $j->{progress} %></small>
+%    } elsif ($r->{result}) {
+        <small><%= $when->($r->{end} || $r->{start}) %></small>
+%     if (($r->{result} // '') eq 'ok' && ($r->{what} // '') ne '') {
+        <br><small class="text-muted"><%= $r->{what} =~ s/,.*//r %></small>
+%     }
+%     if (($r->{result} // '') eq 'failed' && ($r->{error} // '') ne '') {
+        <br><small class="text-danger"><%= $r->{error} %></small>
+%     }
+%    } else {
+        <small class="text-muted"><%= $T->('cloud_never') %></small>
+%    }
+%    if (my $rs = $j->{restore}) {
+        <br><small><%= $T->('cloud_restore_into') %> <%= $rs->{what} %>: </small><%= $label->($rs->{result}) %>
+%     if (($rs->{result} // '') eq 'failed' && ($rs->{error} // '') ne '') {
+        <small class="text-danger"><%= $rs->{error} %></small>
+%     }
+%    }
+       </td>
+       <td><%= $j->{next} ? $when->($j->{next}) : '' %></td>
+       <td class="text-right" style="white-space:nowrap">
+        <form role="form" method="post" action="/cloudbackup" style="display:inline">
+         <input type="hidden" name="job" value="<%= $j->{id} %>">
+%    if ($going) {
+         <button type="submit" class="btn btn-warning btn-xs" name="action" value="stop"><%= $T->('cloud_stop') %></button>
+%    } else {
+         <button type="submit" class="btn btn-primary btn-xs" name="action" value="run"><%= $T->('cloud_run') %></button>
+%    }
+        </form>
+        <a class="btn btn-default btn-xs" href="?action=editmenu&job=<%= $j->{id} %>"><%= $T->('cloud_edit') %></a>
+        <a class="btn btn-default btn-xs" href="?action=restoremenu&job=<%= $j->{id} %>"><%= $T->('cloud_restore') %></a>
+        <a class="btn btn-default btn-xs" href="?action=logmenu&job=<%= $j->{id} %>"><%= $T->('cloud_log') %></a>
+        <form role="form" method="post" action="/cloudbackup" style="display:inline" onsubmit="return confirm('<%= $T->('cloud_delete_q') %>')">
+         <input type="hidden" name="action" value="deljob"><input type="hidden" name="job" value="<%= $j->{id} %>">
+         <button type="submit" class="btn btn-danger btn-xs"><%= $T->('cloud_remove') %></button>
+        </form>
+       </td></tr>
+%   }
+     </tbody>
+    </table>
+%  } else {
+    <p id="cloud-no-jobs"><%= $T->('cloud_no_backups') %></p>
+%  }
+%# ===== A new backup =====
+%  if (!@$accounts) {
+%  } elsif (!@$volumes) {
+    <p id="cloud-no-volumes"><%= $T->('cloud_no_volumes') %> <a href="/volume"><%= $T->('cloud_volumes_page') %></a></p>
+%  } else {
+    <hr>
+    <h4><%= $T->('cloud_new_backup') %></h4>
+    <form role="form" id="cloud-add" method="post" action="/cloudbackup" autocomplete="off">
+     <input type="hidden" name="action" value="addjob">
+     <div class="form-group">
+      <label for="cloud-volume"><%= $T->('cloud_volume') %></label>
+      <select class="form-control" name="volume" id="cloud-volume">
+%   for my $v (@$volumes) {
+       <option value="<%= $v %>"><%= $v %></option>
+%   }
+      </select>
+     </div>
+     <div class="form-group">
+      <label for="cloud-account"><%= $T->('cloud_to_account') %></label>
+      <select class="form-control" name="account" id="cloud-account">
+%   for my $a (@$accounts) {
+       <option value="<%= $a->{id} %>"><%= $a->{name} %></option>
+%   }
+      </select>
+     </div>
+     <%= $schedule_fields->({ schedule => 'daily', day => 0, hour => 2, keep => 30, bwlimit => 0 }) %>
+     <div class="checkbox"><label><input type="checkbox" name="encrypt" value="1" id="cloud-encrypt"
+       onchange="document.getElementById('cloud-password').style.display = this.checked ? '' : 'none'"> <%= $T->('cloud_encrypt') %></label></div>
+     <div id="cloud-password" style="display:none">
+      <div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i> <%= $T->('cloud_encrypt_warning') %></div>
+      <div class="form-group"><label for="cloud-pw"><%= $T->('cloud_password') %></label>
+       <input type="password" class="form-control" name="password" id="cloud-pw" autocomplete="new-password"></div>
+      <div class="form-group"><label for="cloud-pw2"><%= $T->('cloud_password_again') %></label>
+       <input type="password" class="form-control" name="password2" id="cloud-pw2" autocomplete="new-password"></div>
+     </div>
+     <button type="submit" class="btn btn-primary"><i class="fa fa-cloud-arrow-up"></i> <%= $T->('cloud_add') %></button>
+    </form>
+%  }
+% } elsif ($view eq 'edit') {
+%# ===== Changing a backup =====
+    <h4><%= $job->{volume} %> &rarr; <%= $job->{account_name} %></h4>
+    <form role="form" id="cloud-edit" method="post" action="/cloudbackup">
+     <input type="hidden" name="action" value="setjob"><input type="hidden" name="job" value="<%= $job->{id} %>">
+     <%= $schedule_fields->($job) %>
+     <button type="submit" class="btn btn-primary"><%= $T->('cloud_save') %></button>
+     <a class="btn btn-default" href="/cloudbackup"><%= $T->('cloud_back') %></a>
+    </form>
+% } elsif ($view eq 'restore') {
+%# ===== Restoring =====
+    <h4><%= $T->('cloud_restore') %>: <%= $job->{volume} %> &larr; <%= $job->{account_name} %></h4>
+    <p><%= $T->('cloud_restore_help') %></p>
+    <form role="form" id="cloud-restore" method="post" action="/cloudbackup">
+     <input type="hidden" name="action" value="restore"><input type="hidden" name="job" value="<%= $job->{id} %>">
+     <div class="form-group">
+      <label for="cloud-from"><%= $T->('cloud_restore_from') %></label>
+      <select class="form-control" name="from" id="cloud-from">
+       <option value="current"><%= $T->('cloud_latest') %></option>
+%  for my $v (@{$versions // []}) {
+       <option value="<%= $v %>"><%= sprintf($T->('cloud_version_of'), $v =~ s/^(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)\d\d$/$1 $2:$3/r) %></option>
+%  }
+      </select>
+      <p class="help-block"><%= $T->('cloud_versions_help') %></p>
+     </div>
+     <button type="submit" class="btn btn-primary"><%= $T->('cloud_restore_start') %></button>
+     <a class="btn btn-default" href="/cloudbackup"><%= $T->('cloud_back') %></a>
+    </form>
+% } elsif ($view eq 'log') {
+%# ===== The log of the last run =====
+    <h4><%= $T->($which eq 'restore' ? 'cloud_log_restore' : 'cloud_log_backup') %>: <%= $job->{volume} %> &rarr; <%= $job->{account_name} %></h4>
+    <p>
+     <a class="btn btn-default btn-xs" href="?action=logmenu&job=<%= $job->{id} %>"><%= $T->('cloud_log_backup') %></a>
+     <a class="btn btn-default btn-xs" href="?action=logmenu&job=<%= $job->{id} %>&which=restore"><%= $T->('cloud_log_restore') %></a>
+    </p>
+    <pre id="cloud-log" style="max-height:30em;overflow:auto"><%= $log ne '' ? $log : $T->('cloud_log_empty') %></pre>
+    <a class="btn btn-default" href="/cloudbackup"><%= $T->('cloud_back') %></a>
+% }
+   </div>
+  </div>
+ </div>
+</div>

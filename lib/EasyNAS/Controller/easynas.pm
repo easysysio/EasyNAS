@@ -1435,7 +1435,10 @@ sub vol_info
       @vol_info=split(' ',$_);
       $vol=$vol_info[8];
       $id=$vol_info[1];
-      if (defined $vol && $vol ne "@") {
+      # Not "@", nor what is kept under a name starting with a dot (the
+      # snapshot a cloud backup runs from, in .easynas-cloudbackup): no
+      # volume can be called that.
+      if (defined $vol && $vol ne "@" && $vol !~ m{(?:^|/)\.}) {
        $du = root_query('du',$fs,$vol);
        ($size,undef) = split(" ",$du);
        $volumes{$fs."/".$vol}=[$id,$vol,$fs,$size];

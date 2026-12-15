@@ -21,6 +21,7 @@ my %addon_icon = (
  lxc     => "fa-desktop",           mariadb => "fa-database",
  radius  => "fa-circle",            iscsi  => "fa-external-link",
  phpmyadmin => "fa-table",          jellyfin => "fa-film",
+ cloudbackup => "fa-cloud-arrow-up",
 );
 
 # Flag per language add-on, keyed by its package name (easynas-lang-<name>).

@@ -308,6 +308,17 @@ unlike calls(), qr/^mount/m, '...nor mounted';
     ->element_exists_not('tr.warning')->content_unlike(qr/Copies missing/, 'restored: no longer');
 }
 
+# ---- a cloud backup that failed shows on the dashboard
+{
+  my $cs = $tmp->child('cloudstate')->make_path;
+  local $EasyNAS::Controller::Dashboard::CLOUD_STATE = "$cs";
+  put("$cs/job1.status", "result=ok\nstart=1\n");
+  $t->get_ok('/')->status_is(200)->element_exists_not('#dashboard-cloud-failed', 'cloud backups that went well: nothing on the dashboard');
+  put("$cs/job2.status", "result=failed\nstart=1\nerror=x\n");
+  put("$cs/job3.log", "result=failed\n");
+  $t->get_ok('/')->element_exists('#dashboard-cloud-failed a[href="/cloudbackup"]', 'one that failed: the dashboard says so, with the way there');
+}
+
 # ---- every page the menu and the router know
 my %addons = do { package Pages; easynas->import; get_addons() };
 my %src;                                              # program => its controller

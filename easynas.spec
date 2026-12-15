@@ -43,6 +43,8 @@ Provides:       easynas(user-layout)
 Provides:       easynas(lxc-helper) = 7
 # jellyfin-helper.sh, which the sudoers rule below names
 Provides:       easynas(jellyfin-helper) = 2
+# cloudbackup-helper.sh (the Cloud Backup add-on's root side), which the sudoers rule names
+Provides:       easynas(cloudbackup-helper) = 1
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -99,7 +101,7 @@ cp easy_n_a_s.yml %{buildroot}/easynas/
 # no wildcards. A command with no arguments listed takes any (the helpers
 # check them); t/sudoers.t holds this rule to that.
 cat > %{buildroot}/etc/sudoers.d/easynas << 'EOF'
-easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh
+easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh, /easynas/startup/cloudbackup-helper.sh
 EOF
 chmod 440 %{buildroot}/etc/sudoers.d/easynas
 
@@ -132,6 +134,7 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-srv-mariadb" summary="MariaDB addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-phpmyadmin" summary="phpMyAdmin addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-radius" summary="Radius addon for EasyNAS" kind="package"/>
+<solvable status="not-installed" name="easynas-stg-cloudbackup" summary="Cloud Backup addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-stg-iscsi" summary="iSCSI Initiator addon for EasyNAS" kind="package"/>
 </solvable-list>
 </search-result>
@@ -471,6 +474,47 @@ RestartSec=30
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# Cloud Backup: every hour, start the backups that are due (cloudbackup-helper.sh
+# due), each in its own unit, one at a time. A backup that was due while the
+# NAS was off runs at the next check.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-cloudbackup.timer << 'EOF'
+[Unit]
+Description=EasyNAS cloud backups: hourly check for backups that are due
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-cloudbackup.service << 'EOF'
+[Unit]
+Description=EasyNAS cloud backups that are due
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/cloudbackup-helper.sh due
+EOF
+
+# One backup. Stopping it sends the helper SIGTERM, which stops rclone, removes
+# the snapshot and notes that it was stopped.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-cloudbackup@.service << 'EOF'
+[Unit]
+Description=EasyNAS cloud backup %i
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/easynas/startup/cloudbackup-helper.sh job-run %i
+KillMode=mixed
+TimeoutStopSec=60
+Nice=10
+IOSchedulingClass=idle
 EOF
 
 # pure-ftpd, from its config file by pure-config.pl, in the foreground
@@ -1119,6 +1163,51 @@ if [ "$1" = 0 ] ; then
 fi
 
 
+#### Cloud Backup ####
+# Volumes to Google Drive, Box or Dropbox with rclone; the root side is
+# startup/cloudbackup-helper.sh (in the core, which sudoers names).
+%package        stg-cloudbackup
+Version:        %{version}
+Release:        1
+Summary:        Cloud Backup addon for EasyNAS
+Group:          easynas/addon
+Requires:       easynas >= %{version}
+Requires:       easynas(cloudbackup-helper) >= 1
+Requires:       rclone
+Requires:       curl
+
+%description stg-cloudbackup
+Cloud Backup for EasyNAS: volumes backed up to Google Drive, Box or Dropbox,
+one way, with older versions kept and optional encryption.
+
+%files stg-cloudbackup
+/easynas/addons/cloudbackup.easynas
+/easynas/lib/EasyNAS/Controller/cloudbackup.pm
+/easynas/templates/easynas/cloudbackup.html.ep
+/easynas/lang/en-en/lang_english_cloudbackup.pl
+/easynas/lang/de-de/lang_german_cloudbackup.pl
+/easynas/lang/pt-br/lang_brazilian_portuguese_cloudbackup.pl
+/easynas/lang/zh-cn/lang_chinese_cloudbackup.pl
+/easynas/lang/pl-pl/lang_polish_cloudbackup.pl
+/usr/lib/systemd/system/easynas-cloudbackup.timer
+/usr/lib/systemd/system/easynas-cloudbackup.service
+/usr/lib/systemd/system/easynas-cloudbackup@.service
+
+%post stg-cloudbackup
+/easynas/startup/conf-perms.sh || :
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+/usr/bin/systemctl enable easynas-cloudbackup.timer 2>/dev/null || true
+[ ! -d /run/systemd/system ] || /usr/bin/systemctl start easynas-cloudbackup.timer 2>/dev/null || true
+
+%preun stg-cloudbackup
+# On final removal (not upgrade): nothing left running. The accounts and the
+# backups' settings stay in /etc/easynas/cloudbackup, the copies in the cloud.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-cloudbackup.timer 2>/dev/null || true
+  /usr/bin/systemctl stop 'easynas-cloudbackup@*.service' 'easynas-cloudbackup-restore-*.service' easynas-cloudbackup-auth.service 2>/dev/null || true
+fi
+
+
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
@@ -1267,7 +1356,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        18
+Release:        19
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1283,7 +1372,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        18
+Release:        19
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1299,7 +1388,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        18
+Release:        19
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1315,7 +1404,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        18
+Release:        19
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

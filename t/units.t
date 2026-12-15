@@ -34,7 +34,7 @@ for my $f (sort glob("$root/addons/*.easynas")) {
   my ($name) = $x =~ m{<name>\s*([^<\s]+)\s*</name>} or next;
   my ($svc)  = $x =~ m{<service>\s*([^<\s]*)\s*</service>};
   next unless defined $svc && length $svc;
-  $svc .= '.service' unless $svc =~ /\.(service|socket)$/;
+  $svc .= '.service' unless $svc =~ /\.(service|socket|timer)$/;
   ok $shipped{$svc} || $distro{$svc}, "$name: $svc is shipped or the distro's";
   if ($shipped{$svc}) {
     ok $listed{$svc}, "$name: $svc is in a %files list";
@@ -47,7 +47,10 @@ for my $f (sort glob("$root/addons/*.easynas")) {
 for my $u (sort grep { exists $config_of{$_} || $_ eq 'easynas-tftp.socket' } keys %shipped) {
   my $t = $shipped{$u};
   like $t, qr/^\[(?:Unit|Socket)\]$/m, "$u has sections";
-  if ($u =~ /\.service$/) {
+  if ($u =~ /^(.*)\.timer$/) {
+    like $t, qr/^\[Timer\]\n(?:.*\n)*?OnCalendar=\S+/m, "$u has a [Timer] with a calendar";
+    ok $shipped{"$1.service"} && $listed{"$1.service"}, "...and starts $1.service, which is shipped";
+  } elsif ($u =~ /\.service$/) {
     like $t, qr{^\[Service\]$}m, "$u has a [Service]";
     my @start = $t =~ m{^ExecStart=(.*)$}mg;
     is scalar(@start), 1, "$u has one ExecStart";

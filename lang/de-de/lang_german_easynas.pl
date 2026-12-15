@@ -931,3 +931,8 @@ $TEXT{'fs_bad_disk'} = "Ungültiger Datenträger.";
 $TEXT{'fs_unmounted_ok'} = "Dateisystem ausgehängt";
 $TEXT{'login_bad'} = "Falscher Benutzername oder falsches Passwort";
 $TEXT{'login_no_admin'} = "Das Administratorkonto ist noch nicht eingerichtet. Schließen Sie die Ersteinrichtung an der Konsole ab.";
+
+#### Cloud Backup (2.2.0) ####
+$TEXT{'about_cloudbackup'} = "Cloud-Sicherung: Volumes in Google Drive, Box oder Dropbox sichern, mit älteren Versionen und wahlweise verschlüsselt.";
+$TEXT{'dashboard_cloud_failed'} = "Eine Cloud-Sicherung ist fehlgeschlagen.";
+$TEXT{'dashboard_cloud_open'} = "Cloud-Sicherung öffnen";

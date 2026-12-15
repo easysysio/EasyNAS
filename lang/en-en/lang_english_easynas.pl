@@ -937,3 +937,8 @@ $TEXT{'fs_bad_disk'} = "Invalid disk.";
 $TEXT{'fs_unmounted_ok'} = "File system unmounted";
 $TEXT{'login_bad'} = "Wrong user name or password";
 $TEXT{'login_no_admin'} = "The administrator account is not set up yet. Finish the first-boot setup on the console.";
+
+#### Cloud Backup (2.2.0) ####
+$TEXT{'about_cloudbackup'} = "Cloud backup: back up volumes to Google Drive, Box or Dropbox, with older versions kept and optional encryption.";
+$TEXT{'dashboard_cloud_failed'} = "A cloud backup failed.";
+$TEXT{'dashboard_cloud_open'} = "Open Cloud Backup";

@@ -4,6 +4,22 @@ use Mojo::Base 'Mojolicious::Controller', -signatures;
 use XML::LibXML;
 use easynas;
 
+# Where the Cloud Backup add-on notes how each backup last went (its
+# <job>.status files hold no secrets; the tests point this elsewhere).
+our $CLOUD_STATE = '/var/lib/easynas/cloudbackup';
+
+# How many cloud backups failed the last time they ran.
+sub cloud_failed {
+  my $n = 0;
+  opendir(my $dh, $CLOUD_STATE) or return 0;
+  for my $f (grep { /^job[1-9][0-9]{0,2}\.status$/ } readdir $dh) {
+    open(my $fh, '<', "$CLOUD_STATE/$f") or next;
+    while (<$fh>) { if (/^result=failed$/) { $n++; last } }
+    close $fh;
+  }
+  closedir $dh;
+  return $n;
+}
 
 sub view ($self) {
   if (!($self->session('is_auth'))) {
@@ -54,6 +70,7 @@ sub view ($self) {
 		missing_update => $missing_update,
 		update_count => get_update_count(),
 		addons =>\%addons,
+		cloud_failed => ($addons{cloudbackup} ? cloud_failed() : 0),
 		filesystems => \%fs,
 		disks => \%disks,
 		cpu => \%cpu,

@@ -931,3 +931,8 @@ $TEXT{'fs_bad_disk'} = "无效的磁盘。";
 $TEXT{'fs_unmounted_ok'} = "文件系统已卸载";
 $TEXT{'login_bad'} = "用户名或密码错误";
 $TEXT{'login_no_admin'} = "管理员账户尚未设置。请在控制台完成首次启动设置。";
+
+#### Cloud Backup (2.2.0) ####
+$TEXT{'about_cloudbackup'} = "云备份：将卷备份到 Google Drive、Box 或 Dropbox，保留旧版本，可选加密。";
+$TEXT{'dashboard_cloud_failed'} = "有云备份失败。";
+$TEXT{'dashboard_cloud_open'} = "打开云备份";
