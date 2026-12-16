@@ -224,4 +224,32 @@ for my $bad (['0', 'GB'], ['-1', 'GB'], ['1e3', 'GB'], ['10', 'PB'], ['ten', 'GB
 $t->post_ok('/volume' => form => { action => 'savelimit', fs => 'ROOT', vol => 'data', limit => 1, unit => 'GB' })->element_exists('.alert-danger');
 is_deeply \@easynas::DID, [], 'not on the system';
 
+# ...and when a volume is made
+{
+  no warnings 'redefine';
+  *EasyNAS::Controller::Volume::fs_info = sub { (ROOT => [], pool => [], cold => []) };
+  *EasyNAS::Controller::Volume::mounted = sub { 'Mounted' };
+}
+$t->get_ok('/volume?action=createvolmenu')->status_is(200)
+  ->element_exists('#vol-create-limit input[name=limit]', 'a new volume: a size limit');
+is_deeply $t->tx->res->dom->find('#vol-create-fs option')->map(sub { $_->text . ($_->attr('data-quota') ? '+' : '') })->to_array,
+  ['cold', 'pool+'], '...only where quotas are on (pool, not cold)';
+my %new = (action => 'createvol', fs => 'pool', name => 'new', user => 'alice', group => 'users',
+           user_perm => 'read&write', group_perm => 'read', others_perm => 'deny');
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { %new, limit => '20', unit => 'GB' })->element_exists('.alert-success');
+is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new alice users 750)], ['vol', 'limit', 'pool', 'new', 20 * 1024**3]],
+  'made with its limit';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { %new, limit => '' })->element_exists('.alert-success');
+is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new alice users 750)]], '...or none';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { %new, limit => 'lots', unit => 'GB' })->text_like('.alert-danger' => qr/number above 0/);
+is_deeply \@easynas::DID, [], 'a limit that is none: nothing made';
+{
+  no warnings 'redefine';
+  *EasyNAS::Controller::Volume::fs_quotas = sub { undef };
+}
+$t->get_ok('/volume?action=createvolmenu')->status_is(200)->element_exists_not('#vol-create-limit', 'no quotas anywhere: no limit offered');
+
 done_testing;

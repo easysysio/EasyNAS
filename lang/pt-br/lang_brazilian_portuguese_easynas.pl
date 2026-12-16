@@ -978,6 +978,7 @@ $TEXT{'vol_limit_needs_quota'} = "Limites de tamanho precisam das cotas ativadas
 $TEXT{'vol_limit_none_ph'} = "Sem limite";
 $TEXT{'vol_limit_counted'} = "Contado agora: %s.";
 $TEXT{'vol_limit_help'} = "Quando o volume atinge o limite, nada mais pode ser gravado nele. Deixe o campo vazio para não ter limite. Se as cotas foram ativadas quando o sistema de arquivos já tinha arquivos, esses não são contados.";
+$TEXT{'vol_limit_create_help'} = "Quando o volume atinge o limite, nada mais pode ser gravado nele. Deixe vazio para não ter limite; ele pode ser definido depois na página de configurações do volume.";
 $TEXT{'vol_limit_bad'} = "O limite de tamanho deve ser um número maior que 0, como 500 ou 1.5.";
 $TEXT{'vol_limit_failed'} = "O limite de tamanho não foi salvo.";
 $TEXT{'vol_limit_none'} = "O volume agora não tem limite de tamanho.";

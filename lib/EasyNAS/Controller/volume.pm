@@ -59,6 +59,17 @@ sub quota_of {
   return (defined $id && $q->{$id}) ? $q->{$id} : [0, undef];
 }
 my %UNIT = (GB => 1024**3, TB => 1024**4);
+# A size limit as typed ("1.5", "2,5", or empty for none) in bytes, or
+# "none"; undef when it is not a size.
+sub limit_bytes {
+  my ($n,$unit)=@_;
+  $n //= '';
+  $n =~ s/^\s+|\s+$//g;
+  $n =~ s/,/./;
+  return 'none' if $n eq '';
+  return undef if $n !~ /^\d{1,6}(?:\.\d{1,3})?$/ || !$UNIT{$unit // ''} || $n <= 0;
+  return int($n*$UNIT{$unit});
+}
 
 # Who a volume can belong to: the NAS's users or groups, then root, which the
 # add-ons that run as root need (containers, MariaDB, iSCSI targets).
@@ -126,8 +137,11 @@ sub view ($self) {
    my %fs=fs_info();
    
    if (keys %fs) {
+    # Those with quotas: a new volume there can be given a size limit.
+    my %quotas=map { $_ => 1 } grep { $_ ne "ROOT" && /^$FS_RE$/ && (mounted($_) // "") eq "Mounted" && fs_quotas("$mount_dir/$_") } keys %fs;
     $self->stash(users => owners(%users),
 	        groups => owners(%groups),
+		quota_fs => \%quotas,
 		filesystems => \%fs);
     $self->render(template => 'easynas/volume_create');
     return;
@@ -309,6 +323,14 @@ sub createvol($self) {
   $msg=$TEXT{'vol_bad_name'} || "A volume name has letters, digits, '.', '_' and '-', and starts with a letter, digit or '_'.";
   return;
  }
+ # Its size limit, if any: checked before anything is made.
+ my $limit=limit_bytes($self->param("limit"),$self->param("unit") // 'GB');
+ if (!defined $limit)
+ {
+  $result="fail";
+  $msg=$TEXT{'vol_limit_bad'};
+  return;
+ }
  $user  = "root" if (!defined $user  || $user  eq "");
  $group = "root" if (!defined $group || $group eq "");
  # (defined: they give the account's number here, and root's is 0.)
@@ -357,6 +379,12 @@ sub createvol($self) {
    write_log("volume","INFO","volume $fs/$vol created");
    $result="success";
    $msg=$TEXT{'vol_created'};
+   if ($limit ne 'none')
+   {
+    ($ok,$out)=root_do('vol','limit',$fs,$vol,$limit);
+    write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: $limit bytes".($ok ? "" : ": not set: $out"));
+    $msg.=" ".$TEXT{'vol_limit_failed'} unless $ok;
+   }
 
  }
  return;
@@ -484,20 +512,13 @@ sub save_limit {
   $result="fail"; $msg=$TEXT{'vol_bad_name'};
   return 0;
  }
- my $n=$self->param('limit') // '';
- my $unit=$self->param('unit') // 'GB';
- $n =~ s/^\s+|\s+$//g;
- $n =~ s/,/./;
- my $bytes='none';
- if ($n ne '') {
-  if ($n !~ /^\d{1,6}(?:\.\d{1,3})?$/ || !$UNIT{$unit} || $n <= 0) {
-   $result="fail"; $msg=$TEXT{'vol_limit_bad'};
-   return 1;
-  }
-  $bytes=int($n*$UNIT{$unit});
+ my $bytes=limit_bytes($self->param('limit'),$self->param('unit') // 'GB');
+ if (!defined $bytes) {
+  $result="fail"; $msg=$TEXT{'vol_limit_bad'};
+  return 1;
  }
  my ($ok,$out)=root_do('vol','limit',$fs,$vol,$bytes);
- write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: ".($bytes eq 'none' ? 'none' : "$n $unit").($ok ? "" : ": not set: $out"));
+ write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: ".($bytes eq 'none' ? 'none' : "$bytes bytes").($ok ? "" : ": not set: $out"));
  $result=$ok ? "success" : "fail";
  $msg=$TEXT{!$ok ? 'vol_limit_failed' : $bytes eq 'none' ? 'vol_limit_none' : 'vol_limit_saved'};
  return 1;

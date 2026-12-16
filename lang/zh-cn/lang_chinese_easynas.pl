@@ -978,6 +978,7 @@ $TEXT{'vol_limit_needs_quota'} = "大小上限需要在文件系统 %s 上开启
 $TEXT{'vol_limit_none_ph'} = "无上限";
 $TEXT{'vol_limit_counted'} = "当前统计：%s。";
 $TEXT{'vol_limit_help'} = "卷达到上限后，将无法再写入。留空表示无上限。如果开启配额时文件系统中已有文件，这些文件不会被统计。";
+$TEXT{'vol_limit_create_help'} = "卷达到上限后，将无法再写入。留空表示无上限；之后也可以在该卷的设置页面中设置。";
 $TEXT{'vol_limit_bad'} = "大小上限应为大于 0 的数字，例如 500 或 1.5。";
 $TEXT{'vol_limit_failed'} = "大小上限未保存。";
 $TEXT{'vol_limit_none'} = "该卷现在没有大小上限。";

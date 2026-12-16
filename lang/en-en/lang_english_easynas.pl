@@ -984,6 +984,7 @@ $TEXT{'vol_limit_needs_quota'} = "Size limits need quotas on the file system %s:
 $TEXT{'vol_limit_none_ph'} = "No limit";
 $TEXT{'vol_limit_counted'} = "Counted now: %s.";
 $TEXT{'vol_limit_help'} = "When the volume reaches its limit, nothing more can be written to it. Leave the box empty for no limit. If quotas were turned on when the file system held files already, those are not counted.";
+$TEXT{'vol_limit_create_help'} = "When the volume reaches it, nothing more can be written to it. Leave it empty for no limit; it can be set later on the volume's settings page.";
 $TEXT{'vol_limit_bad'} = "The size limit should be a number above 0, such as 500 or 1.5.";
 $TEXT{'vol_limit_failed'} = "The size limit was not saved.";
 $TEXT{'vol_limit_none'} = "The volume has no size limit now.";

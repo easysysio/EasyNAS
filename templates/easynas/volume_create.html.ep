@@ -15,14 +15,25 @@
          </div>
 	 <div class="form-group">
            <label><%= ($TEXT->{'vol_filesystem'}) %></label>
-	   <select name="fs" class="form-control">
-           % foreach my $fs (keys (%$filesystems)) {
+	   <select name="fs" class="form-control" id="vol-create-fs">
+           % foreach my $fs (sort keys (%$filesystems)) {
              % if ($fs ne "ROOT") {
-	      <option><%= $fs %></option>
+	      <option<%== $quota_fs->{$fs} ? ' data-quota="1"' : '' %>><%= $fs %></option>
 	     %}
 	   %}
 	   </select>
           </div>
+% if (%$quota_fs) {
+         <%# Shown for a file system with quotas (the script below). %>
+         <div class="form-group" id="vol-create-limit">
+           <label><%= ($TEXT->{'vol_limit'} || 'Size limit') %></label>
+           <div class="form-inline">
+            <input type="text" inputmode="decimal" class="form-control" name="limit" size="8" placeholder="<%= ($TEXT->{'vol_limit_none_ph'} || 'No limit') %>">
+            <select name="unit" class="form-control"><option>GB</option><option>TB</option></select>
+           </div>
+           <p class="help-block"><%= ($TEXT->{'vol_limit_create_help'} || '') %></p>
+         </div>
+% }
          <div class="form-group">
            <label><%= ($TEXT->{'vol_user_owner'}) %></label>
            <select name="user" class="form-control">
@@ -83,3 +94,19 @@
        </div>
       </div>
      </div>
+% if (%$quota_fs) {
+<script>
+// The size limit only for a file system with quotas; without them it is
+// cleared, so nothing is sent.
+(function () {
+  var fs = document.getElementById('vol-create-fs'), box = document.getElementById('vol-create-limit');
+  function show() {
+    var on = fs.options[fs.selectedIndex] && fs.options[fs.selectedIndex].getAttribute('data-quota') === '1';
+    box.style.display = on ? '' : 'none';
+    if (!on) box.querySelector('input[name=limit]').value = '';
+  }
+  fs.addEventListener('change', show);
+  show();
+})();
+</script>
+% }

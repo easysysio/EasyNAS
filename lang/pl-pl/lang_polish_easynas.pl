@@ -978,6 +978,7 @@ $TEXT{'vol_limit_needs_quota'} = "Limity rozmiaru wymagają włączenia limitów
 $TEXT{'vol_limit_none_ph'} = "Bez limitu";
 $TEXT{'vol_limit_counted'} = "Obecnie policzono: %s.";
 $TEXT{'vol_limit_help'} = "Gdy wolumin osiągnie limit, nie można już na nim nic zapisać. Pozostaw pole puste, aby nie ustawiać limitu. Jeśli limity włączono, gdy system plików zawierał już pliki, nie są one liczone.";
+$TEXT{'vol_limit_create_help'} = "Gdy wolumin go osiągnie, nie można już na nim nic zapisać. Pozostaw puste, aby nie ustawiać limitu; można go ustawić później na stronie ustawień woluminu.";
 $TEXT{'vol_limit_bad'} = "Limit rozmiaru musi być liczbą większą od 0, np. 500 lub 1.5.";
 $TEXT{'vol_limit_failed'} = "Limit rozmiaru nie został zapisany.";
 $TEXT{'vol_limit_none'} = "Wolumin nie ma teraz limitu rozmiaru.";

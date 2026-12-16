@@ -978,6 +978,7 @@ $TEXT{'vol_limit_needs_quota'} = "Größenbegrenzungen brauchen Kontingente auf 
 $TEXT{'vol_limit_none_ph'} = "Keine Begrenzung";
 $TEXT{'vol_limit_counted'} = "Derzeit gezählt: %s.";
 $TEXT{'vol_limit_help'} = "Erreicht das Volume seine Begrenzung, kann nichts mehr darauf geschrieben werden. Lassen Sie das Feld leer für keine Begrenzung. Wurden die Kontingente eingeschaltet, als das Dateisystem schon Dateien enthielt, werden diese nicht gezählt.";
+$TEXT{'vol_limit_create_help'} = "Erreicht das Volume sie, kann nichts mehr darauf geschrieben werden. Leer lassen für keine Begrenzung; sie kann später auf der Einstellungsseite des Volumes gesetzt werden.";
 $TEXT{'vol_limit_bad'} = "Die Größenbegrenzung muss eine Zahl über 0 sein, etwa 500 oder 1.5.";
 $TEXT{'vol_limit_failed'} = "Die Größenbegrenzung wurde nicht gespeichert.";
 $TEXT{'vol_limit_none'} = "Das Volume hat jetzt keine Größenbegrenzung.";
