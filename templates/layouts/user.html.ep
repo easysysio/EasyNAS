@@ -13,6 +13,9 @@
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
         <link href="/fonts/css/v4-font-face.css" rel="stylesheet" />
+        <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
+        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
         <style>
          body { padding-top: 70px; background: #f8f8f8; }
          .navbar-text a { color: #9d9d9d; }
@@ -28,6 +31,7 @@
                 </div>
                 <p class="navbar-text navbar-right" style="margin-right:15px">
                     <a href="/profile" title="<%= $TEXT->{'user_profile'} || 'User Profile' %>"><i class="fa fa-user fa-fw"></i> <%= $username %></a>
+                    &nbsp;&nbsp;<a href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a>
                     &nbsp;&nbsp;<a href="/logout"><i class="fa fa-right-from-bracket fa-fw"></i> <%= $TEXT->{'sign_out'} || 'Sign out' %></a>
                 </p>
             </div>
@@ -37,5 +41,6 @@
         </div>
         <script src="/js/jquery.min.js"></script>
         <script src="/js/bootstrap.min.js"></script>
+        <script src="/js/easynas-theme.js"></script>
     </body>
 </html>

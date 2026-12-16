@@ -58,6 +58,9 @@
 
 	<!-- support v4 icon references/syntax -->
         <link href="/fonts/css/v4-font-face.css" rel="stylesheet" />
+        <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
+        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
     </head>
 
     <body>
@@ -157,6 +160,11 @@
                         </ul>
 		   </li> 
  		</ul>
+
+		<!-- Day or night -->
+		<ul class="nav navbar-right navbar-top-links">
+                    <li><a href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a></li>
+		</ul>
 
 
             </nav>
@@ -339,6 +347,7 @@
 
         <!-- Custom Theme JavaScript -->
         <script src="js/startmin.js"></script>
+        <script src="/js/easynas-theme.js"></script>
 
 	<!-- Page-Level Demo Scripts - Tables - Use for reference -->
         <script>
