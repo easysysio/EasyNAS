@@ -91,6 +91,11 @@ is $rc, 0, 'smb.conf: a share section as samba.pm writes it' or diag $err;
 is slurp($smb), "[global]\n   workgroup = WORKGROUP\n   log level = 1\n$share", '...appended after what was there';
 is sprintf('%o', (stat $smb)[2] & 07777), '640', '...the file keeps its mode';
 is_deeply [ls_tmp("$r/etc/samba")], [], '...no temporary file left';
+my $pv = "#### docs ####\n[docs]\npath = /mnt/data/docs\nbrowsable = yes\nguest ok = no\nread only = no\n"
+       . "vfs objects = shadow_copy2 recycle\nshadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\n"
+       . "recycle:repository = recycle\ncomment = docs\n";
+($rc, $err) = feed($pv, qw(file append /etc/samba/smb.conf));
+is $rc, 0, '...and one with Previous Versions' or diag $err;
 
 ($rc, $calls) = run(qw(file read /etc/samba/smb.conf));
 is $rc, 0, 'file read';
@@ -102,6 +107,8 @@ is slurp($smb), "[global]\n   workgroup = WORKGROUP\n   log level = 1\n", '...th
 for my $bad ("root preexec = /bin/sh -c id", "[x]\npath = /etc", "force user = root", "force group = root",
              "valid users = root", "[global]", "[homes]", "include = /tmp/x.conf", "path = /mnt/../etc",
              "add user script = /bin/sh", "log file = /etc/cron.d/x", "vfs objects = recycle full_audit",
+             "vfs objects = shadow_copy2 full_audit", "shadow:snapdir = /etc", "shadow:snapdir = /mnt/data/vol",
+             "shadow:snapdir = /mnt/data/.easynas-snapshots/../../etc", "shadow:mountpoint = /", "shadow:format = %S",
              "comment = a\x00b") {
   my $was = slurp($smb);
   ($rc, $err) = feed("$bad\n", qw(file append /etc/samba/smb.conf));
@@ -267,6 +274,11 @@ if [ "\$1 \$2" = "filesystem show" ]; then
   [ -f "\$f" ] && cat "\$f" && exit 0
   exit 1
 fi
+# (snapshots of volumes are made and deleted as directories)
+case "\$1 \$2 \$*" in
+  "subvolume snapshot "*/.easynas-snapshots/*) [ -e "$d/fail-snapshot" ] && exit 1; for a; do :; done; mkdir "\$a" ;;
+  "subvolume delete "*/.easynas-snapshots/*) rmdir "\$3" ;;
+esac
 # (iSCSI's own volume is made as a directory)
 if [ "\$1 \$2" = "subvolume create" ]; then
   [ -e "$d/fail-btrfs" ] && exit 1
@@ -470,6 +482,97 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ($rc, $calls) = run('vol', @$bad);
   is $rc, 2, "refused: vol @$bad";
   is $calls, '', '...nothing run';
+}
+
+# ===================== scheduled snapshots =====================
+{
+  use Time::Local qw(timegm);
+  use POSIX qw(strftime);
+  local $ENV{TZ} = 'UTC';
+  my $at = sub { strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime timegm(0, 0, $_[1], $_[0], 11, 2026)) };   # (day of December, hour)
+  my ($sd, $conf) = ("$r/mnt/data/.easynas-snapshots/docs", "$r/etc/easynas/snapshots/data/docs");
+  mkdir "$r/mnt/data/docs";
+  chmod 0755, "$r/mnt/data", "$r/mnt/data/docs";
+  ($rc) = run(qw(snap set data docs 24 7 4));
+  is $rc, 0, 'snap set: a schedule';
+  is slurp($conf), "hourly=24\ndaily=7\nweekly=4\n", '...saved';
+  is sprintf('%o', (stat "$r/etc/easynas/snapshots/data")[2] & 07777), '755', '...where only root writes';
+  for my $bad ([qw(set data docs 169 0 0)], [qw(set data docs 0 367 0)], [qw(set data docs 0 0 261)], [qw(set data docs x 0 0)],
+               [qw(set data docs -1 0 0)], [qw(set data docs 01 0 0)], [qw(set data nosuch 1 0 0)], [qw(set ROOT docs 1 0 0)],
+               [qw(set data .easynas-snapshots 1 0 0)], [qw(set data ../x 1 0 0)], [qw(set data docs 1 0)],
+               [qw(delete data docs ../../etc)], [qw(delete data docs @GMT-2026.12.16-10.00.00)], [qw(copy data docs x y)], [qw(due now)]) {
+    ($rc, $calls) = run('snap', @$bad);
+    is $rc, 2, "refused: snap @$bad";
+    is $calls, '', '...nothing run';
+  }
+
+  # the first one, and no second in the same hour
+  $ENV{EASYNAS_NOW} = timegm(0, 0, 10, 16, 11, 2026);
+  ($rc, $calls) = run(qw(snap due));
+  is $rc, 0, 'snap due';
+  my $first = $at->(16, 10);
+  is $calls, "btrfs subvolume snapshot -r $r/mnt/data/docs $sd/$first\n", '...a read-only snapshot, named as Samba shows them';
+  is sprintf('%o', (stat $sd)[2] & 07777), '755', '...outside the volume, where only root writes';
+  $ENV{EASYNAS_NOW} += 1800;
+  ($rc, $calls) = run(qw(snap due));
+  is $calls, '', '...and none more in the same hour';
+
+  # which are kept: 2 hourly, 2 daily
+  mkdir "$sd/$_" for map { $at->(@$_) } [14, 23], [15, 9], [15, 20], [16, 8], [16, 9];
+  mkdir "$sd/not-a-snapshot";
+  ($rc) = run(qw(snap set data docs 2 2 0));
+  ($rc, $calls) = run(qw(snap due));
+  is $rc, 0, 'snap due, with older ones';
+  opendir(my $dh, $sd); my @left = sort grep { !/^\./ } readdir $dh; closedir $dh;
+  is_deeply \@left, [sort(map({ $at->(@$_) } [15, 20], [16, 9], [16, 10])), 'not-a-snapshot'],
+    '...the newest of the last 2 hours and 2 days are kept, the rest deleted (and what is no snapshot left alone)';
+  like $calls, qr{^btrfs subvolume delete \Q$sd/${\ $at->(14, 23)}\E$}m, '...with btrfs';
+  rmdir "$sd/not-a-snapshot";
+
+  # a file system that is not mounted: next time
+  mkdir "$r/etc/easynas/snapshots/away"; chmod 0755, "$r/etc/easynas/snapshots/away";
+  put("$r/etc/easynas/snapshots/away/vol", "hourly=1\n");
+  $ENV{EASYNAS_NOW} += 3600;
+  ($rc, $calls) = run(qw(snap due));
+  is $rc, 0, 'a file system that is not mounted: no error';
+  unlike $calls, qr{away}, '...and nothing done there';
+  like $calls, qr{snapshot -r \Q$r/mnt/data/docs\E }, '...the others go on';
+
+  # the snapshot folder swapped for a link: nothing done in it
+  rename $sd, "$sd.real";
+  mkdir "$r/elsewhere"; symlink "$r/elsewhere", $sd;
+  $ENV{EASYNAS_NOW} += 3600;
+  ($rc, $calls) = run(qw(snap due));
+  is $rc, 1, 'the snapshot folder a link: refused';
+  is $calls, '', '...nothing made or deleted through it';
+  ($rc, $calls) = run('snap', 'delete', 'data', 'docs', $at->(16, 9));
+  is $rc, 2, '...nor deleted by hand';
+  unlink $sd; rename "$sd.real", $sd;
+  chmod 0777, "$r/mnt/data";
+  ($rc, $calls) = run(qw(snap due));
+  ok $rc == 1 && $calls eq '', 'a file system others can write in: nothing done';
+  chmod 0755, "$r/mnt/data";
+
+  # by hand: delete one, copy one to a new volume
+  # (by now 11:00 came: kept are 16 Dec 11:00 and 10:00, and 15 Dec 20:00)
+  ($rc, $calls) = run('snap', 'copy', 'data', 'docs', $at->(16, 10), 'docs-old');
+  is $calls, "btrfs subvolume snapshot $sd/${\ $at->(16, 10)} $r/mnt/data/docs-old\n", 'snap copy: a new, writable volume';
+  ($rc, $calls) = run('snap', 'copy', 'data', 'docs', $at->(16, 10), 'docs');
+  is $rc, 2, '...never over one that is there';
+  ($rc, $calls) = run('snap', 'delete', 'data', 'docs', $at->(15, 20));
+  is $calls, "btrfs subvolume delete $sd/${\ $at->(15, 20)}\n", 'snap delete';
+  ($rc) = run(qw(snap set data docs 0 0 0));
+  ok !-e $conf, 'snap set 0 0 0: no schedule';
+  ($rc) = run(qw(snap set data docs 1 0 0));
+
+  # deleting the volume deletes its snapshots and schedule
+  ($rc, $calls) = run(qw(vol delete data docs));
+  is $rc, 0, 'vol delete';
+  like $calls, qr{\A(?:btrfs subvolume delete \Q$sd\E/\@GMT-[^\n]+\n)+btrfs subvolume delete \Q$r/mnt/data/docs\E\n\z}, '...its snapshots first, then the volume';
+  ok !-e $sd && !-e $conf, '...and its schedule';
+  delete $ENV{EASYNAS_NOW};
+  unlink "$r/etc/easynas/snapshots/away/vol";
+  rmdir "$r/mnt/data/docs";
 }
 
 # queries

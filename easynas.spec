@@ -58,8 +58,9 @@ Provides:       easynas(cloudbackup-helper) = 1
 # MariaDB page), and the mariadb client by its own name; 14: reset factory,
 # in place of reset settings; 15: fs check-every, and fs scrub through
 # fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there); 17: iscsi
-# create-nocow (the disk file without copy-on-write)
-Provides:       easynas(root-helper) = 17
+# create-nocow (the disk file without copy-on-write); 18: snap (scheduled
+# snapshots), and vol delete deletes a volume's snapshots
+Provides:       easynas(root-helper) = 18
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -290,6 +291,31 @@ StandardError=append:/var/log/easynas/balance.log
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# The volumes' scheduled snapshots: every hour, those due are taken and those
+# no longer kept deleted (easynas-root snap due). An hour the NAS was off is
+# made up at the next start.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-snapshot.timer << 'EOF'
+[Unit]
+Description=EasyNAS scheduled snapshots of the volumes, every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-snapshot.service << 'EOF'
+[Unit]
+Description=EasyNAS scheduled snapshots of the volumes
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/easynas-root snap due
 EOF
 
 cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
@@ -616,6 +642,8 @@ EOF
 /usr/lib/systemd/system/easynas-restore.service
 /usr/lib/systemd/system/easynas-smart.service
 /usr/lib/systemd/system/easynas-smart.timer
+/usr/lib/systemd/system/easynas-snapshot.service
+/usr/lib/systemd/system/easynas-snapshot.timer
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -685,7 +713,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was
@@ -700,7 +728,7 @@ sed -i '/# easynas-mariadb-storage/s/x-systemd\.requires-mount-for=/x-systemd.re
 if [ -d /run/systemd/system ]; then
     /easynas/startup/firstboot.sh
     systemctl daemon-reload
-    systemctl start easynas-check.timer easynas-smart.timer
+    systemctl start easynas-check.timer easynas-smart.timer easynas-snapshot.timer
     if systemctl -q is-active easynas.socket; then
         # The socket stays open: connections wait for the new app instead of
         # being refused.
@@ -1013,11 +1041,13 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 2
+# 18: smb.conf may carry Previous Versions (shadow_copy2), and the core has
+# samba_shadow_lines
+Requires:       easynas(root-helper) >= 18
 Requires:       samba
 Requires:       samba-winbind
 Requires:       rpcbind
@@ -1357,7 +1387,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        19
+Release:        20
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1373,7 +1403,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        19
+Release:        20
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1389,7 +1419,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        19
+Release:        20
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1405,7 +1435,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        19
+Release:        20
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

@@ -133,7 +133,40 @@ filesystem can't be used without the disk: restore it from a backup.
 **Storage → Volume** manages subvolumes on a pool: create, delete, set the owner
 (user/group), and take **snapshots**.
 
-<!-- TODO: snapshot scheduling and restore flow -->
+### Scheduled snapshots
+
+From EasyNAS 2.2, a volume can take snapshots on a schedule. On its settings
+page (the folder icon in the list), under **Snapshots**, tick **Take snapshots
+on a schedule** and say how many to keep: hourly, daily and weekly (24, 14 and
+8 are offered). Every hour, a snapshot is taken when one is due, and those no
+longer kept are deleted: the newest of each of the last hours, days and weeks
+you gave. 0 keeps none of that kind.
+
+A snapshot keeps the volume as it was at that moment, read-only. It takes no
+space at first; as files change or are deleted, it keeps their old contents,
+so the space it holds grows. A snapshot is not a backup: it is on the same
+disks. For that, see Cloud Backup (add-ons).
+
+**Getting files back**
+
+- **Windows**, on the volume's Samba share: right-click a file or folder,
+  **Properties → Previous Versions**, then open, copy or restore an older
+  version. Every share of the volume shows them; shares saved before 2.2 get
+  this when snapshots are turned on.
+- **Any other way:** the snapshot's **Copy to a new volume** makes a new volume,
+  `<volume>-<date>-<time>`, with the files as they were. It takes no space until
+  its files change. Share it, or copy what you need back, then delete it.
+
+The files in a snapshot keep their owners and permissions: a user sees in it
+what they could see in the volume when it was taken.
+
+The snapshots are in `/mnt/<pool>/.easynas-snapshots/<volume>`, outside the
+volume, so no one who can write in the volume can change them. Turning the
+schedule off keeps the snapshots there; delete them on the same page. Deleting
+a volume deletes its snapshots, and a factory reset turns every schedule off.
+
+The **Snapshot** button (camera) in the volume list still makes a writable copy
+of the volume as it is now, as a new volume.
 
 !!! info "Where your data lives"
     Pools are mounted under `/mnt/<pool>` and volumes at `/mnt/<pool>/<volume>` — these

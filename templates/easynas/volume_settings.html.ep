@@ -1,5 +1,17 @@
 % layout 'default';
 
+% if (($result // '') eq "fail") {
+<div class="alert alert-danger alert-dismissible">
+ <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
+ <%= $msg %>
+</div>
+% }
+% if (($result // '') eq "success") {
+<div class="alert alert-success alert-dismissible">
+ <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
+ <%= $msg %>
+</div>
+% }
 <div class="row">
  <div class="col-lg-10">
   <div class="panel panel-default">
@@ -126,3 +138,62 @@
        </div>
       </div>
      </div>
+
+%# Scheduled snapshots (easynas-root snap): the schedule, and those there.
+<div class="row" id="vol-snapshots">
+ <div class="col-lg-10">
+  <div class="panel panel-default">
+   <div class="panel-heading">
+    <label><i class="fa fa-camera"></i> <%= ($TEXT->{'vol_snapshots'} || 'Snapshots') %></label>
+   </div>
+   <div class="panel-body">
+    <p class="text-muted"><%= ($TEXT->{'vol_snap_about'} || '') %></p>
+    <form role="form" method="post" action="/volume" id="vol-snap-schedule">
+     <input type="hidden" name="action" value="snapsave">
+     <input type="hidden" name="vol" value="<%= $vol %>">
+     <input type="hidden" name="fs" value="<%= $fs %>">
+     <div class="checkbox">
+      <label><input type="checkbox" name="scheduled" value="1"<%= $scheduled ? ' checked' : '' %>> <%= ($TEXT->{'vol_snap_schedule_on'} || 'Take snapshots on a schedule') %></label>
+     </div>
+     <div class="row">
+% for my $p (qw(hourly daily weekly)) {
+      <div class="col-sm-4 form-group">
+       <label><%= ($TEXT->{"vol_snap_$p"} || $p) %></label>
+       <input type="number" class="form-control" name="<%= $p %>" min="0" max="<%= $keep_max->{$p} %>" value="<%= $schedule->{$p} %>">
+      </div>
+% }
+     </div>
+     <p class="help-block"><%= ($TEXT->{'vol_snap_keep_help'} || '') %></p>
+     <button type="submit" class="btn btn-default"><%= ($TEXT->{'vol_save'} || 'Save') %></button>
+    </form>
+    <hr>
+% if (!@$snapshots) {
+    <p class="text-muted" id="vol-snap-none"><%= ($TEXT->{'vol_snap_none'} || 'No snapshots yet.') %></p>
+% } else {
+    <div class="table-responsive">
+    <table class="table table-striped table-condensed" id="vol-snap-list">
+     <thead><tr><th><%= ($TEXT->{'vol_snap_time'} || 'Taken') %></th><th></th></tr></thead>
+     <tbody>
+%  for my $sn (@$snapshots) {
+      <tr>
+       <td><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $sn->[1]) %></td>
+       <td class="text-right" style="white-space:nowrap">
+        <form role="form" method="post" action="/volume" style="display:inline">
+         <input type="hidden" name="vol" value="<%= $vol %>"><input type="hidden" name="fs" value="<%= $fs %>">
+         <input type="hidden" name="snapshot" value="<%= $sn->[0] %>">
+         <button type="submit" name="action" value="snapcopy" class="btn btn-default btn-xs"
+                 onclick="return confirm('<%= ($TEXT->{'vol_snap_copy?'} || 'Make a new volume from this snapshot?') %>')"><i class="fa fa-copy"></i> <%= ($TEXT->{'vol_snap_copy'} || 'Copy to a new volume') %></button>
+         <button type="submit" name="action" value="snapdelete" class="btn btn-danger btn-xs"
+                 onclick="return confirm('<%= ($TEXT->{'vol_snap_delete?'} || 'Delete this snapshot?') %>')"><i class="fa fa-trash"></i> <%= ($TEXT->{'vol_snap_delete'} || 'Delete') %></button>
+        </form>
+       </td>
+      </tr>
+%  }
+     </tbody>
+    </table>
+    </div>
+% }
+   </div>
+  </div>
+ </div>
+</div>

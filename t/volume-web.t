@@ -99,4 +99,81 @@ for (['nobody-here', 'users'], ['alice', 'no-such']) {
   is_deeply \@easynas::DID, [], "$_->[0]:$_->[1]: no such account, nothing made";
 }
 
+# ---- scheduled snapshots
+($OWNER, $GROUP) = ('alice', 'users');
+my $conf = $stub->child('snapconf');
+$EasyNAS::Controller::Volume::SNAP_CONF = "$conf";
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(200)
+  ->element_exists('#vol-snap-schedule input[name=scheduled][value=1]:not([checked])', 'no schedule: off')
+  ->element_exists('#vol-snap-schedule input[name=hourly][value=24]', '...offering 24 hourly')
+  ->element_exists('#vol-snap-schedule input[name=daily][value=14]')->element_exists('#vol-snap-schedule input[name=weekly][value=8]')
+  ->element_exists('#vol-snap-none', '...and none taken');
+$conf->child('pool')->make_path;
+put_file($conf->child('pool', 'data'), "hourly=0\ndaily=7\nweekly=4\n");
+my $sd = $stub->child('mnt/pool/.easynas-snapshots/data');
+$sd->make_path;
+$sd->child($_)->make_path for '@GMT-2026.12.16-08.00.00', '@GMT-2026.12.15-08.00.00', 'not-one';
+{
+  local $ENV{TZ} = 'UTC';
+  $t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(200)
+    ->element_exists('#vol-snap-schedule input[name=scheduled]:checked', 'a schedule: on')
+    ->element_exists('#vol-snap-schedule input[name=hourly][value=0]', '...with its numbers')
+    ->element_exists('#vol-snap-schedule input[name=daily][value=7]')->element_exists('#vol-snap-schedule input[name=weekly][value=4]');
+  is_deeply $t->tx->res->dom->find('#vol-snap-list tbody tr td:first-child')->map('text')->to_array,
+    ['2026-12-16 08:00', '2026-12-15 08:00'], '...its snapshots, newest first, and only those';
+  $t->element_exists('#vol-snap-list input[name=snapshot][value="@GMT-2026.12.16-08.00.00"]')
+    ->element_exists('#vol-snap-list button[name=action][value=snapcopy]')->element_exists('#vol-snap-list button[name=action][value=snapdelete]');
+}
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=../x')->status_is(302, 'a volume name that is none: the list');
+
+# saving the schedule; the Samba shares of the volume get Previous Versions
+our ($SMB, $RESTARTED) = ("#### data ####\n[data]\npath = $stub/mnt/pool/data\ncomment = data\n", 0);
+{
+  no warnings 'redefine';
+  *EasyNAS::Controller::Volume::get_addon_info = sub { $_[0] eq 'samba' ? { config => '/etc/samba/smb.conf', service => 'smb.service' } : { name => $_[0] } };
+  *EasyNAS::Controller::Volume::root_read  = sub { $SMB };
+  *EasyNAS::Controller::Volume::root_write = sub { $SMB = $_[1]; 1 };
+  *EasyNAS::Controller::Volume::samba_previous_versions = sub { $_[0] =~ /shadow/ ? $_[0] : "$_[0]shadow:snapdir for $_[1]\n" };
+  *EasyNAS::Controller::Volume::get_service_status = sub { 1 };
+  *EasyNAS::Controller::Volume::service_ctl = sub { $RESTARTED++ if "@_" eq 'restart smb.service'; 1 };
+}
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snapsave', fs => 'pool', vol => 'data', scheduled => 1, hourly => 24, daily => ' 14 ', weekly => '' })
+  ->status_is(200)->text_like('.alert-success' => qr/schedule is saved/)->element_exists('#vol-snapshots', '...back on its settings');
+is_deeply \@easynas::DID, [[qw(snap set pool data 24 14 0)]], 'snapsave: the numbers, an empty one 0';
+like $SMB, qr{shadow:snapdir for \Q$stub\E/mnt/pool/data$}m, '...its Samba shares get Previous Versions';
+is $RESTARTED, 1, '...and Samba is restarted';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snapsave', fs => 'pool', vol => 'data', scheduled => 1, hourly => 24, daily => 14, weekly => 8 });
+is $RESTARTED, 1, '...once: not again when they have it';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snapsave', fs => 'pool', vol => 'data', hourly => 24, daily => 14, weekly => 8 })
+  ->text_like('.alert-success' => qr/No more snapshots are taken/);
+is_deeply \@easynas::DID, [[qw(snap set pool data 0 0 0)]], 'unticked: no schedule';
+for my $bad ({ hourly => 169 }, { daily => 367 }, { weekly => 261 }, { hourly => -1 }, { hourly => '1e2' }, { hourly => '0x1' }) {
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'snapsave', fs => 'pool', vol => 'data', scheduled => 1, hourly => 1, daily => 1, weekly => 1, %$bad })
+    ->text_like('.alert-danger' => qr/0 to 168/);
+  is_deeply \@easynas::DID, [], "...@{[ %$bad ]}: refused, nothing saved";
+}
+
+# one snapshot: delete, copy
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snapdelete', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.15-08.00.00' })
+  ->text_like('.alert-success' => qr/snapshot is deleted/);
+is_deeply \@easynas::DID, [['snap', 'delete', 'pool', 'data', '@GMT-2026.12.15-08.00.00']], 'snapdelete';
+{
+  local $ENV{TZ} = 'UTC';
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'snapcopy', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+    ->text_like('.alert-success' => qr{now the volume pool/data-20261216-0800});
+  is_deeply \@easynas::DID, [['snap', 'copy', 'pool', 'data', '@GMT-2026.12.16-08.00.00', 'data-20261216-0800']], 'snapcopy: named after when it was taken';
+}
+for my $bad ({ snapshot => '../../etc' }, { snapshot => '' }, { vol => '../x', snapshot => '@GMT-2026.12.16-08.00.00' },
+             { fs => 'ROOT', snapshot => '@GMT-2026.12.16-08.00.00' }) {
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'snapdelete', fs => 'pool', vol => 'data', %$bad })->element_exists('.alert-danger');
+  is_deeply \@easynas::DID, [], "snapdelete @{[ %$bad ]}: refused";
+}
+
 done_testing;

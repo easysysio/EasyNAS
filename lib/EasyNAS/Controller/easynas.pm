@@ -33,7 +33,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
-                     write_share_marker remove_share_marker rediscover_shares
+                     write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      get_update_state update_progress raid_status notice_needed notice_agree
                      set_current_lang get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
@@ -1698,6 +1698,39 @@ sub share_marker
  return $? == 0 ? $s : "";
 }
 
+# Samba: the lines a share of the volume at $path ("/mnt/<fs>/<volume>")
+# needs to show the volume's snapshots to Windows as Previous Versions (with
+# "shadow_copy2" in its vfs objects). They are where easynas-root snap keeps
+# them, named as shadow_copy2 expects by default (@GMT-<UTC time>); the
+# volume is the mount point (a subvolume has its own), so a file's old
+# version is at <snapdir>/<snapshot>/<file>.
+sub samba_shadow_lines
+{
+ my ($path)=@_;
+ my ($top,$vol)=$path =~ m{^(.+)/([^/]+)$} or return '';
+ return "shadow:snapdir = $top/.easynas-snapshots/$vol\nshadow:mountpoint = $path\n";
+}
+
+# smb.conf text with the shares of the volume at $path given Previous
+# Versions, when they don't have them (shares saved before 2.2.0, or from
+# their markers): shadow_copy2 in their vfs objects, and its lines.
+sub samba_previous_versions
+{
+ my ($conf,$path)=@_;
+ return $conf unless defined $conf;
+ $conf =~ s{^(#### ([A-Za-z0-9._-]+) ####\n.*?^comment = \2[ \t]*\n)}{
+   my $b=$1;
+   if ($b =~ /^path = \Q$path\E[ \t]*$/m && $b !~ /^shadow:snapdir\b/m) {
+     $b =~ s/^vfs objects? = recycle[ \t]*$/vfs objects = shadow_copy2 recycle/m
+       or $b =~ s/^(comment = )/vfs objects = shadow_copy2\n$1/m;
+     my $lines=samba_shadow_lines($path);
+     $b =~ s/^(comment = )/$lines$1/m;
+   }
+   $b;
+ }gmse;
+ return $conf;
+}
+
 sub rediscover_shares
 {
  my %vol=vol_info();
@@ -1721,7 +1754,8 @@ sub rediscover_shares
    my $conf=root_read('/etc/samba/smb.conf');
    if ($name && defined $conf && $conf !~ /^#### \Q$name\E ####\s*$/m)
    {
-    root_append('/etc/samba/smb.conf',$content)
+    # (A marker written before 2.2.0: the share gets Previous Versions.)
+    root_append('/etc/samba/smb.conf',samba_previous_versions($content,$path))
       or write_log("samba","WARNING","the share marker in $path was not taken: see the web server log");
    }
   }

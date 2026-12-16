@@ -2,6 +2,8 @@ package EasyNAS::Controller::Volume;
 use lib '/easynas/lib/EasyNAS/Controller';
 use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
+use POSIX qw(strftime);
+use Time::Local qw(timegm);
 
 
 # The outcome of the last action, also read by the setup wizard (wizard.pm),
@@ -12,6 +14,38 @@ my $addon = get_addon_info("volume");
 my %TEXT=get_lang_text($addon->{'name'});
 my $mount_dir=get_mount_dir();
 my $conf_cron=get_conf_cron();
+
+# A volume's scheduled snapshots (easynas-root snap): where they are, and
+# their schedule. (The tests point the schedule elsewhere.)
+our $SNAP_CONF = '/etc/easynas/snapshots';
+my $FS_RE  = qr/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/;
+my $VOL_RE = qr/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}/;
+my $STAMP_RE = qr/\@GMT-(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d)/;
+my %KEEP_MAX = (hourly => 168, daily => 366, weekly => 260);
+
+# The volume's snapshots, newest first: [name, time].
+sub snapshots_of {
+  my ($fs,$vol)=@_;
+  opendir(my $dh, "$mount_dir/$fs/.easynas-snapshots/$vol") or return ();
+  my @s;
+  for (readdir $dh) {
+    next unless /^$STAMP_RE$/;
+    my $t = eval { timegm($6,$5,$4,$3,$2-1,$1) } // next;
+    push @s, [$_, $t];
+  }
+  closedir $dh;
+  return sort { $b->[1] <=> $a->[1] } @s;
+}
+# Its schedule: (hourly => n, daily => n, weekly => n), all 0 when none.
+sub schedule_of {
+  my ($fs,$vol)=@_;
+  my %k = (hourly => 0, daily => 0, weekly => 0);
+  if (open(my $fh, '<', "$SNAP_CONF/$fs/$vol")) {
+    while (<$fh>) { $k{$1} = $2 if /^(hourly|daily|weekly)=(\d{1,3})$/ }
+    close $fh;
+  }
+  return %k;
+}
 
 # Who a volume can belong to: the NAS's users or groups, then root, which the
 # add-ons that run as root need (containers, MariaDB, iSCSI targets).
@@ -53,6 +87,14 @@ sub view ($self) {
  if (defined $action && $action eq "createsnapshot")
  {
   createsnapshot($self);
+ }
+
+####### scheduled snapshots: the schedule, delete one, copy one ######
+# (The volume's settings page again, with what happened.)
+ if (defined $action && $action =~ /^snap(?:save|delete|copy)$/)
+ {
+  # (A volume that can't be one: the list, with why.)
+  $action=snap_action($self,$action) ? "settingsmenu" : "";
  }
 
  
@@ -100,6 +142,10 @@ sub view ($self) {
   my %groups=groups_info();
   my $vol=$self->param("vol");
   my $fs=$self->param("fs");
+  if (!defined $vol || !defined $fs || $vol !~ /^$VOL_RE$/ || $fs !~ /^$FS_RE$/) {
+   $self->redirect_to('/volume');
+   return;
+  }
   my $location;
   my $dir;
   my $userp;
@@ -161,6 +207,16 @@ sub view ($self) {
     $gowner  = 'root' unless $groups{$gowner};
 
 
+  my %schedule=schedule_of($fs,$vol);
+  my $scheduled=grep { $_ } values %schedule;
+  # Off: what is offered when it is turned on.
+  %schedule=(hourly => 24, daily => 14, weekly => 8) unless $scheduled;
+  $self->stash(snapshots => [snapshots_of($fs,$vol)],
+               scheduled => $scheduled,
+               schedule => \%schedule,
+               keep_max => \%KEEP_MAX,
+               result => $result,
+               msg => $msg);
   $self->stash(vol =>$vol,
   	       fs =>$fs,
        	       users => owners(%users),
@@ -380,6 +436,88 @@ sub createsnapshot($self) {
  return;
 }
 
+
+##### scheduled snapshots #####
+sub snap_action {
+ my ($self,$action)=@_;
+ my $vol=$self->param("vol") // '';
+ my $fs=$self->param("fs") // '';
+ if ($vol !~ /^$VOL_RE$/ || $fs !~ /^$FS_RE$/ || $fs eq 'ROOT' || $fs eq 'BOOT') {
+  $result="fail"; $msg=$TEXT{'vol_bad_name'};
+  return 0;
+ }
+ snap_do($self,$action,$fs,$vol);
+ return 1;
+}
+sub snap_do {
+ my ($self,$action,$fs,$vol)=@_;
+ if ($action eq 'snapsave') {
+  my $on=($self->param('scheduled') // '') eq '1';
+  my @k;
+  for my $p (qw(hourly daily weekly)) {
+   my $n=$self->param($p) // '';
+   $n =~ s/^\s+|\s+$//g;
+   $n=0 if !$on || $n eq '';
+   if ($n !~ /^(0|[1-9][0-9]{0,2})$/ || $n > $KEEP_MAX{$p}) {
+    $result="fail"; $msg=$TEXT{'vol_snap_bad'};
+    return;
+   }
+   push @k, $n;
+  }
+  $on=0 unless grep { $_ } @k;
+  my ($ok,$out)=root_do('snap','set',$fs,$vol,@k);
+  if (!$ok) {
+   write_log("volume","ERROR","snapshots of $fs/$vol: schedule not saved: $out");
+   $result="fail"; $msg=$TEXT{'vol_snap_failed'};
+   return;
+  }
+  write_log("volume","INFO","snapshots of $fs/$vol: ".($on ? "keep @k (hourly, daily, weekly)" : "no schedule"));
+  previous_versions($fs,$vol) if $on;
+  $result="success"; $msg=$TEXT{$on ? 'vol_snap_saved' : 'vol_snap_off'};
+  return;
+ }
+ my $name=$self->param('snapshot') // '';
+ if ($name !~ /^$STAMP_RE$/) {
+  $result="fail"; $msg=$TEXT{$action eq 'snapdelete' ? 'vol_snap_delete_failed' : 'vol_snap_copy_failed'};
+  return;
+ }
+ if ($action eq 'snapdelete') {
+  my ($ok,$out)=root_do('snap','delete',$fs,$vol,$name);
+  write_log("volume",$ok ? "INFO" : "ERROR","snapshot $name of $fs/$vol ".($ok ? "deleted" : "not deleted: $out"));
+  $result=$ok ? "success" : "fail";
+  $msg=$TEXT{$ok ? 'vol_snap_deleted' : 'vol_snap_delete_failed'};
+  return;
+ }
+ # A copy: a new volume named after the volume and when the snapshot was
+ # taken (local time).
+ my ($snap)=grep { $_->[0] eq $name } snapshots_of($fs,$vol);
+ my $new=substr($vol,0,48).'-'.strftime('%Y%m%d-%H%M', localtime($snap ? $snap->[1] : time));
+ my ($ok,$out)=root_do('snap','copy',$fs,$vol,$name,$new);
+ write_log("volume",$ok ? "INFO" : "ERROR","snapshot $name of $fs/$vol ".($ok ? "copied to $fs/$new" : "not copied: $out"));
+ $result=$ok ? "success" : "fail";
+ $msg=$ok ? sprintf($TEXT{'vol_snap_copied'},"$fs/$new") : $TEXT{'vol_snap_copy_failed'};
+}
+
+# The Samba shares of the volume show its snapshots as Previous Versions:
+# shares saved before 2.2.0 get the lines for it now (the Samba page writes
+# them in every share it saves since).
+sub previous_versions {
+ my ($fs,$vol)=@_;
+ my $samba=get_addon_info("samba");
+ my $config=ref $samba ? $samba->{config} : undef;
+ return unless $config;
+ my $conf=root_read($config);
+ return unless defined $conf;
+ my $new=samba_previous_versions($conf,"$mount_dir/$fs/$vol");
+ return if $new eq $conf;
+ if (root_write($config,$new)) {
+  write_log("volume","INFO","the Samba shares of $fs/$vol show its snapshots as Previous Versions");
+  service_ctl('restart',$samba->{service}) if $samba->{service} && get_service_status($samba->{service});
+ }
+ else {
+  write_log("volume","WARNING","the Samba shares of $fs/$vol: Previous Versions not added");
+ }
+}
 
 ##### deletevol #####
 sub deletevol($self) {

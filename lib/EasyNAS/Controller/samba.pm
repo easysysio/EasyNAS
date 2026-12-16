@@ -14,7 +14,8 @@ my %TEXT=get_lang_text($addon->{'name'});
 
 # Build a samba share section in the v1 format:
 #   #### name #### / [name] / path / browsable / guest ok / read only /
-#   [recycle vfs] / comment = name   (delete keys on the #### .. comment range)
+#   vfs objects (shadow_copy2 [recycle]) / Previous Versions / [recycle] /
+#   comment = name   (delete keys on the #### .. comment range)
 sub share_section {
  my ($share,$path,$browsable,$guest,$readonly,$recycle,$group)=@_;
  my $s = "#### $share ####\n";
@@ -35,8 +36,11 @@ sub share_section {
   $s .= "valid users = \@$group\n";
   $s .= "write list = \@$group\n" if ($readonly ne "yes");
  }
+ # Previous Versions: the volume's scheduled snapshots (Volumes page), when
+ # it has any.
+ $s .= "vfs objects = shadow_copy2".($recycle ? " recycle" : "")."\n";
+ $s .= samba_shadow_lines($path);
  if ($recycle) {
-  $s .= "vfs object = recycle\n";
   $s .= "recycle:repository = recycle\n";
   $s .= "recycle:touch = Yes\n";
   $s .= "recycle:keeptree = Yes\n";
@@ -188,7 +192,7 @@ sub view ($self) {
     elsif (/^\s*browsable\s*=\s*(\S+)/)    { $sbrowsable=$1; }
     elsif (/^\s*guest ok\s*=\s*(\S+)/)     { $sguest=$1; }
     elsif (/^\s*read only\s*=\s*(\S+)/)    { $sreadonly=$1; }
-    elsif (/^\s*vfs object\s*=\s*recycle/) { $srecycle=1; }
+    elsif (/^\s*vfs objects?\s*=.*\brecycle\b/) { $srecycle=1; }
    }
    my $svol=$spath; $svol =~ s|^\Q$mount_dir\E/||;
    $self->stash(volumes => \%vol, edit => 1,

@@ -74,6 +74,12 @@
 #   easynas-root vol snapshot <fs> <volume> <snapshot>
 #   easynas-root vol owner <fs> <volume> <user> <group> <mode>
 #       A volume: a subvolume directly under /mnt/<fs>, never a link.
+#       Deleting one deletes its scheduled snapshots, and its schedule.
+#   easynas-root snap set <fs> <volume> <hourly> <daily> <weekly>
+#   easynas-root snap delete <fs> <volume> <snapshot>
+#   easynas-root snap copy <fs> <volume> <snapshot> <new volume>
+#   easynas-root snap due
+#       A volume's scheduled snapshots (easynas-snapshot.timer: snap due).
 #
 #   easynas-root user add <name> <description> <groups>
 #   easynas-root user set <name> <description> <groups>
@@ -206,6 +212,8 @@ sub known_units {
 
 use Fcntl qw(:DEFAULT :flock :mode);
 use File::Basename qw(dirname basename);
+use POSIX qw(strftime);
+use Time::Local qw(timegm);
 
 my $MAX_SIZE = 1 << 20;
 
@@ -245,7 +253,14 @@ sub smb_line {
   return                                     if $k eq 'force group' && ($v eq 'nobody' || group_ok($v));
   return                                     if $k =~ /^(?:valid users|write list)$/
                                                 && $v ne '' && !grep { !(/^@(.+)$/ && group_ok($1)) } split /[\s,]+/, $v;
-  return                                     if $k =~ /^vfs objects?$/ && $v eq 'recycle';
+  return                                     if $k =~ /^vfs objects?$/ && $v =~ /^(?:recycle|shadow_copy2|shadow_copy2 recycle)$/;
+  # Previous Versions: a volume's snapshots, where snap_cmd keeps them, and
+  # nothing else.
+  # (A file system and a volume name, as $NAME_RE and $VOL_RE below.)
+  return                                     if $k eq 'shadow:snapdir'
+                                                && $v =~ m{^/mnt/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/\.easynas-snapshots/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$};
+  return                                     if $k eq 'shadow:mountpoint'
+                                                && $v =~ m{^/mnt/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$};
   return                                     if $k eq 'recycle:repository' && $v eq 'recycle';
   return                                     if $k =~ /^recycle:(?:touch|keeptree)$/ && yes_no($v);
   return                                     if $k eq 'recycle:exclude_dir' && $v eq 'recycle';
@@ -793,6 +808,13 @@ sub mkfs_cmd {
   run_exec(bin('mkfs.btrfs'), '-f', '-L', $name, '-d', $profile, '-m', meta_of($profile), @devs);
 }
 
+# A volume's scheduled snapshots and their schedule (snap_cmd, below).
+my $SNAP_DIR  = '.easynas-snapshots';
+my $SNAP_CONF = "$PREFIX/etc/easynas/snapshots";
+my $STAMP_RE  = qr/\@GMT-(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d)/;
+my @PERIODS   = (['hourly', '%Y%m%d%H', 168], ['daily', '%Y%m%d', 366], ['weekly', '%G%V', 260]);
+my $SNAP_NOW  = $ENV{EASYNAS_NOW} // time;    # (t/easynas-root.t)
+
 # A volume: a real directory /mnt/<fs>/<volume> on a mounted file system.
 sub vol_path {
   my ($fs, $vol) = @_;
@@ -821,7 +843,18 @@ sub vol_cmd {
     refuse("$a[0]/$a[2] is there already") if lstat($to);
     run_exec(bin('btrfs'), 'subvolume', 'snapshot', $p, $to);
   }
-  run_exec(bin('btrfs'), 'subvolume', 'delete', $p) if $op eq 'delete';
+  if ($op eq 'delete') {
+    # Its snapshots first, then its schedule: they are of no use without it,
+    # and would keep its space taken.
+    my $sd = snap_dir($a[0], $a[1], 0);
+    if (defined $sd) {
+      for my $s (snapshots_in($sd)) { run(bin('btrfs'), 'subvolume', 'delete', "$sd/$s") }
+      rmdir $sd;
+    }
+    my $conf = "$SNAP_CONF/$a[0]/$a[1]";
+    unlink $conf if -f $conf && !-l $conf;
+    run_exec(bin('btrfs'), 'subvolume', 'delete', $p);
+  }
   # owner <fs> <vol> <user> <group> <mode>: who the volume's top directory
   # belongs to. Through a handle on the directory itself, never a link.
   my ($user, $group, $mode) = @a[2, 3, 4];
@@ -1347,6 +1380,164 @@ sub addons_cmd {
   run_exec(bin('systemd-run'), '--collect', '--quiet', bin($op eq 'start' ? 'addon-worker' : 'check-update'));
 }
 
+########## a volume's scheduled snapshots ##########
+
+# snap set <fs> <volume> <hourly> <daily> <weekly>
+# snap delete <fs> <volume> <snapshot>
+# snap copy <fs> <volume> <snapshot> <new volume>
+# snap due
+#   A volume's snapshots are read-only, in <fs>/.easynas-snapshots/<volume>
+#   (root's, 0755): outside the volume, so no one who can write in it can
+#   move or swap them, and the Volumes page leaves out names starting with a
+#   dot. Each is named @GMT-<UTC time>, as Samba's shadow_copy2 shows them to
+#   Windows as Previous Versions. Its files keep their owners and modes: a
+#   user sees in them what they could see in the volume at the time.
+#   The schedule, /etc/easynas/snapshots/<fs>/<volume> (hourly=, daily=,
+#   weekly=: how many of each to keep; the Volumes page reads it), is made by
+#   "snap set" (all 0: no schedule). easynas-snapshot.timer runs "snap due"
+#   every hour: a volume gets a snapshot when this hour (local time) has none
+#   and it keeps hourly ones, or this day or week has none and it keeps daily
+#   or weekly ones. Kept: the newest snapshot of each of the last <hourly>
+#   hours, <daily> days and <weekly> weeks that have one; the others are
+#   deleted. The snapshots of a volume with no schedule stay until deleted.
+#   "snap copy" makes a snapshot a new, writable volume (a copy that takes
+#   no space until it changes).
+
+sub stamp_time {
+  my ($s) = @_;
+  return undef unless defined $s && $s =~ /^$STAMP_RE$/;
+  return eval { timegm($6, $5, $4, $3, $2 - 1, $1) };
+}
+# A root-only directory $d, made (0755) when $make and it isn't there.
+sub root_dir {
+  my ($d, $make) = @_;
+  mkdir($d, 0755) if $make && !lstat($d);
+  return root_only_dir($d);
+}
+# The volume's snapshot directory, made when $make; undef when it isn't there
+# or isn't root's alone (nothing is done in it then). The file system's top
+# must be root's alone too: else the directory could be moved away and a
+# link put there in between.
+sub snap_dir {
+  my ($fs, $vol, $make) = @_;
+  my $top = "$PREFIX$MNT/$fs";
+  return undef unless root_only_dir($top) && root_dir("$top/$SNAP_DIR", $make) && root_dir("$top/$SNAP_DIR/$vol", $make);
+  return "$top/$SNAP_DIR/$vol";
+}
+# The snapshots in a snapshot directory, newest first.
+sub snapshots_in {
+  my ($d) = @_;
+  opendir(my $dh, $d) or return ();
+  my @s = grep { defined stamp_time($_) && do { my @st = lstat("$d/$_"); @st && S_ISDIR($st[2]) } } readdir $dh;
+  closedir $dh;
+  return sort { $b cmp $a } @s;
+}
+sub keep_arg {
+  my ($n, $max) = @_;
+  refuse("not a number to keep") unless defined $n && $n =~ /^(0|[1-9][0-9]{0,2})$/ && $n <= $max;
+  return $n;
+}
+# The schedule: (hourly => n, daily => n, weekly => n), or () when none.
+sub snap_schedule {
+  my ($fs, $vol) = @_;
+  my $f = "$SNAP_CONF/$fs/$vol";
+  return () if -l $f || !-f $f;
+  my %k;
+  for (lines_of($f)) { $k{$1} = $2 if /^(hourly|daily|weekly)=(0|[1-9][0-9]{0,2})$/ }
+  my %s = map { my ($p, undef, $max) = @$_; ($p => (($k{$p} // 0) <= $max ? $k{$p} // 0 : $max)) } @PERIODS;
+  return (grep { $_ } values %s) ? %s : ();
+}
+
+# One volume's turn: a snapshot if one is due, then the ones no longer kept
+# deleted. False when something failed (the next one is still tried).
+sub snap_due_vol {
+  my ($fs, $vol, %keep) = @_;
+  my $p = "$PREFIX$MNT/$fs/$vol";
+  return 1 unless mounted_at("$PREFIX$MNT/$fs");          # (its disks are away: next time)
+  my @st = lstat($p);
+  return 1 unless @st && S_ISDIR($st[2]);                  # (no such volume now)
+  my $sd = snap_dir($fs, $vol, 1);
+  unless (defined $sd) { print STDERR "easynas-root: $fs/$SNAP_DIR/$vol must be root's alone, as must $fs\n"; return 0 }
+  my @have = snapshots_in($sd);
+  my $ok = 1;
+  my $due = grep {
+    my ($k, $fmt) = @$_;
+    my $now = strftime($fmt, localtime $SNAP_NOW);
+    $keep{$k} && !grep { strftime($fmt, localtime stamp_time($_)) eq $now } @have;
+  } @PERIODS;
+  if ($due) {
+    my $name = strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime $SNAP_NOW);
+    if (!lstat("$sd/$name") && system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'snapshot', '-r', $p, "$sd/$name") == 0) {
+      unshift @have, $name;
+    } else {
+      print STDERR "easynas-root: no snapshot of $fs/$vol\n"; $ok = 0;
+    }
+  }
+  my %kept;
+  for (@PERIODS) {
+    my ($k, $fmt) = @$_;
+    my $n = $keep{$k} or next;
+    my %seen;
+    for my $s (@have) {
+      my $b = strftime($fmt, localtime stamp_time($s));
+      next if $seen{$b}++;
+      $kept{$s} = 1;
+      last if keys %seen >= $n;
+    }
+  }
+  for my $s (grep { !$kept{$_} } @have) {
+    system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'delete', "$sd/$s") == 0
+      or do { print STDERR "easynas-root: $fs/$vol: snapshot $s not deleted\n"; $ok = 0 };
+  }
+  return $ok;
+}
+
+sub snap_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  if ($op eq 'due') {
+    refuse("usage: snap due") if @a;
+    my $ok = 1;
+    opendir(my $dh, $SNAP_CONF) or exit 0;
+    for my $fs (sort grep { /^$NAME_RE$/ && $_ ne 'ROOT' && $_ ne 'BOOT' } readdir $dh) {
+      next unless root_only_dir("$SNAP_CONF/$fs") && opendir(my $vh, "$SNAP_CONF/$fs");
+      for my $vol (sort grep { /^$VOL_RE$/ } readdir $vh) {
+        my %keep = snap_schedule($fs, $vol) or next;
+        snap_due_vol($fs, $vol, %keep) or $ok = 0;
+      }
+      closedir $vh;
+    }
+    closedir $dh;
+    exit($ok ? 0 : 1);
+  }
+  my %n = (set => 5, delete => 3, copy => 4);
+  refuse("usage: snap set|delete|copy|due ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my ($fs, $vol) = @a;
+  not_system(fs_arg($fs));
+  my $p = vol_path($fs, $vol);
+  if ($op eq 'set') {
+    my @st = lstat($p);
+    refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
+    my @k = map { keep_arg($a[2 + $_], $PERIODS[$_][2]) } 0 .. 2;
+    my $f = "$SNAP_CONF/$fs/$vol";
+    unless (grep { $_ } @k) { unlink $f if -f $f && !-l $f; exit 0 }
+    for my $d ($SNAP_CONF, "$SNAP_CONF/$fs") {
+      refuse("$d must be root's alone") unless root_dir($d, 1);
+    }
+    replace_file($f, join('', map { "$PERIODS[$_][0]=$k[$_]\n" } 0 .. 2));
+    exit 0;
+  }
+  my $name = $a[2];
+  refuse("not a snapshot") unless defined stamp_time($name);
+  my $sd = snap_dir($fs, $vol, 0) // refuse("$fs/$vol has no snapshots");
+  my @st = lstat("$sd/$name");
+  refuse("there is no snapshot $name of $fs/$vol") unless @st && S_ISDIR($st[2]);
+  run_exec(bin('btrfs'), 'subvolume', 'delete', "$sd/$name") if $op eq 'delete';
+  my $to = vol_path($fs, $a[3]);
+  refuse("$fs/$a[3] is there already") if lstat($to);
+  run_exec(bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $to);
+}
+
 ########## Settings: clock, snapshots, port ##########
 
 %BIN = (%BIN, setpriv => '/usr/bin/setpriv', perl => '/usr/bin/perl',
@@ -1455,6 +1646,7 @@ sub root_password_cmd {
 #     one at once), with the setup wizard's mark, the notice agreed to, the language, the port, the
 #     TLS certificate and key, and the scheduled jobs (firstboot.sh makes them
 #     again);
+#   - the volumes' snapshot schedules are removed (their snapshots stay);
 #   - the cloud backups and their accounts are removed (the copies in the
 #     cloud stay);
 #   - every network interface goes back to DHCP, the update channel to stable.
@@ -1582,6 +1774,9 @@ sub reset_cmd {
   # How often the file systems are checked: monthly again. What the last
   # check found stays: it is about the data, which stays too.
   unlink glob("$PREFIX/etc/easynas/checks/*.every");
+  # The volumes' snapshot schedules: none. Their snapshots stay, as the
+  # volumes do; the Volumes page can delete them.
+  unlink grep { -f $_ && !-l $_ } glob("$PREFIX/etc/easynas/snapshots/*/*");
   $try->('first-boot setup', bin('firstboot'));
   # Cloud Backup's accounts (their tokens) and backups; the copies in the
   # cloud stay.
@@ -1655,6 +1850,7 @@ if ($cmd eq 'fs') {
   fs_cmd($op, splice(@ARGV));
 }
 if ($cmd eq 'vol')          { vol_cmd(splice(@ARGV)) }
+if ($cmd eq 'snap')         { snap_cmd(splice(@ARGV)) }
 if ($cmd eq 'disk')         { my @a = splice(@ARGV, 0, 2); disk_cmd(@a) }
 if ($cmd eq 'query')        { query_cmd(splice(@ARGV)) }
 if ($cmd eq 'user')         { user_cmd(splice(@ARGV)) }
@@ -1672,4 +1868,4 @@ if ($cmd eq 'root-password') { my @a = splice(@ARGV, 0, 1); root_password_cmd(@a
 if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
 if ($cmd eq 'reset')        { my @a = splice(@ARGV, 0, 1); reset_cmd(@a) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset ...");
