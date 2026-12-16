@@ -45,11 +45,15 @@
 						    <td>
 						     <a href=?action=passwordmenu&username=<%= $users->{$user}[1] %>><i class="fa fa-key fa-2x" title="<%= ($TEXT->{'users_change_password'}) %>"></i>&nbsp;</a>
 						     <a href=?action=settingsmenu&username=<%= $users->{$user}[1] %>><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'users_settings'}) %>"></i>&nbsp;</a>
+						     % if ($users->{$user}[1] eq $me) {
+						     <i class="fa fa-trash fa-2x text-muted" style="opacity:.35" title="<%= ($TEXT->{'users_delete_self'} || "You can't delete the account you are signed in with.") %>"></i>
+						     % } else {
 						     <form method="post" action="/users" style="display:inline" onsubmit="return confirm('<%= ($TEXT->{'users_delete?'}) %>')">
 						      <input type="hidden" name="action" value="deleteuser">
 						      <input type="hidden" name="username" value="<%= $users->{$user}[1] %>">
 						      <button type="submit" class="btn btn-link" style="padding:0;vertical-align:baseline"><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'users_delete'}) %>"></i></button>
-						     </form>	
+						     </form>
+						     % }
 						     </td>
 						</tr>
 						%}
