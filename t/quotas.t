@@ -9,6 +9,7 @@ use warnings;
 use Test::More;
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
+use File::Temp qw(tempdir);
 
 my $root = abs_path(dirname(__FILE__) . '/..');
 open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
@@ -32,5 +33,21 @@ $OUT = "Qgroupid Referenced Exclusive Max referenced Max exclusive\n-------- ---
 is_deeply Q::fs_quotas('/mnt/pool'), { 5 => [16384, undef] }, 'without the Path column (older btrfs-progs)';
 $OUT = '';
 is Q::fs_quotas('/mnt/pool'), undef, 'quotas off (nothing said): undef';
+
+
+# mount_table leaves its caller's $_ alone: the new-volume form looks at each
+# file system as $_, and lost its name (no size limit offered, 2.1.99-212).
+my ($mt) = $module =~ /^(sub mount_table\n\{\n.*?^\}\n)/ms or die 'no mount_table in easynas.pm';
+my $mounts = tempdir(CLEANUP => 1) . '/mounts';
+open(my $m, '>', $mounts) or die $!;
+print $m "/dev/sdb /mnt/Data btrfs rw,relatime 0 0\n/dev/sdc /mnt/Other btrfs rw 0 0\n";
+close $m;
+$mt =~ s{'/proc/mounts'}{'$mounts'} or die 'mount_table: no /proc/mounts';
+eval "package Q; $mt; 1" or die $@;
+my @seen = grep { my $n = $_; my @t = Q::mount_table(); defined $_ && $_ eq $n } qw(Data Other);
+unlink $mounts;
+is_deeply \@seen, [qw(Data Other)], 'mount_table: the caller\'s $_ stays';
+is_deeply [map { $_->[1] } do { open(my $w, '>', $mounts); print $w "/dev/sdb /mnt/Data btrfs rw 0 0\n"; close $w; my @t = Q::mount_table(); unlink $mounts; @t }],
+  ['/mnt/Data'], '...and it still reads the mounts';
 
 done_testing;

@@ -138,7 +138,10 @@ sub view ($self) {
    
    if (keys %fs) {
     # Those with quotas: a new volume there can be given a size limit.
-    my %quotas=map { $_ => 1 } grep { $_ ne "ROOT" && /^$FS_RE$/ && (mounted($_) // "") eq "Mounted" && fs_quotas("$mount_dir/$_") } keys %fs;
+    my %quotas;
+    for my $f (keys %fs) {
+     $quotas{$f}=1 if $f ne "ROOT" && $f =~ /^$FS_RE$/ && (mounted($f) // "") eq "Mounted" && fs_quotas("$mount_dir/$f");
+    }
     $self->stash(users => owners(%users),
 	        groups => owners(%groups),
 		quota_fs => \%quotas,

@@ -640,6 +640,8 @@ sub root_feed
 sub mount_table
 {
     my @m;
+    # (Its own $_: a caller's, in a loop over file systems, stays as it was.)
+    local $_;
     open(my $fh, '<', '/proc/mounts') or return ();
     while (<$fh>) { my ($src, $mp, $type, $opts) = split ' '; push @m, [$src, $mp, $type, $opts] if defined $type; }
     close $fh;
