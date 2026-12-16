@@ -35,6 +35,9 @@
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
         <link href="/fonts/css/brands.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
+        <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
+        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
 
         <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
         <!-- WARNING: Respond.js doesn't work if you view the page via file:// -->
