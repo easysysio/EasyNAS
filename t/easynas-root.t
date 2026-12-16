@@ -649,12 +649,12 @@ sub feed_calls { unlink "$d/calls"; my ($rc) = feed(@_); return ($rc, slurp("$d/
 my ($nas_user, $nas_uid);
 setpwent();
 while (my @pw = getpwent()) {
-  if ($pw[2] >= 1000 && $pw[2] < 65000 && $pw[0] =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/ && $pw[0] ne 'easynas') { ($nas_user, $nas_uid) = @pw[0, 2]; last }
+  if ($pw[2] >= 1000 && $pw[2] <= 60000 && $pw[0] =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/ && $pw[0] ne 'easynas') { ($nas_user, $nas_uid) = @pw[0, 2]; last }
 }
 endpwent();
 my $nas_group;
 setgrent();
-while (my @gr = getgrent()) { if ($gr[2] >= 1000 && $gr[2] < 65000 && $gr[0] =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/ && $gr[0] ne 'easynas') { $nas_group = $gr[0]; last } }
+while (my @gr = getgrent()) { if ($gr[2] >= 1000 && $gr[2] <= 60000 && $gr[0] =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/ && $gr[0] ne 'easynas') { $nas_group = $gr[0]; last } }
 endgrent();
 my $free = 'enastest' . $$;
 $free = substr($free, 0, 32);
@@ -1019,7 +1019,7 @@ for my $bad ([qw(0 exec /x)], [qw(0 sh -c id)], [qw(0 --help)], [qw(0)], [], [qw
   is $rc, 2, "files refused: @$bad";
   is $calls, '', '...nothing run';
 }
-for my $uid (qw(1 99 999 65000 65534 4294967296 -1 abc 1e3), '', ' 0', '00000x') {
+for my $uid (qw(1 99 999 60001 63120 65000 65534 4294967296 -1 abc 1e3), '', ' 0', '00000x') {
   ($rc, $calls) = run('files', $uid, 'list', '/x');
   is $rc, 2, "files refused for uid '$uid'";
   is $calls, '', '...nothing run';
@@ -1035,7 +1035,7 @@ SKIP: {
      '...dropped to its uid, gid and groups first, then files-helper';
   ($rc, $calls) = run('files', "0$nas_uid", 'list', '/x');
   like $calls, qr/--reuid $nas_uid /, 'a uid with leading zeros is the same account';
-  ($rc, $calls) = run('files', $nas_uid + 1000000 > 65000 ? 64999 : $nas_uid + 1, 'list', '/x');
+  ($rc, $calls) = run('files', $nas_uid + 1000000 > 60000 ? 60000 : $nas_uid + 1, 'list', '/x');
   ok $rc == 2 || $calls =~ /setpriv/, 'another uid: a real NAS account or refused';
   my $other = (getpwnam('root'))[2];
   ($rc, $calls) = run('files', 1, 'list', '/x');

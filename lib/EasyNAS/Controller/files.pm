@@ -68,7 +68,7 @@ sub runas ($self) {
   # Checked on every request: an account removed (or turned into a system
   # account) after sign-in stops working at once.
   my @pw = getpwnam($user);
-  return undef unless @pw && $pw[2] >= 1000 && $pw[2] < 65000;
+  return undef unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000;
   return { name => $user, uid => $pw[2] + 0, gid => $pw[3] + 0 };
 }
 

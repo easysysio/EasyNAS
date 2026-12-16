@@ -90,7 +90,7 @@
 #   easynas-root group add|delete <name>
 #   easynas-root group add-admins
 #   easynas-root auth <user>                 (the password on stdin)
-#       NAS accounts only (uid 1000-64999), in "users", the NAS groups and
+#       NAS accounts only (uid 1000-60000), in "users", the NAS groups and
 #       the administrators' group -- never root, easynas, wheel, shadow ...
 #       auth checks a password against /etc/shadow; the hash stays here.
 #
@@ -136,7 +136,7 @@
 #   easynas-root files <uid> <op> <args>...
 #       The file manager: files-helper.pl on the volumes (/mnt) as the Linux
 #       account <uid> -- 0 for the administrator, else a NAS account (uid
-#       1000-64999), which the kernel then holds to its own permissions, with
+#       1000-60000), which the kernel then holds to its own permissions, with
 #       its groups -- in place of sudo setpriv, which would be root. The
 #       arguments are the file manager's own (paths, names, which files-helper
 #       checks), so they may hold anything a file name can; the output and
@@ -985,16 +985,19 @@ my $ADMIN_GROUP = 'easynas-admins';   # easynas.pm's $admin_group
 my $USER_GROUP  = 'users';            # every NAS account's primary group
 my $ACCT_RE     = qr/[A-Za-z_][A-Za-z0-9_.-]{0,31}/;
 
-# A NAS account: uid 1000-64999, not the service's own nor nobody. The Users
-# page touches only these (never root, never a system account).
+# A NAS account: uid 1000-60000, not the service's own nor nobody. The Users
+# page touches only these (never root, never a system account). 60000 is
+# useradd's last (UID_MAX); above it are systemd's accounts for a service's
+# run (DynamicUser, 61184-65519: the DLNA add-on's easynas-minidlna) and
+# nobody.
 sub nas_user {
   my ($u) = @_;
   refuse("not a user name") unless defined $u && $u =~ /^$ACCT_RE$/;
   my @pw = getpwnam($u);
-  refuse("$u is not a NAS user") unless @pw && $pw[2] >= 1000 && $pw[2] < 65000 && $u ne 'easynas' && $u ne 'nobody';
+  refuse("$u is not a NAS user") unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000 && $u ne 'easynas' && $u ne 'nobody';
   return $u;
 }
-# A group a NAS account may be in: "users", the NAS groups (gid 1000-64999),
+# A group a NAS account may be in: "users", the NAS groups (gid 1000-60000),
 # and the administrators' group. Not easynas, wheel, shadow, disk, ...
 sub nas_group {
   my ($g) = @_;
@@ -1002,7 +1005,7 @@ sub nas_group {
   my @gr = getgrnam($g);
   refuse("no group $g") unless @gr;
   return $g if $g eq $USER_GROUP || $g eq $ADMIN_GROUP;
-  refuse("$g is not a NAS group") unless $gr[2] >= 1000 && $gr[2] < 65000 && $g ne 'easynas';
+  refuse("$g is not a NAS group") unless $gr[2] >= 1000 && $gr[2] <= 60000 && $g ne 'easynas';
   return $g;
 }
 sub desc_arg {
@@ -1609,7 +1612,7 @@ sub files_cmd {
   if ($uid != 0) {
     my @pw = getpwuid($uid);
     refuse("uid $uid is not a NAS account")
-      unless @pw && $pw[2] >= 1000 && $pw[2] < 65000 && $pw[0] ne 'easynas' && $pw[0] ne 'nobody';
+      unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000 && $pw[0] ne 'easynas' && $pw[0] ne 'nobody';
     # real and effective uid and gid, and the account's own groups (what makes
     # membership of a share's group count)
     @drop = (bin('setpriv'), '--reuid', $uid, '--regid', $pw[3] + 0, '--init-groups', '--');
@@ -1695,7 +1698,7 @@ sub nas_ids {
   for (lines_of("$PREFIX$file")) {
     chomp;
     my @f = split /:/;
-    push @n, $f[0] if defined $f[2] && $f[2] =~ /^\d+$/ && $f[2] >= 1000 && $f[2] < 65000
+    push @n, $f[0] if defined $f[2] && $f[2] =~ /^\d+$/ && $f[2] >= 1000 && $f[2] <= 60000
       && $f[0] =~ /^[^-]/ && $f[0] !~ /^(?:easynas|nobody|users)$/;
   }
   return @n;

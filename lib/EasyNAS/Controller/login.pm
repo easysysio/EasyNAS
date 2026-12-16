@@ -170,7 +170,7 @@ sub nas_user_ok ($user, $pass) {
   return 0 unless defined $pass && $pass ne '';
   return 0 if $user eq 'easynas' || $user eq 'nobody';
   my @pw = getpwnam($user);
-  return 0 unless @pw && $pw[2] >= 1000 && $pw[2] < 65000;
+  return 0 unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000;
   return 0 if $pass =~ /[\x00\r\n]/;
   # The root helper checks it against /etc/shadow (the hash never comes here):
   # the password on stdin, never on a command line.

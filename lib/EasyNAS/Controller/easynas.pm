@@ -1173,13 +1173,15 @@ sub update_progress
 sub users_info
 {
   my %users;
-  # Human accounts are uid 1000+; skip the service and nobody accounts.
+  # Human accounts are uid 1000-60000 (useradd's range); skip the service
+  # and nobody accounts, and systemd's for a service's run (61184-65519,
+  # such as the DLNA add-on's easynas-minidlna).
   foreach (`/usr/bin/getent passwd`)
     {
         my ($username,undef,$uid,undef,$desc) = split(/:/,$_);
         next unless defined $uid;
         next if ($username eq 'easynas' || $username eq 'nobody');
-        if (($uid >= 1000) && ($uid < 65000))
+        if (($uid >= 1000) && ($uid <= 60000))
         {
             # The admin group shows as the Administrator flag, not as a group.
             my $groups = join(' ', grep { $_ ne $admin_group }
@@ -1202,7 +1204,7 @@ sub groups_info
         my ($groupname,undef,$gid) = split(/:/,$_);
         next unless defined $gid;
         next if ($groupname eq 'easynas');
-        if (($gid == 100) || (($gid >= 1000) && ($gid < 65000)))
+        if (($gid == 100) || (($gid >= 1000) && ($gid <= 60000)))
         {
            $groups{$groupname}=[$gid,$groupname];
         }

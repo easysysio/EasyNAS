@@ -916,7 +916,7 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        4
+Release:        5
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1704,7 +1704,7 @@ Polish Language for EasyNAS
   - Accounts, network, NFS, MariaDB and iSCSI through the root helper
     (root-helper 5): users and groups are made, changed and removed with
     `easynas-root user|group`, which touch only NAS accounts (uid
-    1000-64999) and NAS groups -- never root, a system account or a group
+    1000-60000) and NAS groups -- never root, a system account or a group
     such as wheel or shadow. Passwords go to chpasswd and Samba on stdin.
     Signing in as a NAS user checks /etc/shadow inside the helper; the hash
     never reaches the web interface. The network page sets an interface with
@@ -1746,7 +1746,7 @@ Polish Language for EasyNAS
     `sudo setpriv --reuid <uid> ... perl files-helper.pl`, which a sudoers
     rule can't name safely (setpriv itself is root, and a wildcard matches
     spaces). `easynas-root files <uid> <op> ...` takes the account -- 0, or a
-    NAS account (uid 1000-64999) -- drops to its uid, gid and groups, and runs
+    NAS account (uid 1000-60000) -- drops to its uid, gid and groups, and runs
     files-helper.pl on /mnt, which only the helper names. The operations are
     the file manager's twelve. 12 sudo calls left outside the helpers, all in
     the console script
