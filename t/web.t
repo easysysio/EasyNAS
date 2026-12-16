@@ -422,6 +422,38 @@ my $L = 'EasyNAS::Controller::Login';
   @SYS = ();
   $tu->post_ok('/users' => form => { action => 'deleteuser', username => 'bob' })->content_like(qr/User deleted/);
   is_deeply $cmd->('user')->[0], ['easynas-root', 'user', 'delete', 'bob'], 'user delete through the root helper';
+
+  # Signed in as alice, an administrator: her own account can't be deleted,
+  # nor lose its flag -- she would be locked out.
+  any '/signin-as-alice' => sub ($c) { $c->session(is_auth => 1, user => 'alice'); $c->render(text => 'ok') };
+  my $ta = Test::Mojo->new;
+  $ta->get_ok('/signin-as-alice');
+  $ta->get_ok('/users')->status_is(200);
+  my $row = sub ($who) { $ta->tx->res->dom->find('tbody tr')->first(sub { $_->find('td')->[2]->all_text =~ /^\s*\Q$who\E\b/ }) };
+  ok !$row->('alice')->at('input[name="action"][value="deleteuser"]'), 'the list: no delete for the account signed in';
+  ok $row->('alice')->at('i.fa-trash[title*="signed in with"]'), '...a greyed one that says why';
+  ok $row->('bob')->at('input[name="action"][value="deleteuser"]'), '...others still have it';
+  @SYS = (); @easynas::LOG = ();
+  $ta->post_ok('/users' => form => { action => 'deleteuser', username => 'alice' })
+     ->content_like(qr/delete the account you are signed in with/);
+  is scalar @SYS, 0, 'deleting yourself: refused, nothing run';
+  ok((grep { $_->[2] =~ /alice: not deleted, it is the one signed in/ } @easynas::LOG), '...and logged');
+
+  $ta->get_ok('/users?action=settingsmenu&username=alice')
+     ->element_exists('input[type="hidden"][name="admin"][value="1"]', 'settings: your own flag is sent as it is')
+     ->element_exists('input[type="checkbox"][checked][disabled]', '...shown ticked, not to be changed')
+     ->element_exists_not('input[type="checkbox"][name="admin"]')
+     ->element_exists('#users-admin-self', '...saying why');
+  @SYS = ();
+  $ta->post_ok('/users' => form => { action => 'changesettings', username => 'alice', desc => 'Alice', groups => ['staff'] })
+     ->content_like(qr/take away the Administrator rights of the account you are signed in with/);
+  is scalar @SYS, 0, 'unticking your own flag: refused, nothing run';
+  @SYS = ();
+  $ta->post_ok('/users' => form => { action => 'changesettings', username => 'alice', desc => 'Alice A', groups => ['staff'], admin => 1 })
+     ->content_like(qr/Settings Saved/);
+  is $cmd->('user')->[0][4], 'Alice A', '...the rest of your own settings can change';
+  $ta->get_ok('/users?action=settingsmenu&username=bob')
+     ->element_exists('input[type="checkbox"][name="admin"]:not([disabled])', 'another account\'s flag can change');
 }
 
 # ===================== profile: change your own password =====================

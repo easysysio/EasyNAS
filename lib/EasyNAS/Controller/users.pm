@@ -20,7 +20,10 @@ sub view ($self) {
   $msg="";
   $result="";
   $self->stash(addon => $addon,
-                TEXT =>\%TEXT);
+                TEXT =>\%TEXT,
+                # Who is signed in: their own account can't be deleted, nor
+                # lose its Administrator flag, here.
+                me => ($self->session('user') // ''));
 
 # Every change is a POST: the session cookie is SameSite=Lax, so a page on
 # another site can make a signed-in browser GET this page -- a link that, as a
@@ -227,6 +230,15 @@ sub deleteuser($self) {
      return;
     }
 
+    # Not the account signed in: that would lock its administrator out.
+    if ($username eq ($self->session('user') // ''))
+    {
+     write_log("users","WARNING","user $username: not deleted, it is the one signed in");
+     $result="fail";
+     $msg=$TEXT{'users_delete_self'} || "You can't delete the account you are signed in with.";
+     return;
+    }
+
     # The helper takes it out of Samba too.
     my ($ok,$out)=root_do('user','delete',$username);
     if (!$ok)
@@ -310,6 +322,15 @@ sub changesettings($self) {
      return;
     }
  my $was_admin=is_nas_admin($name);
+ # The account signed in keeps its Administrator flag: without it, its
+ # administrator would be locked out.
+ if ($was_admin && !$admin && $name eq ($self->session('user') // ''))
+    {
+     write_log("users","WARNING","user $name: still an administrator, it is the one signed in");
+     $result="fail";
+     $msg=$TEXT{'users_unadmin_self'} || "You can't take away the Administrator rights of the account you are signed in with.";
+     return;
+    }
  if ($admin && !ensure_admin_group())
     {
      $result="fail";
