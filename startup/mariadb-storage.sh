@@ -82,6 +82,11 @@ case "$target" in
         btrfs subvolume create "$v" >/dev/null 2>&1 && chmod 755 "$v" \
           || { log "cannot make the volume $fs/$n"; exit 1; }
         log "made the volume $fs/$n"
+        # No copy-on-write, set while it is empty so all its files get it, as
+        # openSUSE does for its own databases: copy-on-write fragments the
+        # database files, which are rewritten in place all the time, and
+        # InnoDB checks its pages itself. (Not fatal: they work either way.)
+        chattr +C "$v" >/dev/null 2>&1 || log "no copy-on-write could not be set on $fs/$n"
         target=$v
         break
     done

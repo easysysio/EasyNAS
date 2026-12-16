@@ -41,3 +41,5 @@ $TEXT{'iscsi_delete'} = "Target löschen?";
 $TEXT{'iscsi_add'} = "Target hinzufügen";
 $TEXT{'iscsi_disk_name'} = "Name der Plattendatei";
 $TEXT{'iscsi_acl'} = "Erlaubte Initiator-IP (leer = alle)";
+$TEXT{'iscsi_nocow'} = "Ohne Copy-on-Write (schneller für Festplatten virtueller Maschinen)";
+$TEXT{'iscsi_nocow_help'} = "Btrfs schreibt Änderungen normalerweise an eine neue Stelle, was eine ständig überschriebene Festplattendatei verlangsamt. Ohne Copy-on-Write ist die Festplatte schneller, aber Btrfs prüft diese Datei nicht mehr auf Schäden, repariert sie nicht aus einer zweiten Kopie und komprimiert sie nicht. Snapshots des Volumes funktionieren weiterhin.";

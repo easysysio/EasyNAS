@@ -60,3 +60,5 @@ $TEXT{'iscsi_delete'} = "Usunąć cel?";
 $TEXT{'iscsi_add'} = "Dodaj cel";
 $TEXT{'iscsi_disk_name'} = "Nazwa pliku dysku";
 $TEXT{'iscsi_acl'} = "Dozwolony adres IP inicjatora (puste = wszystkie)";
+$TEXT{'iscsi_nocow'} = "Bez kopiowania przy zapisie (szybsze dla dysków maszyn wirtualnych)";
+$TEXT{'iscsi_nocow_help'} = "Btrfs zwykle zapisuje zmiany w nowym miejscu, co spowalnia plik dysku, który jest ciągle nadpisywany. Bez tego dysk jest szybszy, ale Btrfs nie sprawdza już tego pliku pod kątem uszkodzeń, nie naprawia go z drugiej kopii i go nie kompresuje. Migawki woluminu nadal działają.";

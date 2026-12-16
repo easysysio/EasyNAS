@@ -51,6 +51,10 @@
           <label><%= ($TEXT->{'iscsi_acl'} || 'Allowed initiator IP (empty = all)') %></label>
           <input class="form-control" name="acl">
          </div>
+         <div class="checkbox" id="iscsi-nocow">
+          <label><input type="checkbox" name="nocow" value="1"> <%= ($TEXT->{'iscsi_nocow'} || 'No copy-on-write') %></label>
+          <p class="help-block"><%= ($TEXT->{'iscsi_nocow_help'} || '') %></p>
+         </div>
    </div>
    <div class="panel-footer">
    <center>

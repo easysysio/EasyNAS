@@ -55,12 +55,20 @@ $t->get_ok('/iscsi?action=createmenu')->status_is(200)
   ->element_exists_not('option[value="ROOT"]', '...not the system\'s')
   ->element_exists_not('option[value="ROOT/x"]')
   ->element_exists_not('option[value="pool/iscsi"]', '...nor its own volume as one of the admin\'s')
-  ->content_like(qr/A volume of its own \(iscsi\), made on/);
+  ->content_like(qr/A volume of its own \(iscsi\), made on/)
+  ->element_exists('#iscsi-nocow input[type=checkbox][name=nocow][value=1]:not([checked])', 'no copy-on-write: offered, off')
+  ->text_like('#iscsi-nocow .help-block' => qr/no longer checks this file for damage/, '...with what it costs');
 
 # ---- on a filesystem: "-" for the volume
 @easynas::DO = ();
 $t->post_ok('/iscsi' => form => { %add, vol => 'pool' })->status_is(200);
 is_deeply \@easynas::DO, [['iscsi', 'create', 'pool', '-', 'disk1', '2G', 'iqn.2026-01.nas:disk1']], 'its own volume: "-"';
+@easynas::DO = ();
+$t->post_ok('/iscsi' => form => { %add, vol => 'pool', nocow => 1 })->status_is(200);
+is_deeply \@easynas::DO, [['iscsi', 'create-nocow', 'pool', '-', 'disk1', '2G', 'iqn.2026-01.nas:disk1']], 'no copy-on-write, when ticked';
+@easynas::DO = ();
+$t->post_ok('/iscsi' => form => { %add, vol => 'pool', nocow => 'yes' });
+is $easynas::DO[0][1], 'create', '...and only then';
 # ---- on a volume
 @easynas::DO = ();
 $t->post_ok('/iscsi' => form => { %add, vol => 'pool/data', acl => '192.168.1.0/24' });

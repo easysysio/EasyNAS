@@ -90,7 +90,7 @@
 #   easynas-root net <interface> manual <address> <prefix> <gateway> <dns> <dns>
 #   easynas-root nfs reexport
 #   easynas-root mysql databases|create <db>|drop <db>|root-password
-#   easynas-root iscsi create <fs> <volume>|- <name> <size> <target> [<initiator>]
+#   easynas-root iscsi create|create-nocow <fs> <volume>|- <name> <size> <target> [<initiator>]
 #   easynas-root iscsi delete <tid>
 #   easynas-root iscsi check
 #
@@ -921,7 +921,7 @@ sub query_cmd {
         groupadd => '/usr/sbin/groupadd', groupdel => '/usr/sbin/groupdel', chpasswd => '/usr/sbin/chpasswd',
         smbpasswd => '/usr/bin/smbpasswd', nmcli => '/usr/bin/nmcli', exportfs => '/usr/sbin/exportfs',
         mariadb => '/usr/bin/mariadb', 'tgt-setup-lun' => '/usr/sbin/tgt-setup-lun', 'tgt-admin' => '/usr/sbin/tgt-admin',
-        tgtadm => '/usr/sbin/tgtadm', pdbedit => '/usr/bin/pdbedit');
+        tgtadm => '/usr/sbin/tgtadm', pdbedit => '/usr/bin/pdbedit', chattr => '/usr/bin/chattr');
 my $SHADOW      = "$PREFIX/etc/shadow";
 my $ADMIN_GROUP = 'easynas-admins';   # easynas.pm's $admin_group
 my $USER_GROUP  = 'users';            # every NAS account's primary group
@@ -1140,6 +1140,10 @@ sub mysql_cmd {
 }
 
 # iscsi create <fs> <volume>|- <name> <size><M|G> <target iqn> [<initiator address>]
+# iscsi create-nocow ...: the same, the file without copy-on-write (chattr +C,
+#   set while it is empty): faster for a disk that is rewritten in place, but
+#   Btrfs no longer checks or repairs what is in it (no checksums), and it is
+#   not compressed.
 # iscsi delete <tid>
 # iscsi check
 #   The backing file is made by the helper (never through a link left in the
@@ -1201,8 +1205,8 @@ sub iscsi_cmd {
     if (@bad) { print STDERR "easynas-root: iSCSI backing files that others could swap:\n", map { "  $_\n" } @bad; exit 1 }
     exit 0;
   }
-  refuse("usage: iscsi create <fs> <volume> <name> <size> <target> [<initiator>]")
-    unless $op eq 'create' && (@a == 5 || @a == 6) && !grep { !defined } @a;
+  refuse("usage: iscsi create|create-nocow <fs> <volume> <name> <size> <target> [<initiator>]")
+    unless ($op eq 'create' || $op eq 'create-nocow') && (@a == 5 || @a == 6) && !grep { !defined } @a;
   my ($fs, $vol, $name, $size, $iqn, $acl) = @a;
   fs_arg($fs);
   # Everything that can be refused comes before a volume is made.
@@ -1240,6 +1244,11 @@ sub iscsi_cmd {
   my $file = "$dir/$name";
   sysopen(my $fh, $file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600)
     or do { print STDERR "easynas-root: $file: $!\n"; exit 1 };
+  # (The path is safe: the file was just made in a directory that is root's
+  # alone, never through a link.)
+  if ($op eq 'create-nocow' && system({ bin('chattr') } bin('chattr'), '+C', $file) != 0) {
+    close $fh; unlink $file; print STDERR "easynas-root: $file: no copy-on-write could not be set\n"; exit 1;
+  }
   truncate($fh, $bytes) && close($fh) or do { my $e = $!; unlink $file; print STDERR "easynas-root: $file: $e\n"; exit 1 };
   my $rc = system { bin('tgt-setup-lun') } bin('tgt-setup-lun'), '-n', $iqn, '-d', $file, (defined $acl ? ($acl) : ());
   if ($rc != 0) { unlink $file; print STDERR "easynas-root: tgt-setup-lun failed\n"; exit 1 }

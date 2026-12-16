@@ -41,3 +41,5 @@ $TEXT{'iscsi_delete'} = "删除该目标？";
 $TEXT{'iscsi_add'} = "添加目标";
 $TEXT{'iscsi_disk_name'} = "磁盘文件名";
 $TEXT{'iscsi_acl'} = "允许的发起端 IP（留空表示全部）";
+$TEXT{'iscsi_nocow'} = "不使用写时复制（虚拟机磁盘更快）";
+$TEXT{'iscsi_nocow_help'} = "Btrfs 通常把修改写到新位置，这会拖慢一直被原地改写的磁盘文件。关闭后磁盘更快，但 Btrfs 不再检查此文件是否损坏，也不会用第二份副本修复它，并且不再压缩它。卷的快照仍然可用。";

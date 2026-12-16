@@ -19,7 +19,7 @@ sub put { my ($f, $s) = @_; open my $fh, '>', $f or die "$f: $!"; print $fh $s; 
 sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s = <$fh>; close $fh; $s }
 
 # Every fake logs "<tool> <args>" to calls.
-for my $tool (qw(systemctl umount mount cp chown mariadb-install-db mysql_install_db)) {
+for my $tool (qw(systemctl umount mount cp chown mariadb-install-db mysql_install_db chattr)) {
   put("$d/bin/$tool", "#!/bin/sh\necho \"$tool \$*\" >> $d/calls\n[ -e $d/fail-$tool ] && { echo \"$tool: it went wrong\" >&2; exit 1; }\nexit 0\n");
 }
 # mountpoint: the data directory when "mounted" is there, a filesystem when
@@ -149,10 +149,12 @@ put("$d/fs-mounted", '');
 is $rc, 0, 'a filesystem';
 like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/pool/mariadb$}m, '...its volume made: pool/mariadb';
 is((stat "$d/mnt/pool/mariadb")[2] & 07777, 0755, '...root\'s, 0755');
+like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/pool/mariadb\nchattr \+C \Q$d\E/mnt/pool/mariadb$}m, '...without copy-on-write, set while it is empty';
 like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb \Q$d\E/mysql none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool,}m, '...and the databases on it';
 ($rc, $calls) = run('pool');
 is $rc, 0, 'the same again';
 unlike $calls, qr/^btrfs /m, '...no new volume';
+unlike $calls, qr/^chattr /m, '...and nothing set on the one there';
 like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb }m, '...the same one';
 
 # on that filesystem already, on a volume of the admin's: to their own

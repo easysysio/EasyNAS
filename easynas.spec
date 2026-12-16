@@ -57,8 +57,9 @@ Provides:       easynas(cloudbackup-helper) = 1
 # (the console menu's reset to default settings); 13: query databases (the
 # MariaDB page), and the mariadb client by its own name; 14: reset factory,
 # in place of reset settings; 15: fs check-every, and fs scrub through
-# fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there)
-Provides:       easynas(root-helper) = 16
+# fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there); 17: iscsi
+# create-nocow (the disk file without copy-on-write)
+Provides:       easynas(root-helper) = 17
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -773,7 +774,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1314,11 +1315,11 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 16
+Requires:       easynas(root-helper) >= 17
 Requires:       tgt
 
 %description stg-iscsi

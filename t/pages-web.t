@@ -102,7 +102,7 @@ exit 0;
 EOF2
 chmod 0755, "$bin/fake";
 symlink("$bin/fake", "$bin/$_") for qw(btrfs mkfs.btrfs wipefs mount umount smartctl du systemd-run firstboot useradd usermod
-  userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb tgt-setup-lun tgt-admin tgtadm pdbedit zypper
+  userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb tgt-setup-lun tgt-admin tgtadm pdbedit chattr zypper
   addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent ls uname id rpm dmidecode curl power.sh);
 
 # sudo: the real root helper, on the scratch root. Its complaints are kept.

@@ -41,3 +41,5 @@ $TEXT{'iscsi_delete'} = "Excluir o destino?";
 $TEXT{'iscsi_add'} = "Adicionar destino";
 $TEXT{'iscsi_disk_name'} = "Nome do arquivo de disco";
 $TEXT{'iscsi_acl'} = "IP do iniciador permitido (vazio = todos)";
+$TEXT{'iscsi_nocow'} = "Sem copy-on-write (mais rápido para discos de máquinas virtuais)";
+$TEXT{'iscsi_nocow_help'} = "O Btrfs normalmente grava as alterações em um novo lugar, o que deixa lento um arquivo de disco reescrito o tempo todo. Sem isso, o disco fica mais rápido, mas o Btrfs não verifica mais danos neste arquivo, não o repara a partir de uma segunda cópia e não o comprime. Os snapshots do volume continuam funcionando.";

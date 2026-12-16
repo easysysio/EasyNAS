@@ -72,7 +72,9 @@ sub view ($self) {
    # through a link left there), sets up the LUN and saves the targets. A
    # filesystem alone ("-" for the volume): iSCSI's own volume there.
    my ($fs,$v)=split(m{/},$vol,2);
-   my ($ok,$err)=root_do('iscsi','create',$fs,$v // '-',$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
+   # No copy-on-write, when asked: set on the file while it is empty.
+   my $how=($self->param("nocow") // '') eq '1' ? 'create-nocow' : 'create';
+   my ($ok,$err)=root_do('iscsi',$how,$fs,$v // '-',$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
    if (!$ok) {
     write_log($addon->{"name"},"ERROR","iscsi: target $target not created: $err");
     $result="fail";

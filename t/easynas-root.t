@@ -520,7 +520,7 @@ is $rc, 2, '...none added';
 # ===================== accounts, network, NFS, MariaDB, iSCSI =====================
 # Fake programs record "<name> <args>", then what came on their stdin.
 for my $p (qw(useradd usermod userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb
-              tgt-setup-lun tgtadm)) {
+              tgt-setup-lun tgtadm chattr)) {
   put("$d/bin/$p", "#!/bin/sh\necho \"$p \$*\" >> $d/calls\ncat >> $d/calls\n[ -e $d/fail-$p ] && exit 4\nexit 0\n");
   chmod 0755, "$d/bin/$p";
 }
@@ -723,6 +723,17 @@ put("$d/fail-tgt-setup-lun", '');
 ($rc) = run(qw(iscsi create data vol disk2 1M iqn.x:d2));
 ok $rc == 1 && !-e "$r/mnt/data/vol/disk2", 'tgt-setup-lun failing: the file is removed';
 unlink "$d/fail-tgt-setup-lun";
+($rc, $calls) = run(qw(iscsi create-nocow data vol disk3 1M iqn.x:d3));
+is $rc, 0, 'iscsi create-nocow';
+like $calls, qr{^chattr \+C \Q$r\E/mnt/data/vol/disk3\n(?:.*\n)*tgt-setup-lun -n iqn.x:d3 }m, '...no copy-on-write, set before the LUN';
+is -s "$r/mnt/data/vol/disk3", 1 << 20, '...and the file is its size';
+($rc, $calls) = run(qw(iscsi create data vol disk4 1M iqn.x:d4));
+unlike $calls, qr/^chattr/m, '...only when asked';
+put("$d/fail-chattr", '');
+($rc, $calls) = run(qw(iscsi create-nocow data vol disk5 1M iqn.x:d5));
+ok $rc == 1 && !-e "$r/mnt/data/vol/disk5", 'no copy-on-write failing: no file';
+unlike $calls, qr/^tgt-setup-lun/m, '...and no LUN';
+unlink "$d/fail-chattr";
 for my $bad ([qw(create data nosuch d 1M iqn.x:a)], [qw(create ROOT vol d 1M iqn.x:a)], [qw(create data vol ../d 1M iqn.x:a)],
              [qw(create data vol -d 1M iqn.x:a)], [qw(create data vol d 0M iqn.x:a)], [qw(create data vol d 1T iqn.x:a)],
              [qw(create data vol d 1M -x)], [qw(create data vol d 1M iqn.x:a ALL)], [qw(create data vol d 1M)],

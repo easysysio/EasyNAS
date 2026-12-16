@@ -60,3 +60,5 @@ $TEXT{'iscsi_delete'} = "Delete target?";
 $TEXT{'iscsi_add'} = "Add Target";
 $TEXT{'iscsi_disk_name'} = "Disk file name";
 $TEXT{'iscsi_acl'} = "Allowed initiator IP (empty = all)";
+$TEXT{'iscsi_nocow'} = "No copy-on-write (faster for virtual machine disks)";
+$TEXT{'iscsi_nocow_help'} = "Btrfs normally writes changes to a new place, which slows down a disk file that is rewritten in place all the time. Without it, the disk is faster, but Btrfs no longer checks this file for damage nor repairs it from a second copy, and does not compress it. Snapshots of the volume still work.";
