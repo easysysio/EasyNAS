@@ -68,7 +68,9 @@ volume's owner and permissions. Nothing on the NAS is overwritten: copy what
 you need, then delete the new volume.
 
 If a backup fails, the page and the Dashboard say so, with the reason; each
-backup has a log of its last run. Removing a backup or an account leaves the
+backup has a log of its last run. A backup that was cut short because the NAS
+restarted shows as *Interrupted*; the next one continues where it stopped, as
+files already in the cloud are not sent again. Removing a backup or an account leaves the
 copies in the cloud; to withdraw EasyNAS's access completely, also remove it in
 the account's settings with the provider. A factory reset removes the accounts
 and backups from EasyNAS, not from the cloud.

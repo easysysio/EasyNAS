@@ -283,10 +283,14 @@ unlink "$d/fail-snapshot";
 like $out, qr{^run=job3\tfailed\t.*\tthe file system away is not mounted$}m, 'a file system that is not mounted: not backed up';
 unlike calls(), qr{sync}, '...nothing was sent';
 
-# a run cut short shows as failed
+# a run cut short (the NAS restarted while it ran) says so
 put("$d/state/job2.status", "result=running\nstart=1\nend=\nsent=\nerror=\n");
 ($rc, $out) = run('status');
-like $out, qr{^run=job2\tfailed\t1\t}m, 'a run whose unit is gone failed';
+like $out, qr{^run=job2\tinterrupted\t1\t}m, 'a run whose unit is gone was interrupted';
+put("$d/state/job2.restore", "result=running\nstart=1\nend=\nto=pool/photos-restored-1\nerror=\n");
+($rc, $out) = run('status');
+like $out, qr{^restore=job2\tinterrupted\t1\t\tpool/photos-restored-1\t$}m, '...and a restore too';
+unlink "$d/state/job2.restore";
 put("$d/active-easynas-cloudbackup\@job2.service", '');
 put("$d/state/job2.log", "x NOTICE:   20.000 MiB / 1.000 GiB, 2%, 1.000 MiB/s, ETA 16m\n");
 ($rc, $out) = run('status');
@@ -300,6 +304,25 @@ calls();
 ($rc) = run('stop', 'job1');
 like calls(), qr{systemctl stop easynas-cloudbackup\@job1\.service easynas-cloudbackup-restore-job1\.service}, 'stop';
 like slurp("$d/state/job1.status"), qr{result=stopped\nstart=5\n}, '...and it says so';
+
+# ---- leftover snapshots go, when no backup is running
+mkdir "$d/mnt/pool/.easynas-cloudbackup/$_" for qw(job1 job7 other);
+put("$d/fail-flock", '');
+calls();
+run('due');
+unlike calls(), qr{subvolume delete}, 'a backup is running: its snapshots stay';
+unlink "$d/fail-flock";
+run('due');
+$c = calls();
+like $c, qr{flock -n 9}, '...as the lock says';
+like $c, qr{btrfs subvolume delete \Q$d/mnt/pool/.easynas-cloudbackup/job1\E\n}, 'none is running: one left by a backup cut short goes';
+like $c, qr{btrfs subvolume delete \Q$d/mnt/pool/.easynas-cloudbackup/job7\E\n}, '...also of a backup since deleted';
+unlike $c, qr{delete \S*other}, '...and only those';
+rmdir "$d/mnt/pool/.easynas-cloudbackup/other";
+chmod 0777, "$d/mnt/open";
+mkdir "$d/mnt/open/.easynas-cloudbackup"; chmod 0777, "$d/mnt/open/.easynas-cloudbackup"; mkdir "$d/mnt/open/.easynas-cloudbackup/job1";
+run('due');
+unlike calls(), qr{delete \S*open}, '...never in a folder others can write in';
 
 # ---- when they run
 put("$C/jobs/job1.conf", slurp("$C/jobs/job1.conf") =~ s/schedule=weekly/schedule=daily/r =~ s/hour=4/hour=0/r =~ s/created=\d+/created=1/r);

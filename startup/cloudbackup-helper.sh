@@ -182,14 +182,14 @@ set_status() {   # <job> <status|restore> <result> <start> <end> <sent or to> <e
 unit_of()    { echo "easynas-cloudbackup@$1.service"; }
 rest_unit()  { echo "easynas-cloudbackup-restore-$1.service"; }
 active()     { systemctl -q is-active "$1" 2>/dev/null; }
-# A job's last run as the page sees it: one that was cut short (its unit is
-# gone) failed.
+# A job's last run as the page sees it: one whose unit is gone while it ran
+# was cut short (the NAS restarted, or it was killed), and could not say so.
 show_status() {   # <job> <status|restore> <unit>
     local f r x
     f=$(status_file "$1" "$2"); [ -f "$f" ] && [ ! -L "$f" ] || return 0
     r=$(kv "$f" result)
     case "$r" in
-        waiting|running) active "$3" || r=failed ;;
+        waiting|running) active "$3" || r=interrupted ;;
         ok|failed|stopped) ;;
         *) return 0 ;;
     esac
@@ -469,6 +469,17 @@ due)
     [ $# -eq 0 ] || usage
     [ -d "$CONF/jobs" ] || exit 0
     setup
+    # Snapshots left by a backup that was cut short (the NAS restarted): when
+    # no backup holds the lock, none is using them. A backup takes the lock
+    # before it makes its snapshot.
+    exec 9> "$RUN/run.lock"
+    if flock -n 9; then
+        for s in "$MNT"/*/.easynas-cloudbackup/job*; do
+            [ -d "$s" ] && [ ! -L "$s" ] && good_job "${s##*/}" && safe_dir "${s%/*}" || continue
+            btrfs subvolume delete "$s" >/dev/null 2>&1 && log "removed the snapshot $s, left by a backup that was cut short"
+        done
+    fi
+    exec 9>&-
     for j in $(jobs); do
         load_job "$j" || continue
         [ "$J_SCHED" != manual ] || continue

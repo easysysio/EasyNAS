@@ -163,6 +163,16 @@ like $t->tx->res->body, qr/location\.replace/, 'something runs: the page looks a
 unlike $t->tx->res->dom->at('#cloud-job-job2 td:nth-child(5)')->all_text, qr/\d/, 'one run when asked has no next time';
 like $t->tx->res->dom->at('#cloud-job-job3 td:nth-child(5)')->all_text, qr/\d{4}-\d\d-\d\d 02:00/, 'a daily one, the next at 02:00';
 
+# cut short by a restart
+{ local $STATUS = join '', "account=drive1\tdrive\t1797300000\t0\n", "job=job1\tdrive1\tpool/docs\t0\tdaily\t0\t2\t7\t0\t1797300000\n",
+  "run=job1\tinterrupted\t1797300000\t\t\t\n", "restore=job1\tinterrupted\t1797300000\t\tpool/docs-restored-20261216-1000\t\n";
+$t->get_ok('/cloudbackup')->text_is('#cloud-job-job1 .cloud-last .label-warning' => 'Interrupted')
+  ->element_exists('#cloud-job-job1 button[name=action][value=run]', '...and can run again');
+all_like($t, '#cloud-job-job1 .cloud-last', qr/most likely because the NAS restarted\. The next backup continues where it stopped\./, 'an interrupted backup says why, and what happens next');
+all_like($t, '#cloud-job-job1 .cloud-last', qr/Delete the restored volume and restore again/, '...a restore too');
+unlike $t->tx->res->body, qr/location\.replace/, '...and nothing runs: the page does not look again';
+@ASKED = (); }
+
 for my $c (['run', 'run'], ['stop', 'stop'], ['deljob', 'job-del']) {
   $t->post_ok('/cloudbackup', form => { action => $c->[0], job => 'job1' })->element_exists('.alert-success');
   is_deeply asked(), [[undef, $c->[1], 'job1']], "$c->[0]";

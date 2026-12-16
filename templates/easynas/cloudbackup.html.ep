@@ -16,7 +16,7 @@
 %  return $j->{schedule} eq 'weekly' ? sprintf($T->('cloud_weekly_at'), $T->("cloud_day_$j->{day}"), $at) : sprintf($T->('cloud_daily_at'), $at);
 % };
 % my $label = sub {
-%  my $r = shift // ''; my %c = (ok => 'success', failed => 'danger', running => 'info', waiting => 'default', stopped => 'warning');
+%  my $r = shift // ''; my %c = (ok => 'success', failed => 'danger', running => 'info', waiting => 'default', stopped => 'warning', interrupted => 'warning');
 %  return '' unless $c{$r};
 %  return Mojo::ByteStream->new(qq(<span class="label label-$c{$r}">) . Mojo::Util::xml_escape($T->("cloud_result_$r")) . '</span>');
 % };
@@ -184,6 +184,8 @@
 %     }
 %     if (($r->{result} // '') eq 'failed' && ($r->{error} // '') ne '') {
         <br><small class="text-danger"><%= $r->{error} %></small>
+%     } elsif (($r->{result} // '') eq 'interrupted') {
+        <br><small class="text-warning"><%= $T->('cloud_interrupted') %></small>
 %     }
 %    } else {
         <small class="text-muted"><%= $T->('cloud_never') %></small>
@@ -192,6 +194,8 @@
         <br><small><%= $T->('cloud_restore_into') %> <%= $rs->{what} %>: </small><%= $label->($rs->{result}) %>
 %     if (($rs->{result} // '') eq 'failed' && ($rs->{error} // '') ne '') {
         <small class="text-danger"><%= $rs->{error} %></small>
+%     } elsif (($rs->{result} // '') eq 'interrupted') {
+        <small class="text-warning"><%= $T->('cloud_restore_interrupted') %></small>
 %     }
 %    }
        </td>
