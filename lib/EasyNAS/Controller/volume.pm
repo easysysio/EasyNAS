@@ -47,6 +47,19 @@ sub schedule_of {
   return %k;
 }
 
+# The volume's quota: undef when quotas are off on its file system, else
+# [bytes counted, limit in bytes or undef].
+sub quota_of {
+  my ($fs,$vol)=@_;
+  my $q=fs_quotas("$mount_dir/$fs") or return undef;
+  my $id;
+  for (root_query('subvolumes',"$mount_dir/$fs")) {
+    if (/^ID (\d+) .* path (\S+)$/ && $2 eq $vol) { $id=$1; last }
+  }
+  return (defined $id && $q->{$id}) ? $q->{$id} : [0, undef];
+}
+my %UNIT = (GB => 1024**3, TB => 1024**4);
+
 # Who a volume can belong to: the NAS's users or groups, then root, which the
 # add-ons that run as root need (containers, MariaDB, iSCSI targets).
 sub owners (%known) {
@@ -87,6 +100,12 @@ sub view ($self) {
  if (defined $action && $action eq "createsnapshot")
  {
   createsnapshot($self);
+ }
+
+####### the volume's size limit (its quota) ######
+ if (defined $action && $action eq "savelimit")
+ {
+  $action=save_limit($self) ? "settingsmenu" : "";
  }
 
 ####### scheduled snapshots: the schedule, delete one, copy one ######
@@ -211,6 +230,16 @@ sub view ($self) {
   my $scheduled=grep { $_ } values %schedule;
   # Off: what is offered when it is turned on.
   %schedule=(hourly => 24, daily => 14, weekly => 8) unless $scheduled;
+  my $quota=quota_of($fs,$vol);
+  my ($limit,$unit)=('','GB');
+  if ($quota && $quota->[1]) {
+   $unit=$quota->[1] >= $UNIT{TB} && $quota->[1] % ($UNIT{TB}/1024) == 0 ? 'TB' : 'GB';
+   ($limit=sprintf('%.2f',$quota->[1]/$UNIT{$unit})) =~ s/\.?0+$//;
+  }
+  $self->stash(quota => $quota,
+               quota_counted => $quota ? size_text($quota->[0]) : '',
+               limit => $limit,
+               limit_unit => $unit);
   $self->stash(snapshots => [snapshots_of($fs,$vol)],
                scheduled => $scheduled,
                schedule => \%schedule,
@@ -233,7 +262,16 @@ sub view ($self) {
 
 ##### menu #######
   my %volumes=vol_info();
+  # Each volume's limit, where its file system has quotas: "1.2G of 10G".
+  my (%limits,%q);
+  for my $k (keys %volumes) {
+   my ($id,$fs)=@{$volumes{$k}}[0,2];
+   $q{$fs}=fs_quotas("$mount_dir/$fs") || 0 unless exists $q{$fs};
+   my $l=$q{$fs} ? $q{$fs}{$id} : undef;
+   $limits{$k}=sprintf($TEXT{'vol_limit_of'} // '%s of %s', size_text($l->[0]), size_text($l->[1])) if $l && $l->[1];
+  }
   $self->stash(volumes =>\%volumes);
+  $self->stash(limits =>\%limits);
   $self->stash(result => $result);
   $self->stash(msg => $msg);	
   $self->render(template => 'easynas/volume');
@@ -436,6 +474,34 @@ sub createsnapshot($self) {
  return;
 }
 
+
+##### the size limit #####
+sub save_limit {
+ my ($self)=@_;
+ my $vol=$self->param("vol") // '';
+ my $fs=$self->param("fs") // '';
+ if ($vol !~ /^$VOL_RE$/ || $fs !~ /^$FS_RE$/ || $fs eq 'ROOT' || $fs eq 'BOOT') {
+  $result="fail"; $msg=$TEXT{'vol_bad_name'};
+  return 0;
+ }
+ my $n=$self->param('limit') // '';
+ my $unit=$self->param('unit') // 'GB';
+ $n =~ s/^\s+|\s+$//g;
+ $n =~ s/,/./;
+ my $bytes='none';
+ if ($n ne '') {
+  if ($n !~ /^\d{1,6}(?:\.\d{1,3})?$/ || !$UNIT{$unit} || $n <= 0) {
+   $result="fail"; $msg=$TEXT{'vol_limit_bad'};
+   return 1;
+  }
+  $bytes=int($n*$UNIT{$unit});
+ }
+ my ($ok,$out)=root_do('vol','limit',$fs,$vol,$bytes);
+ write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: ".($bytes eq 'none' ? 'none' : "$n $unit").($ok ? "" : ": not set: $out"));
+ $result=$ok ? "success" : "fail";
+ $msg=$TEXT{!$ok ? 'vol_limit_failed' : $bytes eq 'none' ? 'vol_limit_none' : 'vol_limit_saved'};
+ return 1;
+}
 
 ##### scheduled snapshots #####
 sub snap_action {

@@ -176,4 +176,52 @@ for my $bad ({ snapshot => '../../etc' }, { snapshot => '' }, { vol => '../x', s
   is_deeply \@easynas::DID, [], "snapdelete @{[ %$bad ]}: refused";
 }
 
+# ---- size limits (quotas)
+($OWNER, $GROUP) = ('alice', 'users');
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(200)
+  ->element_exists('#vol-limit-off', 'quotas off: no limit to set')
+  ->element_exists('#vol-limit-off a[href="/filesystem?action=settingsmenu&fs=pool#tab-quota"]', '...a link to turn them on')
+  ->element_exists_not('#vol-limit-form');
+$stub->child('mnt/pool/other')->make_path;
+our $QUOTAS = { 5 => [16384, undef], 256 => [1610612736, 10737418240], 257 => [0, undef] };
+{
+  no warnings 'redefine';
+  *EasyNAS::Controller::Volume::fs_quotas  = sub { $_[0] eq "$stub/mnt/pool" ? $QUOTAS : undef };
+  *EasyNAS::Controller::Volume::root_query = sub { $_[0] eq 'subvolumes' ? ("ID 256 gen 9 top level 5 path data\n", "ID 257 gen 9 top level 5 path other\n") : () };
+  *EasyNAS::Controller::Volume::size_text  = sub { sprintf '%.1fG', $_[0] / 1024**3 };
+  *EasyNAS::Controller::Volume::vol_info   = sub { ('pool/data' => [256, 'data', 'pool', '9.0G'], 'pool/other' => [257, 'other', 'pool', '1.0G']) };
+}
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(200)
+  ->element_exists('#vol-limit-form input[name=limit][value=10]', 'its limit: 10 GB')
+  ->element_exists('#vol-limit-form select[name=unit] option[value=GB][selected]')
+  ->text_like('#vol-limit .help-block' => qr/Counted now: 1\.5G\./, '...and what is counted');
+$QUOTAS->{256}[1] = 2 * 1024**4;
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')
+  ->element_exists('#vol-limit-form input[name=limit][value=2]', '2 TB')->element_exists('#vol-limit-form select[name=unit] option[value=TB][selected]');
+$QUOTAS->{256}[1] = int(1.5 * 1024**3);
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->element_exists('#vol-limit-form input[name=limit][value="1.5"]', '1.5 GB');
+$t->get_ok('/volume?action=settingsmenu&fs=pool&vol=other')
+  ->element_exists('#vol-limit-form input[name=limit][value=""]', 'no limit: empty');
+
+$t->get_ok('/volume')->status_is(200);
+is_deeply $t->tx->res->dom->find('#dataTables-example tbody tr td:nth-child(6)')->map('text')->to_array,
+  ['1.5G of 1.5G', ''], 'the list: each limit, what is counted of it';
+
+for (['500', 'GB', 500 * 1024**3], ['1.5', 'TB', int(1.5 * 1024**4)], [' 2,5 ', 'GB', int(2.5 * 1024**3)], ['', 'GB', 'none']) {
+  my ($n, $u, $bytes) = @$_;
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'savelimit', fs => 'pool', vol => 'data', limit => $n, unit => $u })
+    ->status_is(200)->element_exists('.alert-success')->element_exists('#vol-limit', '...back on its settings');
+  is_deeply \@easynas::DID, [['vol', 'limit', 'pool', 'data', $bytes]], "limit \"$n\" $u: $bytes";
+}
+for my $bad (['0', 'GB'], ['-1', 'GB'], ['1e3', 'GB'], ['10', 'PB'], ['ten', 'GB'], ['1234567', 'GB']) {
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'savelimit', fs => 'pool', vol => 'data', limit => $bad->[0], unit => $bad->[1] })
+    ->text_like('.alert-danger' => qr/number above 0/);
+  is_deeply \@easynas::DID, [], "limit @$bad: refused";
+}
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'savelimit', fs => 'ROOT', vol => 'data', limit => 1, unit => 'GB' })->element_exists('.alert-danger');
+is_deeply \@easynas::DID, [], 'not on the system';
+
 done_testing;

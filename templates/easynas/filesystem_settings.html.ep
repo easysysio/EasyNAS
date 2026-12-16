@@ -11,7 +11,11 @@
     <li><a href="#tab-default-2" data-toggle="tab"><%= ($TEXT->{'fs_raidlevel'}) %></a></li>
     <li><a href="#tab-default-3" data-toggle="tab"><%= ($TEXT->{'fs_mount_options'}) %></a></li>
     <li><a href="#tab-disks" data-toggle="tab"><%= ($TEXT->{'fs_disks'}) %></a></li>
-    <li><a href="#tab-check" data-toggle="tab"><%= ($TEXT->{'fs_check'} || 'Health check') %></a></li></ul>
+    <li><a href="#tab-check" data-toggle="tab"><%= ($TEXT->{'fs_check'} || 'Health check') %></a></li>
+% if (defined $quotas) {
+    <li><a href="#tab-quota" data-toggle="tab"><%= ($TEXT->{'fs_quota'} || 'Quotas') %></a></li>
+% }
+    </ul>
     <div class="tab-content">
 <div class="tab-pane fade in active" id="tab-status"><br>
 % my $h = $info->[1] // '';
@@ -284,11 +288,31 @@
 % if ($is_mounted) {
  <a data-post class="btn btn-primary" id="check-now" href="/filesystem?action=Scrub&fs=<%= $fs_name %>"><i class="fa fa-stethoscope"></i> <%= ($TEXT->{'fs_check_now'} || 'Check now') %></a>
 % }
-</div><!-- end of #tab-check --></div><!-- end of .tab_container --></div></div></div></div>
+</div><!-- end of #tab-check -->
+% if (defined $quotas) {
+<div class="tab-pane fade" id="tab-quota"><br>
+ <p><%= ($TEXT->{'fs_quota_about'} || '') %></p>
+ <div class="alert alert-<%= $quotas ? 'success' : 'info' %>" id="quota-state"><%= ($TEXT->{$quotas ? 'fs_quota_is_on' : 'fs_quota_is_off'} || '') %></div>
+ <form method="post" action="/filesystem" id="quota-form">
+  <input type="hidden" name="fs" value="<%= $fs_name %>">
+  <input type="hidden" name="action" value="setquota">
+% if ($quotas) {
+  <input type="hidden" name="quota" value="off">
+  <p class="help-block"><%= ($TEXT->{'fs_quota_off_help'} || '') %></p>
+  <button type="submit" class="btn btn-default" onclick="return confirm('<%= ($TEXT->{'fs_quota_off?'} || 'Turn quotas off?') %>')"><%= ($TEXT->{'fs_quota_turn_off'} || 'Turn quotas off') %></button>
+% } else {
+  <input type="hidden" name="quota" value="on">
+  <p class="help-block"><%= ($TEXT->{'fs_quota_on_help'} || '') %></p>
+  <button type="submit" class="btn btn-primary"><%= ($TEXT->{'fs_quota_turn_on'} || 'Turn quotas on') %></button>
+% }
+ </form>
+</div><!-- end of #tab-quota -->
+% }
+</div><!-- end of .tab_container --></div></div></div></div>
 
 <script>
 // A link may name the tab to open (the File System page does).
 document.addEventListener('DOMContentLoaded', function () {
-  if (/^#tab-(check|disks|status)$/.test(location.hash)) { $('a[href="' + location.hash + '"]').tab('show'); window.scrollTo(0, 0); }
+  if (/^#tab-(check|disks|status|quota)$/.test(location.hash)) { $('a[href="' + location.hash + '"]').tab('show'); window.scrollTo(0, 0); }
 });
 </script>

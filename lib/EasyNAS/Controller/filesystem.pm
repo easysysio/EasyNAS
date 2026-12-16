@@ -231,6 +231,9 @@ sub view($self) {
 #------- How often it is checked (scrubbed) -------
    if (defined $action && $action eq "setcheck") { &setcheck($self); }
 
+#------- Quotas: what each volume holds is counted, for its size limit -------
+   if (defined $action && $action eq "setquota") { &setquota($self); }
+
 #------- Pause / Resume / Stop a running operation -------
    if (defined $action && $action =~ /^(pauseop|resumeop|stopop)$/) {
      &opcontrol($self,$action);
@@ -405,6 +408,9 @@ sub view($self) {
 		    cur_ssd => $cur_ssd,
 		    cur_defrag => $cur_defrag,
 		    cur_automount => (defined $saved || !defined $fstab) ? 1 : 0,
+		    # Quotas: on (1), off (0), or none to offer (the system's, or
+		    # not mounted).
+		    quotas => ($fs ne "ROOT" && mounted($fs) eq "Mounted") ? (fs_quotas($sdir) ? 1 : 0) : undef,
 		    missing => $missing,
 		    # A level with second copies, and enough disks without it?
 		    # Then it can be left out for good.
@@ -663,6 +669,18 @@ sub restore($self) {
 
 ####### setcheck #######
 # How often the filesystem is checked by itself (easynas-check.timer).
+sub setquota($self) {
+ my $fs=$self->param("fs");
+ my $on=$self->param("quota") // "";
+ return unless valid_fs($fs);
+ my $fail=$TEXT{'fs_quota_failed'} || "Quotas were not changed.";
+ if ($fs eq "ROOT" || $on !~ /\A(?:on|off)\z/) { $result="fail"; $msg=$fail; return; }
+ return unless fs_do("quotas $on on $fs",$fail,'fs','quota',get_mount_dir()."/$fs",$on);
+ write_log("filesystem","INFO","quotas on $fs: $on");
+ $result="success";
+ $msg=$TEXT{$on eq 'on' ? 'fs_quota_on_done' : 'fs_quota_off_done'};
+}
+
 sub setcheck($self) {
  my $fs=$self->param("fs");
  my $every=$self->param("every") // "";
@@ -843,6 +861,10 @@ sub createfs($self) {
 	# just written by mkfs).
 	unless (fstab_add($fs,$optstr)) { $result="fail"; $msg=$TEXT{'failed_mounting_fs'}; return; }
 	return unless fs_do("mount $mount_dir/$fs after create",$TEXT{'failed_mounting_fs'},'fs','mount',$fs);
+	# Quotas from the start, while it is empty: everything is counted.
+	# Without them it works as before, so this is only noted.
+	my ($ok,$out)=root_do('fs','quota',"$mount_dir/$fs",'on');
+	write_log("filesystem",$ok ? "INFO" : "WARNING","quotas on $fs: ".($ok ? "on" : "not turned on: $out"));
     }
 
     $result="success";

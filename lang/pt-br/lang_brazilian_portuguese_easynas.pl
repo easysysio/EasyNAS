@@ -959,3 +959,27 @@ $TEXT{'vol_snap_deleted'} = "O snapshot foi excluído.";
 $TEXT{'vol_snap_delete_failed'} = "O snapshot não foi excluído.";
 $TEXT{'vol_snap_copied'} = "O snapshot agora é o volume %s.";
 $TEXT{'vol_snap_copy_failed'} = "Nenhum volume foi criado a partir do snapshot. Já existe um volume com esse nome?";
+
+#### Quotas: volume size limits (2.2.0) ####
+$TEXT{'fs_quota'} = "Cotas";
+$TEXT{'fs_quota_about'} = "Com as cotas ativadas, o espaço que cada volume ocupa é contado, e um volume pode ter um limite de tamanho (na página de configurações dele, em Volumes). O espaço mantido pelos snapshots dele também conta.";
+$TEXT{'fs_quota_is_on'} = "As cotas estão ativadas.";
+$TEXT{'fs_quota_is_off'} = "As cotas estão desativadas.";
+$TEXT{'fs_quota_on_help'} = "Os arquivos que já estão no sistema de arquivos quando as cotas são ativadas não são contados: a contagem de um volume e o limite dele cobrem só o que for gravado ou alterado a partir daí. Um sistema de arquivos criado com o EasyNAS 2.2 ou mais recente já as tem desde o início.";
+$TEXT{'fs_quota_off_help'} = "Desativá-las remove o limite de tamanho de todos os volumes. Quando forem ativadas de novo, a contagem recomeça do zero.";
+$TEXT{'fs_quota_off?'} = "Desativar as cotas? Todos os limites de tamanho serão removidos, e quando forem ativadas de novo a contagem recomeça do zero.";
+$TEXT{'fs_quota_turn_on'} = "Ativar cotas";
+$TEXT{'fs_quota_turn_off'} = "Desativar cotas";
+$TEXT{'fs_quota_failed'} = "As cotas não foram alteradas. O log do sistema tem mais detalhes.";
+$TEXT{'fs_quota_on_done'} = "As cotas estão ativadas. Agora os volumes podem ter um limite de tamanho.";
+$TEXT{'fs_quota_off_done'} = "As cotas estão desativadas.";
+$TEXT{'vol_limit'} = "Limite de tamanho";
+$TEXT{'vol_limit_needs_quota'} = "Limites de tamanho precisam das cotas ativadas no sistema de arquivos %s:";
+$TEXT{'vol_limit_none_ph'} = "Sem limite";
+$TEXT{'vol_limit_counted'} = "Contado agora: %s.";
+$TEXT{'vol_limit_help'} = "Quando o volume atinge o limite, nada mais pode ser gravado nele. Deixe o campo vazio para não ter limite. Se as cotas foram ativadas quando o sistema de arquivos já tinha arquivos, esses não são contados.";
+$TEXT{'vol_limit_bad'} = "O limite de tamanho deve ser um número maior que 0, como 500 ou 1.5.";
+$TEXT{'vol_limit_failed'} = "O limite de tamanho não foi salvo.";
+$TEXT{'vol_limit_none'} = "O volume agora não tem limite de tamanho.";
+$TEXT{'vol_limit_saved'} = "O limite de tamanho foi salvo.";
+$TEXT{'vol_limit_of'} = "%s de %s";

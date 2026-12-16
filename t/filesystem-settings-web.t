@@ -99,6 +99,30 @@ $does->({action => 'repairhd', disk => '/dev/sdc'}, ['fs scrub start /mnt/data']
 $does->({action => 'Balance'}, ['fs balance start /mnt/data'], 'balance');
 $does->({action => 'Scrub'}, ['fs scrub start /mnt/data'], 'scrub');
 
+# ---- quotas
+our $QUOTAS;
+{ no warnings 'redefine'; *EasyNAS::Controller::Filesystem::fs_quotas = sub { $_[0] eq '/mnt/data' ? $QUOTAS : undef } }
+$t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200)
+  ->element_exists('a[href="#tab-quota"]', 'a Quotas tab')
+  ->text_like('#quota-state' => qr/Quotas are off/, '...off')
+  ->element_exists('#quota-form input[name=quota][value=on]', '...offering to turn them on')
+  ->text_like('#quota-form .help-block' => qr/are not counted/, '...saying what is there is not counted');
+$QUOTAS = { 5 => [16384, undef] };
+$t->get_ok('/filesystem?action=settingsmenu&fs=data')
+  ->text_like('#quota-state' => qr/Quotas are on/, 'on')->element_exists('#quota-form input[name=quota][value=off]');
+$does->({action => 'setquota', quota => 'on'}, ['fs quota /mnt/data on'], 'quotas on');
+$does->({action => 'setquota', quota => 'off'}, ['fs quota /mnt/data off'], 'quotas off');
+@easynas::DID = ();
+for my $bad ({quota => 'full'}, {quota => ''}, {fs => 'ROOT', quota => 'on'}, {fs => '../etc', quota => 'on'}) {
+  $t->post_ok('/filesystem' => form => {action => 'setquota', fs => 'data', %$bad})->element_exists('.alert-danger');
+}
+is_deeply \@easynas::DID, [], 'quotas: made up, or the system\'s: nothing';
+{
+  local $easynas::MOUNTED{data};
+  delete $easynas::MOUNTED{data};
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists_not('a[href="#tab-quota"]', 'not mounted: no Quotas tab');
+}
+
 # ---- RAID level
 $does->({action => 'changeraid', raid => 'raid0', force => 'on'}, ['fs convert /mnt/data raid0'], 'another RAID level');
 @easynas::DID = ();

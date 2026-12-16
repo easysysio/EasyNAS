@@ -959,3 +959,27 @@ $TEXT{'vol_snap_deleted'} = "Migawka została usunięta.";
 $TEXT{'vol_snap_delete_failed'} = "Migawka nie została usunięta.";
 $TEXT{'vol_snap_copied'} = "Migawka jest teraz woluminem %s.";
 $TEXT{'vol_snap_copy_failed'} = "Z migawki nie utworzono woluminu. Czy wolumin o tej nazwie już istnieje?";
+
+#### Quotas: volume size limits (2.2.0) ####
+$TEXT{'fs_quota'} = "Limity";
+$TEXT{'fs_quota_about'} = "Gdy limity są włączone, liczone jest miejsce zajmowane przez każdy wolumin, więc wolumin może dostać limit rozmiaru (na stronie jego ustawień, w Woluminach). Miejsce zajmowane przez jego migawki też się wlicza.";
+$TEXT{'fs_quota_is_on'} = "Limity są włączone.";
+$TEXT{'fs_quota_is_off'} = "Limity są wyłączone.";
+$TEXT{'fs_quota_on_help'} = "Pliki, które są już w systemie plików w chwili włączenia limitów, nie są liczone: licznik woluminu i jego limit obejmują tylko to, co zostanie zapisane lub zmienione od tej chwili. System plików utworzony w EasyNAS 2.2 lub nowszym ma je włączone od początku.";
+$TEXT{'fs_quota_off_help'} = "Wyłączenie ich usuwa limit rozmiaru każdego woluminu. Po ponownym włączeniu liczenie zaczyna się od zera.";
+$TEXT{'fs_quota_off?'} = "Wyłączyć limity? Każdy limit rozmiaru zostanie usunięty, a po ponownym włączeniu liczenie zacznie się od zera.";
+$TEXT{'fs_quota_turn_on'} = "Włącz limity";
+$TEXT{'fs_quota_turn_off'} = "Wyłącz limity";
+$TEXT{'fs_quota_failed'} = "Limity nie zostały zmienione. Więcej informacji jest w dzienniku systemowym.";
+$TEXT{'fs_quota_on_done'} = "Limity są włączone. Woluminy mogą teraz dostać limit rozmiaru.";
+$TEXT{'fs_quota_off_done'} = "Limity są wyłączone.";
+$TEXT{'vol_limit'} = "Limit rozmiaru";
+$TEXT{'vol_limit_needs_quota'} = "Limity rozmiaru wymagają włączenia limitów w systemie plików %s:";
+$TEXT{'vol_limit_none_ph'} = "Bez limitu";
+$TEXT{'vol_limit_counted'} = "Obecnie policzono: %s.";
+$TEXT{'vol_limit_help'} = "Gdy wolumin osiągnie limit, nie można już na nim nic zapisać. Pozostaw pole puste, aby nie ustawiać limitu. Jeśli limity włączono, gdy system plików zawierał już pliki, nie są one liczone.";
+$TEXT{'vol_limit_bad'} = "Limit rozmiaru musi być liczbą większą od 0, np. 500 lub 1.5.";
+$TEXT{'vol_limit_failed'} = "Limit rozmiaru nie został zapisany.";
+$TEXT{'vol_limit_none'} = "Wolumin nie ma teraz limitu rozmiaru.";
+$TEXT{'vol_limit_saved'} = "Limit rozmiaru został zapisany.";
+$TEXT{'vol_limit_of'} = "%s z %s";

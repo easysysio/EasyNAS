@@ -27,6 +27,7 @@
 						<th><%= ($TEXT->{'vol_name'}) %></th>
 						<th><%= ($TEXT->{'vol_fs'}) %></th>
 						<th><%= ($TEXT->{'vol_size'}) %></th>
+						<th><%= ($TEXT->{'vol_limit'} || 'Size limit') %></th>
 						<th><%= ($TEXT->{'vol_actions'}) %></th>
                                                 </tr>
                                             </thead>
@@ -38,6 +39,7 @@
 						    <td><a href="?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>"><%= $volumes->{$vol}[1] %></a></td>
 						    <td><%= $volumes->{$vol}[2] %></td>
 						    <td><%= $volumes->{$vol}[3] %></td>
+						    <td><%= $limits->{$vol} // '' %></td>
 						    <td>
                                                         <a href=?action=createsnapshotmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>><i class="fa fa-camera fa-2x" title="<%= ($TEXT->{'vol_snapshot'}) %>"></i>&nbsp;</a> 
 	    						<a href=?action=settingsmenu&vol=<%= $volumes->{$vol}[1] %>&fs=<%= $volumes->{$vol}[2] %>><i class="fa fa-edit fa-2x" title="<%= ($TEXT->{'vol_settings'}) %>"></i>&nbsp;</a>

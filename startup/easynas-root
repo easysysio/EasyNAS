@@ -63,6 +63,7 @@
 #   easynas-root fs device-add <mount point> <device>
 #   easynas-root fs device-remove <mount point> <device | missing>
 #   easynas-root fs stats-reset <device>
+#   easynas-root fs quota <mount point> on|off         (simple quotas)
 #   easynas-root disk wipe <device>
 #       The btrfs pools under /mnt/<name>. A disk that gets erased (mkfs,
 #       wipe, a new device in a pool) must be one nothing uses: not mounted,
@@ -73,6 +74,7 @@
 #   easynas-root vol create|delete <fs> <volume>
 #   easynas-root vol snapshot <fs> <volume> <snapshot>
 #   easynas-root vol owner <fs> <volume> <user> <group> <mode>
+#   easynas-root vol limit <fs> <volume> <bytes>|none
 #       A volume: a subvolume directly under /mnt/<fs>, never a link.
 #       Deleting one deletes its scheduled snapshots, and its schedule.
 #   easynas-root snap set <fs> <volume> <hourly> <daily> <weekly>
@@ -676,7 +678,7 @@ sub fs_cmd {
   $op //= '';
   my %n = (mkdir => 1, rmdir => 1, mount => 1, 'mount-label' => 2, 'mount-degraded' => 2, remount => 2, restore => 1, umount => 1, wipe => 1,
            label => 2, balance => 2, convert => 2, scrub => 2, 'check-every' => 2, 'replace-cancel' => 1, replace => 3,
-           'device-add' => 2, 'device-remove' => 2, 'stats-reset' => 1);
+           'device-add' => 2, 'device-remove' => 2, 'stats-reset' => 1, quota => 2);
   refuse("usage: fs <action> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
 
   if ($op eq 'mkdir') {
@@ -784,6 +786,16 @@ sub fs_cmd {
     background(bin('btrfs'), 'balance', 'start', '--force', "-dconvert=$p,soft", '-mconvert=' . meta_of($p) . ',soft', $m);
   }
   run_exec(bin('btrfs'), 'replace', 'cancel', $m)           if $op eq 'replace-cancel';
+  # quota <mount point> on|off: what each volume holds is counted, so it can
+  # have a limit. Simple quotas: full ones slow everything down with
+  # snapshots. What is there already when they are turned on isn't counted.
+  if ($op eq 'quota') {
+    # Not the system's: snapper keeps its quotas, if any.
+    refuse("not the system's file system") if $a[0] eq '/';
+    run_exec(bin('btrfs'), 'quota', 'enable', '--simple', $m) if $a[1] eq 'on';
+    run_exec(bin('btrfs'), 'quota', 'disable', $m)            if $a[1] eq 'off';
+    refuse("not on or off");
+  }
   if ($op eq 'replace') {
     # The old one by its number in the file system (devid) when it is gone.
     my $old = $a[1] =~ /\A[1-9]\d{0,4}\z/ ? $a[1] : dev_arg($a[1]);
@@ -829,8 +841,8 @@ sub vol_path {
 sub vol_cmd {
   my ($op, @a) = @_;
   $op //= '';
-  my %n = (create => 2, snapshot => 3, delete => 2, owner => 5);
-  refuse("usage: vol <create|snapshot|delete|owner> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my %n = (create => 2, snapshot => 3, delete => 2, owner => 5, limit => 3);
+  refuse("usage: vol <create|snapshot|delete|owner|limit> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
   my $p = vol_path($a[0], $a[1]);
   my @st = lstat($p);
   if ($op eq 'create') {
@@ -842,6 +854,12 @@ sub vol_cmd {
     my $to = vol_path($a[0], $a[2]);
     refuse("$a[0]/$a[2] is there already") if lstat($to);
     run_exec(bin('btrfs'), 'subvolume', 'snapshot', $p, $to);
+  }
+  # limit <fs> <vol> <bytes>|none: the most it may hold (its quota), with
+  # what its snapshots keep.
+  if ($op eq 'limit') {
+    refuse("not a size") unless $a[2] eq 'none' || $a[2] =~ /\A[1-9][0-9]{0,17}\z/;
+    run_exec(bin('btrfs'), 'qgroup', 'limit', $a[2], $p);
   }
   if ($op eq 'delete') {
     # Its snapshots first, then its schedule: they are of no use without it,
@@ -888,7 +906,7 @@ sub query_cmd {
   my %n = ('btrfs-show' => [0, 1], 'btrfs-df' => [1, 1], 'btrfs-usage' => [1, 1], subvolumes => [1, 1],
            'device-stats' => [1, 1], status => [2, 2], 'smart-scan' => [0, 0], 'smart-info' => [1, 1],
            'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0],
-           databases => [0, 0]);
+           databases => [0, 0], qgroups => [1, 1]);
   my $r = $n{$what} or refuse("usage: query <what> ...");
   refuse("usage: query $what ...") if @a < $r->[0] || @a > $r->[1] || grep { !defined } @a;
   if ($what eq 'btrfs-show') {
@@ -904,6 +922,13 @@ sub query_cmd {
   run_exec(bin('btrfs'), 'filesystem', 'df', mount_arg($a[0]))     if $what eq 'btrfs-df';
   run_exec(bin('btrfs'), 'filesystem', 'usage', mount_arg($a[0]))  if $what eq 'btrfs-usage';
   run_exec(bin('btrfs'), 'subvolume', 'list', mount_arg($a[0]))    if $what eq 'subvolumes';
+  # What each volume holds, and its limit, in bytes. Nothing when quotas are
+  # off (not an error the web server's log need keep).
+  if ($what eq 'qgroups') {
+    my $mp = mount_arg($a[0]);
+    open(STDERR, '>', '/dev/null');
+    run_exec(bin('btrfs'), 'qgroup', 'show', '--raw', '-r', '-e', $mp);
+  }
   if ($what eq 'device-stats') {
     run_exec(bin('btrfs'), 'device', 'stats', $a[0] =~ m{^/dev/} ? dev_arg($a[0]) : mount_arg($a[0]));
   }

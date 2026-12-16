@@ -959,3 +959,27 @@ $TEXT{'vol_snap_deleted'} = "Der Snapshot ist gelöscht.";
 $TEXT{'vol_snap_delete_failed'} = "Der Snapshot wurde nicht gelöscht.";
 $TEXT{'vol_snap_copied'} = "Der Snapshot ist jetzt das Volume %s.";
 $TEXT{'vol_snap_copy_failed'} = "Aus dem Snapshot wurde kein Volume erstellt. Gibt es schon ein Volume mit diesem Namen?";
+
+#### Quotas: volume size limits (2.2.0) ####
+$TEXT{'fs_quota'} = "Kontingente";
+$TEXT{'fs_quota_about'} = "Mit Kontingenten wird gezählt, wie viel Platz jedes Volume belegt, damit ein Volume eine Größenbegrenzung bekommen kann (auf seiner Einstellungsseite unter Volumes). Der Platz, den seine Snapshots halten, zählt mit.";
+$TEXT{'fs_quota_is_on'} = "Kontingente sind eingeschaltet.";
+$TEXT{'fs_quota_is_off'} = "Kontingente sind ausgeschaltet.";
+$TEXT{'fs_quota_on_help'} = "Dateien, die beim Einschalten schon auf dem Dateisystem sind, werden nicht gezählt: Die Zählung eines Volumes und seine Begrenzung umfassen nur, was ab dann geschrieben oder geändert wird. Ein mit EasyNAS 2.2 oder neuer erstelltes Dateisystem hat sie von Anfang an.";
+$TEXT{'fs_quota_off_help'} = "Beim Ausschalten wird die Größenbegrenzung jedes Volumes entfernt. Werden sie wieder eingeschaltet, beginnt die Zählung bei null.";
+$TEXT{'fs_quota_off?'} = "Kontingente ausschalten? Jede Größenbegrenzung wird entfernt, und beim erneuten Einschalten beginnt die Zählung bei null.";
+$TEXT{'fs_quota_turn_on'} = "Kontingente einschalten";
+$TEXT{'fs_quota_turn_off'} = "Kontingente ausschalten";
+$TEXT{'fs_quota_failed'} = "Die Kontingente wurden nicht geändert. Mehr steht im Systemprotokoll.";
+$TEXT{'fs_quota_on_done'} = "Kontingente sind eingeschaltet. Volumes können jetzt eine Größenbegrenzung bekommen.";
+$TEXT{'fs_quota_off_done'} = "Kontingente sind ausgeschaltet.";
+$TEXT{'vol_limit'} = "Größenbegrenzung";
+$TEXT{'vol_limit_needs_quota'} = "Größenbegrenzungen brauchen Kontingente auf dem Dateisystem %s:";
+$TEXT{'vol_limit_none_ph'} = "Keine Begrenzung";
+$TEXT{'vol_limit_counted'} = "Derzeit gezählt: %s.";
+$TEXT{'vol_limit_help'} = "Erreicht das Volume seine Begrenzung, kann nichts mehr darauf geschrieben werden. Lassen Sie das Feld leer für keine Begrenzung. Wurden die Kontingente eingeschaltet, als das Dateisystem schon Dateien enthielt, werden diese nicht gezählt.";
+$TEXT{'vol_limit_bad'} = "Die Größenbegrenzung muss eine Zahl über 0 sein, etwa 500 oder 1.5.";
+$TEXT{'vol_limit_failed'} = "Die Größenbegrenzung wurde nicht gespeichert.";
+$TEXT{'vol_limit_none'} = "Das Volume hat jetzt keine Größenbegrenzung.";
+$TEXT{'vol_limit_saved'} = "Die Größenbegrenzung ist gespeichert.";
+$TEXT{'vol_limit_of'} = "%s von %s";

@@ -198,6 +198,9 @@ calls();
 $t->post_ok('/filesystem' => form => {action => 'createfs', name => 'fast', raid => 'raid1', disks => ['nvme0n1 [1.00TB]', 'vda [21.5GB]']})
   ->status_is(200)->element_exists('.alert-success');
 like calls(), qr{^mkfs\.btrfs -f -L fast -d raid1 -m raid1 /dev/nvme0n1 /dev/vda$}m, '...made on them';
+$t->post_ok('/filesystem' => form => {action => 'createfs', name => 'fast2', raid => 'single', disks => ['vda [21.5GB]'], automount => 'on'})
+  ->status_is(200);
+like calls(), qr{^btrfs quota enable --simple \S+/mnt/fast2$}m, '...and mounted, with quotas from the start';
 $t->post_ok('/disk' => form => {action => 'format', disk => '/dev/nvme0n1'})->element_exists('.alert-success');
 like calls(), qr{^wipefs --all --force /dev/nvme0n1$}m, 'formatted';
 

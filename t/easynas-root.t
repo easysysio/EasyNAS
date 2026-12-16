@@ -445,9 +445,14 @@ for my $bad ([qw(data rw)], [qw(ROOT rw)], [qw(nosuch rw)], [qw(pool3 rw,degrade
 is $calls, "btrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk';
 ($rc, $calls) = run(qw(fs stats-reset /dev/sdc));
 is $calls, "btrfs device stats -z /dev/sdc\n", 'reset a disk\'s error counters';
+($rc, $calls) = run(qw(fs quota /mnt/data on));
+is $calls, "btrfs quota enable --simple $r/mnt/data\n", 'quotas on: simple ones';
+($rc, $calls) = run(qw(fs quota /mnt/data off));
+is $calls, "btrfs quota disable $r/mnt/data\n", 'quotas off';
 for my $bad ([qw(balance start /etc)], [qw(balance start /mnt/data/vol)], [qw(balance defrag /mnt/data)],
              [qw(convert /mnt/data raid9)], [qw(replace /mnt/data /dev/sdc /dev/sda)],
-             [qw(device-add /mnt/data /dev/sdc)], [qw(device-remove /mnt/data sdc)], [qw(scrub start)]) {
+             [qw(device-add /mnt/data /dev/sdc)], [qw(device-remove /mnt/data sdc)], [qw(scrub start)],
+             [qw(quota /mnt/data full)], [qw(quota /etc on)], [qw(quota / on)], [qw(quota /mnt/data)]) {
   ($rc, $calls) = run('fs', @$bad);
   is $rc, 2, "refused: fs @$bad";
   is $calls, '', '...nothing run';
@@ -471,6 +476,10 @@ is $calls, "btrfs subvolume create $r/mnt/data/music\n", 'create a volume';
 is $calls, "btrfs subvolume snapshot $r/mnt/data/vol $r/mnt/data/snap1\n", 'snapshot';
 ($rc, $calls) = run(qw(vol delete data vol));
 is $calls, "btrfs subvolume delete $r/mnt/data/vol\n", 'delete';
+($rc, $calls) = run(qw(vol limit data vol 10737418240));
+is $calls, "btrfs qgroup limit 10737418240 $r/mnt/data/vol\n", 'a size limit, in bytes';
+($rc, $calls) = run(qw(vol limit data vol none));
+is $calls, "btrfs qgroup limit none $r/mnt/data/vol\n", '...and none';
 ($rc) = run('vol', 'owner', 'data', 'vol', $me, $mygroup, '750');
 is $rc, 0, 'owner and mode';
 is sprintf('%o', (stat "$r/mnt/data/vol")[2] & 07777), '750', '...set';
@@ -478,7 +487,9 @@ symlink("$r/outside", "$r/mnt/data/lnk");
 for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .snapshots)], [qw(create data @)],
              [qw(delete data lnk)], [qw(snapshot data vol vol)], [qw(create ../etc x)],
              ['owner', 'data', 'lnk', $me, $mygroup, '755'], ['owner', 'data', 'vol', $me, $mygroup, '4755'],
-             ['owner', 'data', 'vol', 'nosuchuser42', $mygroup, '755'], [qw(create data)]) {
+             ['owner', 'data', 'vol', 'nosuchuser42', $mygroup, '755'], [qw(create data)],
+             [qw(limit data vol 10G)], [qw(limit data vol 0)], [qw(limit data vol -1)], [qw(limit data lnk none)],
+             [qw(limit data vol)], ['limit', 'data', 'vol', '1' x 19]) {
   ($rc, $calls) = run('vol', @$bad);
   is $rc, 2, "refused: vol @$bad";
   is $calls, '', '...nothing run';
@@ -582,6 +593,8 @@ is $calls, "btrfs filesystem show\n", 'query btrfs-show';
 is $calls, "btrfs replace status -1 $r/mnt/data\n", 'query status';
 ($rc, $calls) = run(qw(query du data vol));
 is $calls, "du -h -s -- $r/mnt/data/vol\n", 'query du';
+($rc, $calls) = run(qw(query qgroups /mnt/data));
+is $calls, "btrfs qgroup show --raw -r -e $r/mnt/data\n", 'query qgroups';
 ($rc, $calls) = run(qw(query smart-health /dev/sda));
 is $calls, "smartctl -H /dev/sda\n", 'query smart-health';
 mkdir $_ for "$r/proc/1234", "$r/proc/1234/fd", "$r/proc/99", "$r/proc/99/fd";
@@ -594,7 +607,7 @@ my $held = do { local $/; <$q> };
 close $q;
 is $held, "smbd(1234)\n", 'query holders: what keeps a mount busy (not /mnt/data2)';
 for my $bad ([qw(btrfs-df /etc)], ['smart-info', '/dev/sda;id'], [qw(du data ../..)], [qw(holders /)],
-             [qw(status defrag /mnt/data)], [qw(btrfs-show --all-devices)], [qw(nosuch)]) {
+             [qw(status defrag /mnt/data)], [qw(btrfs-show --all-devices)], [qw(nosuch)], [qw(qgroups /etc)], [qw(qgroups)]) {
   ($rc, $calls) = run('query', @$bad);
   is $rc, 2, "refused: query @$bad";
   is $calls, '', '...nothing run';

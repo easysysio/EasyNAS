@@ -959,3 +959,27 @@ $TEXT{'vol_snap_deleted'} = "快照已删除。";
 $TEXT{'vol_snap_delete_failed'} = "快照未删除。";
 $TEXT{'vol_snap_copied'} = "快照现在是卷 %s。";
 $TEXT{'vol_snap_copy_failed'} = "未能用快照创建卷。是否已有同名的卷？";
+
+#### Quotas: volume size limits (2.2.0) ####
+$TEXT{'fs_quota'} = "配额";
+$TEXT{'fs_quota_about'} = "开启配额后，会统计每个卷占用的空间，从而可以为卷设置大小上限（在“卷”中该卷的设置页面）。其快照占用的空间也计入其中。";
+$TEXT{'fs_quota_is_on'} = "配额已开启。";
+$TEXT{'fs_quota_is_off'} = "配额已关闭。";
+$TEXT{'fs_quota_on_help'} = "开启配额时文件系统上已有的文件不会被统计：卷的统计值及其上限只包括此后写入或更改的内容。使用 EasyNAS 2.2 或更高版本创建的文件系统从一开始就开启了配额。";
+$TEXT{'fs_quota_off_help'} = "关闭配额会移除所有卷的大小上限。再次开启时，统计从零开始。";
+$TEXT{'fs_quota_off?'} = "要关闭配额吗？所有大小上限都会被移除，再次开启时统计从零开始。";
+$TEXT{'fs_quota_turn_on'} = "开启配额";
+$TEXT{'fs_quota_turn_off'} = "关闭配额";
+$TEXT{'fs_quota_failed'} = "配额未更改。系统日志中有更多信息。";
+$TEXT{'fs_quota_on_done'} = "配额已开启。现在可以为卷设置大小上限。";
+$TEXT{'fs_quota_off_done'} = "配额已关闭。";
+$TEXT{'vol_limit'} = "大小上限";
+$TEXT{'vol_limit_needs_quota'} = "大小上限需要在文件系统 %s 上开启配额：";
+$TEXT{'vol_limit_none_ph'} = "无上限";
+$TEXT{'vol_limit_counted'} = "当前统计：%s。";
+$TEXT{'vol_limit_help'} = "卷达到上限后，将无法再写入。留空表示无上限。如果开启配额时文件系统中已有文件，这些文件不会被统计。";
+$TEXT{'vol_limit_bad'} = "大小上限应为大于 0 的数字，例如 500 或 1.5。";
+$TEXT{'vol_limit_failed'} = "大小上限未保存。";
+$TEXT{'vol_limit_none'} = "该卷现在没有大小上限。";
+$TEXT{'vol_limit_saved'} = "大小上限已保存。";
+$TEXT{'vol_limit_of'} = "%s / %s";

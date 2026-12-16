@@ -168,6 +168,36 @@ a volume deletes its snapshots, and a factory reset turns every schedule off.
 The **Snapshot** button (camera) in the volume list still makes a writable copy
 of the volume as it is now, as a new volume.
 
+### Size limits (quotas)
+
+From EasyNAS 2.2, a volume can have a size limit. When it reaches it, nothing
+more can be written to it. Limits need **quotas** on the file system: they
+count the space each volume takes.
+
+- **A file system made with EasyNAS 2.2 or later** has quotas on from the start.
+- **An older one:** turn them on in **File System → settings → Quotas**. Files
+  that are there already when quotas are turned on are **not counted**: a
+  volume's count, and its limit, cover only what is written or changed from
+  then on. A volume that holds 500 GB, with a limit of 100 GB set afterwards,
+  can still take 100 GB more.
+
+Then set the limit on the volume's settings page, under **Size limit**, in GB
+or TB; empty means none. The page shows what is counted now, and the volume
+list shows each limit as *counted of limit*. The **Size** column is what the
+volume holds, counted or not.
+
+What a volume's snapshots keep counts toward its limit: a file deleted from the
+volume still takes space while a snapshot has it. A volume that is full because
+of its snapshots gets space back when they are deleted, or when its schedule
+keeps fewer.
+
+Turning quotas off removes every limit. When they are turned on again, the
+counting starts from zero, as for an older file system. EasyNAS uses Btrfs
+*simple quotas*, which stay fast with many snapshots; the system disk's
+quotas are left to the system. A file system with them can only be mounted
+by Linux 6.7 or later: keep that in mind before moving its disks to another
+machine.
+
 !!! info "Where your data lives"
     Pools are mounted under `/mnt/<pool>` and volumes at `/mnt/<pool>/<volume>` — these
     are the paths sharing protocols export.

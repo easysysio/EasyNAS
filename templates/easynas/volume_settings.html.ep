@@ -139,6 +139,39 @@
       </div>
      </div>
 
+%# The size limit: the volume's quota, when its file system has them.
+<div class="row" id="vol-limit">
+ <div class="col-lg-10">
+  <div class="panel panel-default">
+   <div class="panel-heading">
+    <label><i class="fa fa-tachometer"></i> <%= ($TEXT->{'vol_limit'} || 'Size limit') %></label>
+   </div>
+   <div class="panel-body">
+% if (!$quota) {
+    <p class="text-muted" id="vol-limit-off"><%= sprintf(($TEXT->{'vol_limit_needs_quota'} || 'Size limits need quotas on the file system %s.'), $fs) %>
+     <a href="/filesystem?action=settingsmenu&fs=<%= $fs %>#tab-quota"><%= ($TEXT->{'fs_quota'} || 'Quotas') %></a></p>
+% } else {
+    <form role="form" method="post" action="/volume" class="form-inline" id="vol-limit-form">
+     <input type="hidden" name="action" value="savelimit">
+     <input type="hidden" name="vol" value="<%= $vol %>">
+     <input type="hidden" name="fs" value="<%= $fs %>">
+     <div class="form-group">
+      <input type="text" inputmode="decimal" class="form-control" name="limit" size="8" value="<%= $limit %>" placeholder="<%= ($TEXT->{'vol_limit_none_ph'} || 'No limit') %>">
+      <select name="unit" class="form-control">
+%  for my $u (qw(GB TB)) {
+       <option value="<%= $u %>"<%= $limit_unit eq $u ? ' selected' : '' %>><%= $u %></option>
+%  }
+      </select>
+     </div>
+     <button type="submit" class="btn btn-default"><%= ($TEXT->{'vol_save'} || 'Save') %></button>
+    </form>
+    <p class="help-block"><%= sprintf(($TEXT->{'vol_limit_counted'} || 'Counted now: %s.'), $quota_counted) %> <%= ($TEXT->{'vol_limit_help'} || '') %></p>
+% }
+   </div>
+  </div>
+ </div>
+</div>
+
 %# Scheduled snapshots (easynas-root snap): the schedule, and those there.
 <div class="row" id="vol-snapshots">
  <div class="col-lg-10">

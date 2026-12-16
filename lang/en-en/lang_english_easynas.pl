@@ -965,3 +965,27 @@ $TEXT{'vol_snap_deleted'} = "The snapshot is deleted.";
 $TEXT{'vol_snap_delete_failed'} = "The snapshot was not deleted.";
 $TEXT{'vol_snap_copied'} = "The snapshot is now the volume %s.";
 $TEXT{'vol_snap_copy_failed'} = "No volume was made from the snapshot. Is there a volume of that name already?";
+
+#### Quotas: volume size limits (2.2.0) ####
+$TEXT{'fs_quota'} = "Quotas";
+$TEXT{'fs_quota_about'} = "With quotas on, the space each volume takes is counted, so a volume can be given a size limit (on its settings page, under Volumes). The space its snapshots keep counts toward it.";
+$TEXT{'fs_quota_is_on'} = "Quotas are on.";
+$TEXT{'fs_quota_is_off'} = "Quotas are off.";
+$TEXT{'fs_quota_on_help'} = "Files that are on the file system already when quotas are turned on are not counted: a volume's count, and its limit, cover only what is written or changed from then on. A file system made with EasyNAS 2.2 or later has them on from the start.";
+$TEXT{'fs_quota_off_help'} = "Turning them off removes every volume's size limit. When they are turned on again, the counting starts from zero.";
+$TEXT{'fs_quota_off?'} = "Turn quotas off? Every size limit is removed, and when they are turned on again the counting starts from zero.";
+$TEXT{'fs_quota_turn_on'} = "Turn quotas on";
+$TEXT{'fs_quota_turn_off'} = "Turn quotas off";
+$TEXT{'fs_quota_failed'} = "Quotas were not changed. The system log has more.";
+$TEXT{'fs_quota_on_done'} = "Quotas are on. Volumes can now be given a size limit.";
+$TEXT{'fs_quota_off_done'} = "Quotas are off.";
+$TEXT{'vol_limit'} = "Size limit";
+$TEXT{'vol_limit_needs_quota'} = "Size limits need quotas on the file system %s:";
+$TEXT{'vol_limit_none_ph'} = "No limit";
+$TEXT{'vol_limit_counted'} = "Counted now: %s.";
+$TEXT{'vol_limit_help'} = "When the volume reaches its limit, nothing more can be written to it. Leave the box empty for no limit. If quotas were turned on when the file system held files already, those are not counted.";
+$TEXT{'vol_limit_bad'} = "The size limit should be a number above 0, such as 500 or 1.5.";
+$TEXT{'vol_limit_failed'} = "The size limit was not saved.";
+$TEXT{'vol_limit_none'} = "The volume has no size limit now.";
+$TEXT{'vol_limit_saved'} = "The size limit is saved.";
+$TEXT{'vol_limit_of'} = "%s of %s";

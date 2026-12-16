@@ -34,6 +34,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
+                     fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
                      set_current_lang get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
@@ -1729,6 +1730,26 @@ sub samba_previous_versions
    $b;
  }gmse;
  return $conf;
+}
+
+# The quotas of the file system mounted at $mp: undef when they are off,
+# else { <volume's subvolume id> => [bytes counted, limit in bytes or undef] }.
+sub fs_quotas
+{
+ my ($mp)=@_;
+ my (%q,$on);
+ for (root_query('qgroups',$mp)) {
+  next unless m{^0/(\d+)\s+(\d+)\s+\d+\s+(\d+|none)\s+(?:\d+|none)\b};
+  $on=1;
+  $q{$1}=[$2, $3 eq 'none' ? undef : $3];
+ }
+ return $on ? \%q : undef;
+}
+# Bytes as du -h shows them: 512K, 1.5G, 10T.
+sub size_text
+{
+ my ($n)=@_;
+ return format_bytes($n // 0, bs => 1024);
 }
 
 sub rediscover_shares
