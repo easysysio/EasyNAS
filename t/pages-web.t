@@ -89,7 +89,7 @@ elsif ($a =~ m{^smartctl -H /dev/(?:sd[ab]|nvme0n1)$}) { print "SMART overall-he
 elsif ($a =~ m{^smartctl -H /dev/sdc})  { print "SMART overall-health self-assessment test result: FAILED!\n"; exit 8 }
 elsif ($me eq 'smartctl')               { print "/dev/x: Unable to detect device type\n"; exit 1 }
 elsif ($me eq 'du')                     { print "1.5G\t$ARGV[-1]\n" }
-elsif ($me eq 'getent')                 { print $ARGV[0] eq 'passwd' ? "root:x:0:0::/root:/bin/bash\nalice:x:1000:100:Alice:/mnt:/bin/bash\n" : "users:x:100:\nstaff:x:1001:\n" }
+elsif ($me eq 'getent')                 { print $ARGV[0] eq 'passwd' ? "root:x:0:0::/root:/bin/bash\nalice:x:1000:100:Alice:/mnt:/bin/bash\neasynas-minidlna:x:63120:63120:Dynamic User:/:/usr/sbin/nologin\n" : "users:x:100:\nstaff:x:1001:\neasynas-minidlna:x:63120:\n" }
 elsif ($a =~ /^nmcli device show/)      { print "GENERAL.TYPE: ethernet\nGENERAL.STATE: 100 (connected)\nIP4.ADDRESS[1]: 10.0.0.5/24\nIP4.GATEWAY: 10.0.0.1\nIP4.DNS[1]: 10.0.0.1\n" }
 elsif ($a =~ /^nmcli -g GENERAL.CON/)   { print "$u\n" }
 elsif ($a =~ /^nmcli -g ipv4.method/)   { print "manual\n" }
@@ -377,6 +377,12 @@ sub collect { my ($at, $dom) = @_;
 my %SHOWS = ('/' => qr/data/, '/filesystem' => qr/fs=data/, '/volume' => qr/vol=music/, '/samba' => qr/share=music/,
   '/nfs' => qr/vol=music/, '/rsyncd' => qr/share=m\b/, '/radius' => qr/client=ap/, '/iscsi' => qr/iqn\.2026/,
   '/users' => qr/alice/, '/groups' => qr/staff/, '/network' => qr/eth0/, '/disk' => qr/sdb/);
+# A service's own account is no person: systemd's for the DLNA add-on's run
+# (DynamicUser, uid 63120) was on the Users page (2.1.99).
+for my $page ('/users', '/groups', '/volume?action=createvolmenu') {
+  $t->get_ok($page)->status_is(200);
+  unlike $t->tx->res->body, qr/easynas-minidlna/, "$page: not systemd's account for a service";
+}
 my $n = 0;
 while (my $w = shift @todo) {
   my ($how, $url, $form, $from) = @$w;
