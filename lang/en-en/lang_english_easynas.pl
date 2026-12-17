@@ -968,6 +968,11 @@ $TEXT{'vol_snap_bad'} = "Hourly snapshots to keep: 0 to 168; daily: 0 to 366; we
 $TEXT{'vol_snap_deleted'} = "The snapshot is deleted.";
 $TEXT{'vol_snap_delete_failed'} = "The snapshot was not deleted.";
 $TEXT{'vol_snap_copied'} = "The snapshot is now the volume %s.";
+$TEXT{'vol_snap_take'} = "Take a snapshot now";
+$TEXT{'vol_snap_take_help'} = "A snapshot taken by hand stays until you delete it: the schedule doesn't count it, or delete it.";
+$TEXT{'vol_snap_taken'} = "Snapshot taken.";
+$TEXT{'vol_snap_take_failed'} = "The snapshot could not be taken.";
+$TEXT{'vol_snap_manual'} = "by hand";
 $TEXT{'vol_snap_copy_failed'} = "No volume was made from the snapshot. Is there a volume of that name already?";
 
 #### Quotas: volume size limits (2.2.0) ####

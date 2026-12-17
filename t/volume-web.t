@@ -99,6 +99,25 @@ for (['nobody-here', 'users'], ['alice', 'no-such']) {
   is_deeply \@easynas::DID, [], "$_->[0]:$_->[1]: no such account, nothing made";
 }
 
+# ...with a snapshot schedule, set when it is made.
+$t->get_ok('/volume?action=createvolmenu')
+  ->element_exists('#vol-create-snap input[name=scheduled][value=1]:not([checked])', 'new volume: a snapshot schedule, off')
+  ->element_exists('#vol-create-snap input[name=hourly][value=24][max=168]', '...offering 24 hourly')
+  ->element_exists('#vol-create-snap input[name=daily][value=14]')->element_exists('#vol-create-snap input[name=weekly][value=8]');
+@easynas::DID = ();
+$t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => 'root', group => 'root',
+  user_perm => 'read&write', scheduled => 1, hourly => 24, daily => ' 14 ', weekly => ''})->element_exists('.alert-success');
+is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new root root 700)], [qw(snap set pool new 24 14 0)]],
+  '...ticked: the schedule is set once the volume is made';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => 'root', group => 'root',
+  hourly => 24, daily => 14, weekly => 8});
+ok !(grep { $_->[0] eq 'snap' } @easynas::DID), '...unticked: none';
+@easynas::DID = ();
+$t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => 'root', group => 'root',
+  scheduled => 1, hourly => 169, daily => 0, weekly => 0})->text_like('.alert-danger' => qr/0 to 168/);
+is_deeply \@easynas::DID, [], '...a number out of range: nothing made';
+
 # ---- scheduled snapshots
 ($OWNER, $GROUP) = ('alice', 'users');
 my $conf = $stub->child('snapconf');
@@ -113,6 +132,7 @@ put_file($conf->child('pool', 'data'), "hourly=0\ndaily=7\nweekly=4\n");
 my $sd = $stub->child('mnt/pool/.easynas-snapshots/data');
 $sd->make_path;
 $sd->child($_)->make_path for '@GMT-2026.12.16-08.00.00', '@GMT-2026.12.15-08.00.00', 'not-one';
+put_file($sd->child('.manual'), "\@GMT-2026.12.15-08.00.00\n");
 {
   local $ENV{TZ} = 'UTC';
   $t->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(200)
@@ -123,6 +143,11 @@ $sd->child($_)->make_path for '@GMT-2026.12.16-08.00.00', '@GMT-2026.12.15-08.00
     ['2026-12-16 08:00', '2026-12-15 08:00'], '...its snapshots, newest first, and only those';
   $t->element_exists('#vol-snap-list input[name=snapshot][value="@GMT-2026.12.16-08.00.00"]')
     ->element_exists('#vol-snap-list button[name=action][value=snapcopy]')->element_exists('#vol-snap-list button[name=action][value=snapdelete]');
+  is_deeply $t->tx->res->dom->find('#vol-snap-list tbody tr')->map(sub { $_->at('.vol-snap-manual') ? 1 : 0 })->to_array,
+    [0, 1], '...the one taken by hand marked so';
+  $t->text_like('#vol-snap-list .vol-snap-manual' => qr/by hand/)
+    ->element_exists('#vol-snap-take input[name=action][value=snaptake]', 'a button to take one now')
+    ->text_like('#vol-snap-take .help-block' => qr/stays until you delete it/, '...saying it is kept');
 }
 $t->get_ok('/volume?action=settingsmenu&fs=pool&vol=../x')->status_is(302, 'a volume name that is none: the list');
 
@@ -174,6 +199,25 @@ for my $bad ({ snapshot => '../../etc' }, { snapshot => '' }, { vol => '../x', s
   @easynas::DID = ();
   $t->post_ok('/volume' => form => { action => 'snapdelete', fs => 'pool', vol => 'data', %$bad })->element_exists('.alert-danger');
   is_deeply \@easynas::DID, [], "snapdelete @{[ %$bad ]}: refused";
+}
+
+# one now, by hand
+@easynas::DID = ();
+$SMB = "#### data ####\n[data]\npath = $stub/mnt/pool/data\n";
+$t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data' })
+  ->text_like('.alert-success' => qr/Snapshot taken/)->element_exists('#vol-snapshots', '...back on its settings');
+is_deeply \@easynas::DID, [[qw(snap take pool data)]], 'snaptake';
+like $SMB, qr{shadow:snapdir for}, '...its Samba shares get Previous Versions';
+{
+  no warnings 'redefine';
+  local *EasyNAS::Controller::Volume::root_do = sub { push @easynas::DID, [@_]; (0, 'no') };
+  $t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data' })
+    ->text_like('.alert-danger' => qr/could not be taken/, '...a failure says so');
+}
+for my $bad ({ vol => '../x' }, { fs => 'ROOT' }) {
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data', %$bad })->element_exists('.alert-danger');
+  is_deeply \@easynas::DID, [], "snaptake @{[ %$bad ]}: refused";
 }
 
 # ---- size limits (quotas)

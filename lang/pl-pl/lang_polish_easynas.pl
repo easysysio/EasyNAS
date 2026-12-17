@@ -962,6 +962,11 @@ $TEXT{'vol_snap_bad'} = "Migawki godzinowe: od 0 do 168; dzienne: od 0 do 366; t
 $TEXT{'vol_snap_deleted'} = "Migawka została usunięta.";
 $TEXT{'vol_snap_delete_failed'} = "Migawka nie została usunięta.";
 $TEXT{'vol_snap_copied'} = "Migawka jest teraz woluminem %s.";
+$TEXT{'vol_snap_take'} = "Utwórz migawkę teraz";
+$TEXT{'vol_snap_take_help'} = "Migawka utworzona ręcznie zostaje, dopóki jej nie usuniesz: harmonogram jej nie wlicza ani nie usuwa.";
+$TEXT{'vol_snap_taken'} = "Migawka utworzona.";
+$TEXT{'vol_snap_take_failed'} = "Nie udało się utworzyć migawki.";
+$TEXT{'vol_snap_manual'} = "ręcznie";
 $TEXT{'vol_snap_copy_failed'} = "Z migawki nie utworzono woluminu. Czy wolumin o tej nazwie już istnieje?";
 
 #### Quotas: volume size limits (2.2.0) ####

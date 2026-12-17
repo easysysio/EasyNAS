@@ -576,6 +576,41 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ok !-e $conf, 'snap set 0 0 0: no schedule';
   ($rc) = run(qw(snap set data docs 1 0 0));
 
+  # taken by hand: kept until deleted by hand, and not counted by the schedule
+  my $stamp = sub { strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime $ENV{EASYNAS_NOW}) };
+  $ENV{EASYNAS_NOW} = timegm(0, 0, 12, 16, 11, 2026);
+  ($rc) = run(qw(snap due));                      # (12:00, from the schedule)
+  $ENV{EASYNAS_NOW} += 1234;
+  my $hand = $stamp->();
+  ($rc, $calls) = run(qw(snap take data docs));
+  is $rc, 0, 'snap take';
+  is $calls, "btrfs subvolume snapshot -r $r/mnt/data/docs $sd/$hand\n", '...a read-only snapshot now, named as the others';
+  is slurp("$sd/.manual"), "$hand\n", '...listed as taken by hand';
+  is sprintf('%o', (stat "$sd/.manual")[2] & 07777), '644', '...in a list the Volumes page can read';
+  ($rc, $calls) = run(qw(snap take data docs));
+  is $rc, 2, '...not two in the same second';
+  $ENV{EASYNAS_NOW} += 3600;                      # (13:20: 13:00 had none)
+  ($rc, $calls) = run(qw(snap due));
+  like $calls, qr{^btrfs subvolume snapshot -r }m, 'the schedule does not count it: the hour still gets its own';
+  like $calls, qr{^btrfs subvolume delete \Q$sd/${\ $at->(16, 12)}\E$}m, '...and keeps 1 hourly, as before';
+  unlike $calls, qr{\Q$hand\E}, '...but never deletes the one taken by hand';
+  ok -d "$sd/$hand", '...which is still there';
+  my $second = do { $ENV{EASYNAS_NOW} += 60; $stamp->() };
+  ($rc) = run(qw(snap take data docs));
+  is slurp("$sd/.manual"), "$hand\n$second\n", 'a second one by hand: both listed';
+  ($rc, $calls) = run('snap', 'delete', 'data', 'docs', $hand);
+  is $calls, "btrfs subvolume delete $sd/$hand\n", 'one taken by hand: deleted by hand';
+  is slurp("$sd/.manual"), "$second\n", '...and off the list';
+  for my $bad ([qw(take data)], [qw(take data nosuch)], [qw(take ROOT docs)], [qw(take data ../x)], [qw(take data docs x)]) {
+    ($rc, $calls) = run('snap', @$bad);
+    is $rc, 2, "refused: snap @$bad";
+    is $calls, '', '...nothing run';
+  }
+  put("$r/proc/mounts", "/dev/sda1 / btrfs rw 0 0\n");
+  ($rc, $calls) = run(qw(snap take data docs));
+  ok $rc == 2 && $calls eq '', 'a file system that is not mounted: none taken';
+  put("$r/proc/mounts", "/dev/sda1 / btrfs rw 0 0\n/dev/sdc $r/mnt/data btrfs rw 0 0\nproc /proc proc rw 0 0\n");
+
   # deleting the volume deletes its snapshots and schedule
   ($rc, $calls) = run(qw(vol delete data docs));
   is $rc, 0, 'vol delete';

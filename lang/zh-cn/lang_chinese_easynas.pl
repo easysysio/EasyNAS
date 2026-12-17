@@ -962,6 +962,11 @@ $TEXT{'vol_snap_bad'} = "每小时快照：0 到 168；每日：0 到 366；每�
 $TEXT{'vol_snap_deleted'} = "快照已删除。";
 $TEXT{'vol_snap_delete_failed'} = "快照未删除。";
 $TEXT{'vol_snap_copied'} = "快照现在是卷 %s。";
+$TEXT{'vol_snap_take'} = "立即创建快照";
+$TEXT{'vol_snap_take_help'} = "手动创建的快照会一直保留，直到您将其删除：计划任务不会计入它，也不会删除它。";
+$TEXT{'vol_snap_taken'} = "快照已创建。";
+$TEXT{'vol_snap_take_failed'} = "无法创建快照。";
+$TEXT{'vol_snap_manual'} = "手动";
 $TEXT{'vol_snap_copy_failed'} = "未能用快照创建卷。是否已有同名的卷？";
 
 #### Quotas: volume size limits (2.2.0) ####

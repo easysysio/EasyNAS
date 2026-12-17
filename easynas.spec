@@ -59,7 +59,7 @@ Provides:       easynas(cloudbackup-helper) = 1
 # in place of reset settings; 15: fs check-every, and fs scrub through
 # fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there); 17: iscsi
 # create-nocow (the disk file without copy-on-write); 18: snap (scheduled
-# snapshots), and vol delete deletes a volume's snapshots; fs quota, vol
+# snapshots, and those taken by hand), and vol delete deletes a volume's snapshots; fs quota, vol
 # limit and query qgroups (volume size limits)
 Provides:       easynas(root-helper) = 18
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
@@ -1388,7 +1388,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        23
+Release:        24
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1404,7 +1404,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        23
+Release:        24
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1420,7 +1420,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        23
+Release:        24
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1436,7 +1436,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        23
+Release:        24
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

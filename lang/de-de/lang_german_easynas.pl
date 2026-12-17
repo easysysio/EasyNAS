@@ -962,6 +962,11 @@ $TEXT{'vol_snap_bad'} = "Stündliche Snapshots: 0 bis 168; tägliche: 0 bis 366;
 $TEXT{'vol_snap_deleted'} = "Der Snapshot ist gelöscht.";
 $TEXT{'vol_snap_delete_failed'} = "Der Snapshot wurde nicht gelöscht.";
 $TEXT{'vol_snap_copied'} = "Der Snapshot ist jetzt das Volume %s.";
+$TEXT{'vol_snap_take'} = "Jetzt einen Snapshot erstellen";
+$TEXT{'vol_snap_take_help'} = "Ein von Hand erstellter Snapshot bleibt, bis Sie ihn löschen: Der Zeitplan zählt ihn nicht mit und löscht ihn nicht.";
+$TEXT{'vol_snap_taken'} = "Snapshot erstellt.";
+$TEXT{'vol_snap_take_failed'} = "Der Snapshot konnte nicht erstellt werden.";
+$TEXT{'vol_snap_manual'} = "von Hand";
 $TEXT{'vol_snap_copy_failed'} = "Aus dem Snapshot wurde kein Volume erstellt. Gibt es schon ein Volume mit diesem Namen?";
 
 #### Quotas: volume size limits (2.2.0) ####

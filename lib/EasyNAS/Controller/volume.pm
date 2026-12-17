@@ -23,15 +23,21 @@ my $VOL_RE = qr/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}/;
 my $STAMP_RE = qr/\@GMT-(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d)/;
 my %KEEP_MAX = (hourly => 168, daily => 366, weekly => 260);
 
-# The volume's snapshots, newest first: [name, time].
+# The volume's snapshots, newest first: [name, time, taken by hand].
 sub snapshots_of {
   my ($fs,$vol)=@_;
-  opendir(my $dh, "$mount_dir/$fs/.easynas-snapshots/$vol") or return ();
+  my $sd="$mount_dir/$fs/.easynas-snapshots/$vol";
+  opendir(my $dh, $sd) or return ();
+  my %manual;
+  if (!-l "$sd/.manual" && open(my $mf, '<', "$sd/.manual")) {
+    while (<$mf>) { $manual{$1}=1 if /^($STAMP_RE)\s*$/ }
+    close $mf;
+  }
   my @s;
   for (readdir $dh) {
     next unless /^$STAMP_RE$/;
     my $t = eval { timegm($6,$5,$4,$3,$2-1,$1) } // next;
-    push @s, [$_, $t];
+    push @s, [$_, $t, $manual{$_} ? 1 : 0];
   }
   closedir $dh;
   return sort { $b->[1] <=> $a->[1] } @s;
@@ -121,7 +127,7 @@ sub view ($self) {
 
 ####### scheduled snapshots: the schedule, delete one, copy one ######
 # (The volume's settings page again, with what happened.)
- if (defined $action && $action =~ /^snap(?:save|delete|copy)$/)
+ if (defined $action && $action =~ /^snap(?:save|delete|copy|take)$/)
  {
   # (A volume that can't be one: the list, with why.)
   $action=snap_action($self,$action) ? "settingsmenu" : "";
@@ -145,6 +151,7 @@ sub view ($self) {
     $self->stash(users => owners(%users),
 	        groups => owners(%groups),
 		quota_fs => \%quotas,
+		keep_max => \%KEEP_MAX,
 		filesystems => \%fs);
     $self->render(template => 'easynas/volume_create');
     return;
@@ -326,12 +333,20 @@ sub createvol($self) {
   $msg=$TEXT{'vol_bad_name'} || "A volume name has letters, digits, '.', '_' and '-', and starts with a letter, digit or '_'.";
   return;
  }
- # Its size limit, if any: checked before anything is made.
+ # Its size limit, if any, and its snapshot schedule: checked before
+ # anything is made.
  my $limit=limit_bytes($self->param("limit"),$self->param("unit") // 'GB');
  if (!defined $limit)
  {
   $result="fail";
   $msg=$TEXT{'vol_limit_bad'};
+  return;
+ }
+ my ($snap_on,@keep)=snap_keep($self);
+ if (!defined $snap_on)
+ {
+  $result="fail";
+  $msg=$TEXT{'vol_snap_bad'};
   return;
  }
  $user  = "root" if (!defined $user  || $user  eq "");
@@ -387,6 +402,12 @@ sub createvol($self) {
     ($ok,$out)=root_do('vol','limit',$fs,$vol,$limit);
     write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: $limit bytes".($ok ? "" : ": not set: $out"));
     $msg.=" ".$TEXT{'vol_limit_failed'} unless $ok;
+   }
+   if ($snap_on)
+   {
+    ($ok,$out)=root_do('snap','set',$fs,$vol,@keep);
+    write_log("volume",$ok ? "INFO" : "ERROR","snapshots of $fs/$vol: ".($ok ? "keep @keep (hourly, daily, weekly)" : "schedule not saved: $out"));
+    $msg.=" ".$TEXT{'vol_snap_failed'} unless $ok;
    }
 
  }
@@ -528,6 +549,22 @@ sub save_limit {
 }
 
 ##### scheduled snapshots #####
+# The schedule on a form (scheduled, hourly, daily, weekly): (on, hourly,
+# daily, weekly), all 0 when off; (undef) when a number is out of range.
+sub snap_keep {
+ my ($self)=@_;
+ my $on=($self->param('scheduled') // '') eq '1';
+ my @k;
+ for my $p (qw(hourly daily weekly)) {
+  my $n=$self->param($p) // '';
+  $n =~ s/^\s+|\s+$//g;
+  $n=0 if !$on || $n eq '';
+  return (undef) if $n !~ /^(0|[1-9][0-9]{0,2})$/ || $n > $KEEP_MAX{$p};
+  push @k, $n;
+ }
+ $on=0 unless grep { $_ } @k;
+ return ($on,@k);
+}
 sub snap_action {
  my ($self,$action)=@_;
  my $vol=$self->param("vol") // '';
@@ -542,19 +579,11 @@ sub snap_action {
 sub snap_do {
  my ($self,$action,$fs,$vol)=@_;
  if ($action eq 'snapsave') {
-  my $on=($self->param('scheduled') // '') eq '1';
-  my @k;
-  for my $p (qw(hourly daily weekly)) {
-   my $n=$self->param($p) // '';
-   $n =~ s/^\s+|\s+$//g;
-   $n=0 if !$on || $n eq '';
-   if ($n !~ /^(0|[1-9][0-9]{0,2})$/ || $n > $KEEP_MAX{$p}) {
-    $result="fail"; $msg=$TEXT{'vol_snap_bad'};
-    return;
-   }
-   push @k, $n;
+  my ($on,@k)=snap_keep($self);
+  if (!defined $on) {
+   $result="fail"; $msg=$TEXT{'vol_snap_bad'};
+   return;
   }
-  $on=0 unless grep { $_ } @k;
   my ($ok,$out)=root_do('snap','set',$fs,$vol,@k);
   if (!$ok) {
    write_log("volume","ERROR","snapshots of $fs/$vol: schedule not saved: $out");
@@ -564,6 +593,14 @@ sub snap_do {
   write_log("volume","INFO","snapshots of $fs/$vol: ".($on ? "keep @k (hourly, daily, weekly)" : "no schedule"));
   previous_versions($fs,$vol) if $on;
   $result="success"; $msg=$TEXT{$on ? 'vol_snap_saved' : 'vol_snap_off'};
+  return;
+ }
+ if ($action eq 'snaptake') {
+  my ($ok,$out)=root_do('snap','take',$fs,$vol);
+  write_log("volume",$ok ? "INFO" : "ERROR","snapshot of $fs/$vol ".($ok ? "taken by hand" : "not taken: $out"));
+  previous_versions($fs,$vol) if $ok;
+  $result=$ok ? "success" : "fail";
+  $msg=$TEXT{$ok ? 'vol_snap_taken' : 'vol_snap_take_failed'};
   return;
  }
  my $name=$self->param('snapshot') // '';

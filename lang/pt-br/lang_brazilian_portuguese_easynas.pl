@@ -962,6 +962,11 @@ $TEXT{'vol_snap_bad'} = "Snapshots por hora: 0 a 168; diários: 0 a 366; semanai
 $TEXT{'vol_snap_deleted'} = "O snapshot foi excluído.";
 $TEXT{'vol_snap_delete_failed'} = "O snapshot não foi excluído.";
 $TEXT{'vol_snap_copied'} = "O snapshot agora é o volume %s.";
+$TEXT{'vol_snap_take'} = "Criar um snapshot agora";
+$TEXT{'vol_snap_take_help'} = "Um snapshot criado à mão fica até você excluí-lo: o agendamento não o conta nem o exclui.";
+$TEXT{'vol_snap_taken'} = "Snapshot criado.";
+$TEXT{'vol_snap_take_failed'} = "Não foi possível criar o snapshot.";
+$TEXT{'vol_snap_manual'} = "à mão";
 $TEXT{'vol_snap_copy_failed'} = "Nenhum volume foi criado a partir do snapshot. Já existe um volume com esse nome?";
 
 #### Quotas: volume size limits (2.2.0) ####

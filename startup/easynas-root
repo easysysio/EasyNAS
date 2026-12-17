@@ -80,6 +80,7 @@
 #   easynas-root snap set <fs> <volume> <hourly> <daily> <weekly>
 #   easynas-root snap delete <fs> <volume> <snapshot>
 #   easynas-root snap copy <fs> <volume> <snapshot> <new volume>
+#   easynas-root snap take <fs> <volume>
 #   easynas-root snap due
 #       A volume's scheduled snapshots (easynas-snapshot.timer: snap due).
 #
@@ -822,6 +823,7 @@ sub mkfs_cmd {
 
 # A volume's scheduled snapshots and their schedule (snap_cmd, below).
 my $SNAP_DIR  = '.easynas-snapshots';
+my $SNAP_MANUAL = '.manual';                  # (in a volume's snapshot directory: those taken by hand)
 my $SNAP_CONF = "$PREFIX/etc/easynas/snapshots";
 my $STAMP_RE  = qr/\@GMT-(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d)/;
 my @PERIODS   = (['hourly', '%Y%m%d%H', 168], ['daily', '%Y%m%d', 366], ['weekly', '%G%V', 260]);
@@ -867,6 +869,7 @@ sub vol_cmd {
     my $sd = snap_dir($a[0], $a[1], 0);
     if (defined $sd) {
       for my $s (snapshots_in($sd)) { run(bin('btrfs'), 'subvolume', 'delete', "$sd/$s") }
+      unlink "$sd/$SNAP_MANUAL" if -f "$sd/$SNAP_MANUAL" && !-l "$sd/$SNAP_MANUAL";
       rmdir $sd;
     }
     my $conf = "$SNAP_CONF/$a[0]/$a[1]";
@@ -1430,6 +1433,9 @@ sub addons_cmd {
 #   deleted. The snapshots of a volume with no schedule stay until deleted.
 #   "snap copy" makes a snapshot a new, writable volume (a copy that takes
 #   no space until it changes).
+#   "snap take" takes one by hand, now. Those are listed in .manual in the
+#   volume's snapshot directory: the schedule neither counts them nor deletes
+#   them; they stay until deleted by hand.
 
 sub stamp_time {
   my ($s) = @_;
@@ -1451,6 +1457,20 @@ sub snap_dir {
   my $top = "$PREFIX$MNT/$fs";
   return undef unless root_only_dir($top) && root_dir("$top/$SNAP_DIR", $make) && root_dir("$top/$SNAP_DIR/$vol", $make);
   return "$top/$SNAP_DIR/$vol";
+}
+# The snapshots taken by hand, listed in $sd/.manual: (name => 1, ...).
+sub manual_in {
+  my ($sd) = @_;
+  my $f = "$sd/$SNAP_MANUAL";
+  return () if -l $f || !-f $f;
+  return map { /^($STAMP_RE)$/ ? ($1 => 1) : () } map { s/\s+\z//r } lines_of($f);
+}
+sub write_manual {
+  my ($sd, %m) = @_;
+  my $f = "$sd/$SNAP_MANUAL";
+  my @n = grep { lstat("$sd/$_") } sort keys %m;   # (only those still there)
+  if (@n) { replace_file($f, join('', map { "$_\n" } @n)) }
+  elsif (-f $f && !-l $f) { unlink $f }
 }
 # The snapshots in a snapshot directory, newest first.
 sub snapshots_in {
@@ -1486,7 +1506,8 @@ sub snap_due_vol {
   return 1 unless @st && S_ISDIR($st[2]);                  # (no such volume now)
   my $sd = snap_dir($fs, $vol, 1);
   unless (defined $sd) { print STDERR "easynas-root: $fs/$SNAP_DIR/$vol must be root's alone, as must $fs\n"; return 0 }
-  my @have = snapshots_in($sd);
+  my %manual = manual_in($sd);
+  my @have = grep { !$manual{$_} } snapshots_in($sd);
   my $ok = 1;
   my $due = grep {
     my ($k, $fmt) = @$_;
@@ -1538,8 +1559,8 @@ sub snap_cmd {
     closedir $dh;
     exit($ok ? 0 : 1);
   }
-  my %n = (set => 5, delete => 3, copy => 4);
-  refuse("usage: snap set|delete|copy|due ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my %n = (set => 5, delete => 3, copy => 4, take => 2);
+  refuse("usage: snap set|delete|copy|take|due ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
   my ($fs, $vol) = @a;
   not_system(fs_arg($fs));
   my $p = vol_path($fs, $vol);
@@ -1555,12 +1576,31 @@ sub snap_cmd {
     replace_file($f, join('', map { "$PERIODS[$_][0]=$k[$_]\n" } 0 .. 2));
     exit 0;
   }
+  if ($op eq 'take') {   # take <fs> <vol>: one now, kept until deleted by hand
+    my @st = lstat($p);
+    refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
+    refuse("$MNT/$fs is not mounted") unless mounted_at("$PREFIX$MNT/$fs");
+    my $sd = snap_dir($fs, $vol, 1) // refuse("$fs/$SNAP_DIR/$vol must be root's alone, as must $fs");
+    my $name = strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime $SNAP_NOW);
+    refuse("there is a snapshot $name already: try again in a second") if lstat("$sd/$name");
+    my %m = manual_in($sd);
+    run(bin('btrfs'), 'subvolume', 'snapshot', '-r', $p, "$sd/$name") or exit 1;
+    write_manual($sd, %m, $name => 1);
+    exit 0;
+  }
   my $name = $a[2];
   refuse("not a snapshot") unless defined stamp_time($name);
   my $sd = snap_dir($fs, $vol, 0) // refuse("$fs/$vol has no snapshots");
   my @st = lstat("$sd/$name");
   refuse("there is no snapshot $name of $fs/$vol") unless @st && S_ISDIR($st[2]);
-  run_exec(bin('btrfs'), 'subvolume', 'delete', "$sd/$name") if $op eq 'delete';
+  if ($op eq 'delete') {
+    my %m = manual_in($sd);
+    run_exec(bin('btrfs'), 'subvolume', 'delete', "$sd/$name") unless $m{$name};
+    run(bin('btrfs'), 'subvolume', 'delete', "$sd/$name") or exit 1;
+    delete $m{$name};
+    write_manual($sd, %m);
+    exit 0;
+  }
   my $to = vol_path($fs, $a[3]);
   refuse("$fs/$a[3] is there already") if lstat($to);
   run_exec(bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $to);

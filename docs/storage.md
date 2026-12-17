@@ -140,7 +140,13 @@ page (the folder icon in the list), under **Snapshots**, tick **Take snapshots
 on a schedule** and say how many to keep: hourly, daily and weekly (24, 14 and
 8 are offered). Every hour, a snapshot is taken when one is due, and those no
 longer kept are deleted: the newest of each of the last hours, days and weeks
-you gave. 0 keeps none of that kind.
+you gave. 0 keeps none of that kind. A new volume can get its schedule when it
+is made: the **Create volume** form has the same choices.
+
+**Take a snapshot now**, under the schedule, takes one at once: before a big
+change, say. A snapshot taken by hand is marked *by hand* in the list and stays
+until you delete it: the schedule doesn't count it, or delete it. It works with
+the schedule off too.
 
 A snapshot keeps the volume as it was at that moment, read-only. It takes no
 space at first; as files change or are deleted, it keeps their old contents,

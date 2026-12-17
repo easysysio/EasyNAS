@@ -200,6 +200,13 @@
      <button type="submit" class="btn btn-default"><%= ($TEXT->{'vol_save'} || 'Save') %></button>
     </form>
     <hr>
+    <form role="form" method="post" action="/volume" id="vol-snap-take">
+     <input type="hidden" name="action" value="snaptake">
+     <input type="hidden" name="vol" value="<%= $vol %>">
+     <input type="hidden" name="fs" value="<%= $fs %>">
+     <button type="submit" class="btn btn-default"><i class="fa fa-camera"></i> <%= ($TEXT->{'vol_snap_take'} || 'Take a snapshot now') %></button>
+     <p class="help-block"><%= ($TEXT->{'vol_snap_take_help'} || '') %></p>
+    </form>
 % if (!@$snapshots) {
     <p class="text-muted" id="vol-snap-none"><%= ($TEXT->{'vol_snap_none'} || 'No snapshots yet.') %></p>
 % } else {
@@ -209,7 +216,7 @@
      <tbody>
 %  for my $sn (@$snapshots) {
       <tr>
-       <td><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $sn->[1]) %></td>
+       <td><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $sn->[1]) %><% if ($sn->[2]) { %><span class="label label-info vol-snap-manual" style="margin-left:.5em"><%= ($TEXT->{'vol_snap_manual'} || 'by hand') %></span><% } %></td>
        <td class="text-right" style="white-space:nowrap">
         <form role="form" method="post" action="/volume" style="display:inline">
          <input type="hidden" name="vol" value="<%= $vol %>"><input type="hidden" name="fs" value="<%= $fs %>">
