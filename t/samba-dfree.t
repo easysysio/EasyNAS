@@ -29,7 +29,9 @@ my $home = getcwd();
 sub dfree {
   my ($dir, @arg) = @_;
   chdir $dir or die "$dir: $!";
-  my $out = `$^X $script @arg`;
+  # (-T: smbd runs it with the user's effective uid and root's real one, and
+  # Perl checks it as it does then)
+  my $out = `$^X -T $script @arg`;
   my $rc = $? >> 8;
   chdir $home;
   return ($out, $rc);

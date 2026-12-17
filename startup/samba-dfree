@@ -9,14 +9,23 @@
 # volume's "<limit> <bytes it holds>" to /run/easynas/sizes/<fs>/<volume>
 # every minute (easynas-sizes.timer). Anything it can't tell, it leaves to
 # Samba: no output, and Samba asks the file system itself.
+#
+# smbd runs it with the user's effective uid and root's real one: Perl then
+# checks everything that comes from outside (taint mode) and runs no program
+# with it, so the path is checked and taken from the match, and PATH set.
 use strict;
 use warnings;
 use Cwd qw(abs_path);
 
-my $PREFIX = $ENV{EASYNAS_ROOT_PREFIX} // '';     # (t/samba-dfree.t)
-my $DF     = defined $ENV{EASYNAS_BIN_DIR} ? "$ENV{EASYNAS_BIN_DIR}/df" : '/usr/bin/df';
+$ENV{PATH} = '/usr/bin:/bin';
+delete @ENV{qw(IFS CDPATH ENV BASH_ENV)};
+# (t/samba-dfree.t: its files under a test root, its df a fake)
+my ($PREFIX) = ($ENV{EASYNAS_ROOT_PREFIX} // '') =~ m{\A((?:/[^\0]*)?)\z};
+my ($BIN)    = ($ENV{EASYNAS_BIN_DIR} // '')     =~ m{\A((?:/[^\0]*)?)\z};
+exit 1 unless defined $PREFIX && defined $BIN;
+my $DF = $BIN ne '' ? "$BIN/df" : '/usr/bin/df';
 
-my $dir = abs_path($ARGV[0] // '.');
+my ($dir) = (abs_path($ARGV[0] // '.') // '') =~ m{\A(/[^\0]*)\z};
 exit 1 unless defined $dir;
 
 # The file system's, in 1024-byte blocks.
