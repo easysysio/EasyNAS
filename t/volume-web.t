@@ -104,6 +104,8 @@ $t->get_ok('/volume?action=createvolmenu')
   ->element_exists('#vol-create-snap input[name=scheduled][value=1]:not([checked])', 'new volume: a snapshot schedule, off')
   ->element_exists('#vol-create-snap input[name=hourly][value=24][max=168]', '...offering 24 hourly')
   ->element_exists('#vol-create-snap input[name=daily][value=14]')->element_exists('#vol-create-snap input[name=weekly][value=8]');
+{ my $b = $t->tx->res->body;
+  ok index($b, 'name="others_perm"') < index($b, 'id="vol-create-snap"'), '...last: after the owner and permissions'; }
 @easynas::DID = ();
 $t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => 'root', group => 'root',
   user_perm => 'read&write', scheduled => 1, hourly => 24, daily => ' 14 ', weekly => ''})->element_exists('.alert-success');

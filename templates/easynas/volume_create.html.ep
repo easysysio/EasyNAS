@@ -34,22 +34,6 @@
            <p class="help-block"><%= ($TEXT->{'vol_limit_create_help'} || '') %></p>
          </div>
 % }
-         <%# Its snapshot schedule (the same as on its settings page). %>
-         <div class="form-group" id="vol-create-snap">
-           <label><i class="fa fa-camera"></i> <%= ($TEXT->{'vol_snapshots'} || 'Snapshots') %></label>
-           <div class="checkbox">
-            <label><input type="checkbox" name="scheduled" value="1"> <%= ($TEXT->{'vol_snap_schedule_on'} || 'Take snapshots on a schedule') %></label>
-           </div>
-           <div class="row">
-% for my $p ([hourly => 24], [daily => 14], [weekly => 8]) {
-            <div class="col-sm-4">
-             <label class="small"><%= ($TEXT->{"vol_snap_$p->[0]"} || $p->[0]) %></label>
-             <input type="number" class="form-control" name="<%= $p->[0] %>" min="0" max="<%= $keep_max->{$p->[0]} %>" value="<%= $p->[1] %>">
-            </div>
-% }
-           </div>
-           <p class="help-block"><%= ($TEXT->{'vol_snap_keep_help'} || '') %></p>
-         </div>
          <div class="form-group">
            <label><%= ($TEXT->{'vol_user_owner'}) %></label>
            <select name="user" class="form-control">
@@ -99,6 +83,22 @@
           </div>
             <!-- /.panel -->
           </div>
+         <%# Its snapshot schedule (the same as on its settings page). %>
+         <div class="form-group" id="vol-create-snap">
+           <label><i class="fa fa-camera"></i> <%= ($TEXT->{'vol_snapshots'} || 'Snapshots') %></label>
+           <div class="checkbox">
+            <label><input type="checkbox" name="scheduled" value="1"> <%= ($TEXT->{'vol_snap_schedule_on'} || 'Take snapshots on a schedule') %></label>
+           </div>
+           <div class="row">
+% for my $p ([hourly => 24], [daily => 14], [weekly => 8]) {
+            <div class="col-sm-4">
+             <label class="small"><%= ($TEXT->{"vol_snap_$p->[0]"} || $p->[0]) %></label>
+             <input type="number" class="form-control" name="<%= $p->[0] %>" min="0" max="<%= $keep_max->{$p->[0]} %>" value="<%= $p->[1] %>">
+            </div>
+% }
+           </div>
+           <p class="help-block"><%= ($TEXT->{'vol_snap_keep_help'} || '') %></p>
+         </div>
 	 </div>
 	 <div class="panel-footer">
 	  <center>
