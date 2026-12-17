@@ -162,6 +162,13 @@ disks. For that, see Cloud Backup (add-ons).
 - **Any other way:** the snapshot's **Copy to a new volume** makes a new volume,
   `<volume>-<date>-<time>`, with the files as they were. It takes no space until
   its files change. Share it, or copy what you need back, then delete it.
+- **The whole volume:** the snapshot's **Roll back** puts the volume back as it
+  was when the snapshot was taken. What it holds just before is kept first, as
+  a snapshot taken by hand, so a rollback can be undone by rolling back to
+  that one. Computers connected to the volume's Samba or NFS shares are
+  disconnected for a moment. A volume something else is using, such as
+  MariaDB's storage, Jellyfin's media or an iSCSI disk, isn't rolled back: the
+  page names what uses it, to stop first. The volume keeps its size limit.
 
 The files in a snapshot keep their owners and permissions: a user sees in it
 what they could see in the volume when it was taken.

@@ -50,7 +50,24 @@ is PV::samba_previous_versions(undef, '/mnt/data/docs'), undef, 'no smb.conf: no
 
 # The Samba page writes them in every share it saves.
 my $samba = slurp("$root/lib/EasyNAS/Controller/samba.pm");
-like $samba, qr/vfs objects = shadow_copy2/, 'the Samba page: shadow_copy2 in each share';
+{
+  my ($src) = $samba =~ /^(sub share_section \{\n.*?^\}\n)/ms or die 'no share_section in samba.pm';
+  eval "package PV; $src; 1" or die $@;
+}
+my $lines = "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\n"
+          . "dfree command = /easynas/startup/samba-dfree\n";
+is PV::share_section('docs', '/mnt/data/docs', 'yes', 'no', 'no', 1, 'staff'),
+  "#### docs ####\n[docs]\npath = /mnt/data/docs\nbrowsable = yes\nguest ok = no\nread only = no\n"
+  . "force group = staff\nvalid users = \@staff\nwrite list = \@staff\nvfs objects = shadow_copy2 recycle\n$lines"
+  . "recycle:repository = recycle\nrecycle:touch = Yes\nrecycle:keeptree = Yes\nrecycle:exclude_dir = recycle\ncomment = docs\n",
+  'a share: Previous Versions, its size, its recycle bin';
+is PV::share_section('docs', '/mnt/data/docs', 'yes', 'no', 'no', 1, 'staff', 1),
+  "#### docs ####\n[docs]\npath = /mnt/data/docs\nbrowsable = yes\nguest ok = no\nread only = no\n"
+  . "force group = staff\nvalid users = \@staff\nwrite list = \@staff\nvfs objects = catia fruit streams_xattr shadow_copy2\n$lines"
+  . "fruit:time machine = yes\ncomment = docs\n",
+  'a Time Machine share: the Apple modules first, Time Machine on, and no recycle bin';
+like $samba, qr{fruit:time machine\\s\*=\\s\*yes}, '...which the Samba page reads back when the share is edited';
+like $samba, qr/"shadow_copy2"/, 'the Samba page: shadow_copy2 in each share';
 like $samba, qr/samba_shadow_lines\(\$path\)/, '...with the lines for its volume';
 like $samba, qr{vfs objects\?\\s\*=\.\*\\brecycle\\b}, '...and it reads recycle back from either form';
 

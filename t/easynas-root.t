@@ -96,6 +96,9 @@ my $pv = "#### docs ####\n[docs]\npath = /mnt/data/docs\nbrowsable = yes\nguest 
        . "dfree command = /easynas/startup/samba-dfree\nrecycle:repository = recycle\ncomment = docs\n";
 ($rc, $err) = feed($pv, qw(file append /etc/samba/smb.conf));
 is $rc, 0, '...and one with Previous Versions and its size' or diag $err;
+($rc, $err) = feed("#### macs ####\n[macs]\npath = /mnt/data/macs\nvfs objects = catia fruit streams_xattr shadow_copy2\n"
+                 . "fruit:time machine = yes\ncomment = macs\n", qw(file append /etc/samba/smb.conf));
+is $rc, 0, '...and a Time Machine share' or diag $err;
 
 ($rc, $calls) = run(qw(file read /etc/samba/smb.conf));
 is $rc, 0, 'file read';
@@ -110,6 +113,8 @@ for my $bad ("root preexec = /bin/sh -c id", "[x]\npath = /etc", "force user = r
              "vfs objects = shadow_copy2 full_audit", "shadow:snapdir = /etc", "shadow:snapdir = /mnt/data/vol",
              "shadow:snapdir = /mnt/data/.easynas-snapshots/../../etc", "shadow:mountpoint = /", "shadow:format = %S",
              "dfree command = /bin/sh", "dfree command = /easynas/startup/samba-dfree; id",
+             "vfs objects = fruit", "vfs objects = catia fruit streams_xattr full_audit", "fruit:time machine = maybe",
+             "fruit:time machine max size = 1T", "fruit:model = x",
              "comment = a\x00b") {
   my $was = slurp($smb);
   ($rc, $err) = feed("$bad\n", qw(file append /etc/samba/smb.conf));
@@ -285,6 +290,7 @@ fi
 case "\$1 \$2 \$*" in
   "subvolume snapshot "*/.easynas-snapshots/*) [ -e "$d/fail-snapshot" ] && exit 1; for a; do :; done; mkdir "\$a" ;;
   "subvolume delete "*/.easynas-snapshots/*) rmdir "\$3" ;;
+  "subvolume delete "*/.easynas-rollback-*) rm -rf "\$3" ;;
 esac
 # (iSCSI's own volume is made as a directory)
 if [ "\$1 \$2" = "subvolume create" ]; then
@@ -617,6 +623,46 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ($rc, $calls) = run(qw(snap take data docs));
   ok $rc == 2 && $calls eq '', 'a file system that is not mounted: none taken';
   put("$r/proc/mounts", "/dev/sda1 / btrfs rw 0 0\n/dev/sdc $r/mnt/data btrfs rw 0 0\nproc /proc proc rw 0 0\n");
+
+  # rolled back to a snapshot: what it holds now kept first, by hand
+  put("$r/mnt/data/docs/new.txt", "written after\n");
+  $ENV{EASYNAS_NOW} += 60;
+  my $before = $stamp->();
+  mkdir "$r/proc/556"; put("$r/proc/556/comm", "smbd\n"); symlink("$r/mnt/data/docs", "$r/proc/556/cwd");
+  put("$d/qgroups", "0/256          4096         4096      1073741824           none   docs\n");
+  ($rc, $calls) = run('snap', 'rollback', 'data', 'docs', $second);
+  is $rc, 0, 'snap rollback (Samba in it: the page restarts it after)';
+  is $calls, "btrfs subvolume snapshot -r $r/mnt/data/docs $sd/$before\n"
+           . "btrfs qgroup show --raw -r -e $r/mnt/data\n"
+           . "btrfs subvolume snapshot $sd/$second $r/mnt/data/docs\n"
+           . "btrfs qgroup limit 1073741824 $r/mnt/data/docs\n"
+           . "btrfs subvolume delete $r/mnt/data/.easynas-rollback-docs\n",
+     '...now kept, the snapshot made the volume, its size limit set again, the old one deleted';
+  is slurp("$sd/.manual"), "$second\n$before\n", '...what it held listed as taken by hand';
+  ok -d "$r/mnt/data/docs" && !-e "$r/mnt/data/docs/new.txt", '...the volume as it was then';
+  ok !-e "$r/mnt/data/.easynas-rollback-docs", '...nothing left over';
+  unlink "$d/qgroups";
+  # in use: refused, nothing done
+  mkdir "$r/proc/557"; put("$r/proc/557/comm", "mariadbd\n"); symlink("$r/mnt/data/docs/db", "$r/proc/557/cwd");
+  ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
+  is $rc, 2, 'a program with files in it: refused';
+  like $err, qr{data/docs is in use by mariadbd\(557\)}, '...naming it';
+  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq "$second\n$before\n", '...and nothing done';
+  unlink "$r/proc/557/cwd", "$r/proc/557/comm"; rmdir "$r/proc/557";
+  mkdir "$r/proc/self";
+  put("$r/proc/self/mountinfo", "36 25 0:30 / $r/mnt/data rw,relatime - btrfs /dev/sdc rw\n"
+                              . "40 25 0:30 /docs $r/var/lib/mysql rw,relatime - btrfs /dev/sdc rw\n"
+                              . "41 25 0:31 /docs $r/mnt/other rw,relatime - btrfs /dev/sdd rw\n");
+  ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
+  is $rc, 2, 'mounted elsewhere (a bind mount): refused';
+  like $err, qr{data/docs is in use: mounted at /var/lib/mysql\n}, '...naming where (another file system\'s docs is not it)';
+  unlink "$r/proc/self/mountinfo"; rmdir "$r/proc/self";
+  unlink "$r/proc/556/cwd", "$r/proc/556/comm"; rmdir "$r/proc/556";
+  for my $bad ([qw(data docs nosuch)], [qw(data docs @GMT-2026.12.16-08.00.00)], [qw(data nosuch), $second], [qw(ROOT docs), $second], [qw(data docs)]) {
+    ($rc, $calls) = run('snap', 'rollback', @$bad);
+    is $rc, 2, "refused: snap rollback @$bad";
+    is $calls, '', '...nothing run';
+  }
 
   # deleting the volume deletes its snapshots and schedule
   ($rc, $calls) = run(qw(vol delete data docs));

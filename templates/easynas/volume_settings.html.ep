@@ -221,6 +221,8 @@
         <form role="form" method="post" action="/volume" style="display:inline">
          <input type="hidden" name="vol" value="<%= $vol %>"><input type="hidden" name="fs" value="<%= $fs %>">
          <input type="hidden" name="snapshot" value="<%= $sn->[0] %>">
+         <button type="submit" name="action" value="snaprollback" class="btn btn-warning btn-xs vol-snap-rollback"
+                 onclick="return confirm('<%= ($TEXT->{'vol_snap_rollback?'} || 'Roll the volume back to this snapshot?') %>')"><i class="fa fa-undo"></i> <%= ($TEXT->{'vol_snap_rollback'} || 'Roll back') %></button>
          <button type="submit" name="action" value="snapcopy" class="btn btn-default btn-xs"
                  onclick="return confirm('<%= ($TEXT->{'vol_snap_copy?'} || 'Make a new volume from this snapshot?') %>')"><i class="fa fa-copy"></i> <%= ($TEXT->{'vol_snap_copy'} || 'Copy to a new volume') %></button>
          <button type="submit" name="action" value="snapdelete" class="btn btn-danger btn-xs"

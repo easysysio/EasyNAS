@@ -83,6 +83,7 @@
 #   easynas-root snap delete <fs> <volume> <snapshot>
 #   easynas-root snap copy <fs> <volume> <snapshot> <new volume>
 #   easynas-root snap take <fs> <volume>
+#   easynas-root snap rollback <fs> <volume> <snapshot>
 #   easynas-root snap due
 #       A volume's scheduled snapshots (easynas-snapshot.timer: snap due).
 #
@@ -258,7 +259,9 @@ sub smb_line {
   return                                     if $k eq 'force group' && ($v eq 'nobody' || group_ok($v));
   return                                     if $k =~ /^(?:valid users|write list)$/
                                                 && $v ne '' && !grep { !(/^@(.+)$/ && group_ok($1)) } split /[\s,]+/, $v;
-  return                                     if $k =~ /^vfs objects?$/ && $v =~ /^(?:recycle|shadow_copy2|shadow_copy2 recycle)$/;
+  return                                     if $k =~ /^vfs objects?$/ && $v =~ /^(?:catia fruit streams_xattr )?(?:recycle|shadow_copy2|shadow_copy2 recycle)$/;
+  # A Time Machine share (Mac backups): Samba's Apple modules, above.
+  return                                     if $k eq 'fruit:time machine' && $v eq 'yes';
   # Previous Versions: a volume's snapshots, where snap_cmd keeps them, and
   # nothing else.
   # (A file system and a volume name, as $NAME_RE and $VOL_RE below.)
@@ -1015,8 +1018,15 @@ sub query_cmd {
   # holders <mount point>: the processes with a file open under it, or in it,
   # as "name(pid)" lines -- why an unmount failed.
   refuse("not a file system's mount point") if $a[0] eq '/';
-  my $real = mount_arg($a[0]);
-  opendir(my $pd, "$PREFIX/proc") or exit 0;
+  print map { "$_->[0]($_->[1])\n" } holders_of(mount_arg($a[0]));
+  exit 0;
+}
+# The processes with a file open under $real, or their directory in it:
+# ([name, pid], ...).
+sub holders_of {
+  my ($real) = @_;
+  my @h;
+  opendir(my $pd, "$PREFIX/proc") or return ();
   for my $pid (sort { $::a <=> $::b } grep { /^\d+$/ } readdir $pd) {
     my @links = ("$PREFIX/proc/$pid/cwd");
     if (opendir(my $fd, "$PREFIX/proc/$pid/fd")) { push @links, map { "$PREFIX/proc/$pid/fd/$_" } grep { /^\d+$/ } readdir $fd; closedir $fd }
@@ -1024,9 +1034,31 @@ sub query_cmd {
     my ($comm) = lines_of("$PREFIX/proc/$pid/comm");
     chomp($comm //= '?');
     $comm =~ s/[^\x20-\x7e]/?/g;
-    print "$comm($pid)\n";
+    push @h, [$comm, $pid];
   }
-  exit 0;
+  closedir $pd;
+  return @h;
+}
+# Where else the volume <vol> of the file system mounted at $mp is mounted
+# (a bind mount, such as MariaDB's storage): the mount points.
+sub mounted_elsewhere {
+  my ($mp, $vol) = @_;
+  my @l = map { [split ' '] } lines_of("$PREFIX/proc/self/mountinfo");
+  my ($dev) = map { $_->[2] } grep { ($_->[4] // '') eq $mp } @l;
+  return () unless defined $dev;
+  return map { $_->[4] } grep { $_->[2] eq $dev && ($_->[3] // '') =~ m{^/\Q$vol\E(?:/|$)} } @l;
+}
+# The size limit of the volume <vol> of the file system mounted at $mp, in
+# bytes; undef when it has none or quotas are off.
+sub vol_limit {
+  my ($mp, $vol) = @_;
+  open(my $err, '>&', \*STDERR) or return undef;
+  open(STDERR, '>', '/dev/null');
+  my ($out, $rc) = capture(bin('btrfs'), 'qgroup', 'show', '--raw', '-r', '-e', $mp);
+  open(STDERR, '>&', $err);
+  return undef if $rc;
+  for (split /\n/, $out) { return $1 if m{^0/\d+\s+\d+\s+\d+\s+(\d+)\s+\S+\s+\Q$vol\E\s*$} }
+  return undef;
 }
 
 ########## accounts ##########
@@ -1615,8 +1647,8 @@ sub snap_cmd {
     closedir $dh;
     exit($ok ? 0 : 1);
   }
-  my %n = (set => 5, delete => 3, copy => 4, take => 2);
-  refuse("usage: snap set|delete|copy|take|due ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my %n = (set => 5, delete => 3, copy => 4, take => 2, rollback => 3);
+  refuse("usage: snap set|delete|copy|take|rollback|due ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
   my ($fs, $vol) = @a;
   not_system(fs_arg($fs));
   my $p = vol_path($fs, $vol);
@@ -1657,9 +1689,56 @@ sub snap_cmd {
     write_manual($sd, %m);
     exit 0;
   }
+  if ($op eq 'rollback') { snap_rollback($fs, $vol, $sd, $name) }
   my $to = vol_path($fs, $a[3]);
   refuse("$fs/$a[3] is there already") if lstat($to);
   run_exec(bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $to);
+}
+# rollback <fs> <vol> <snapshot>: the volume as it was then. What it holds
+# now is kept first, as a snapshot taken by hand, so a rollback can itself
+# be undone. The volume is a new subvolume, a writable snapshot of that one,
+# with the old one's size limit; the old one goes. Refused while anything
+# but Samba (which the page restarts after) has it open, or it is mounted
+# elsewhere: they would go on with the old one.
+sub snap_rollback {
+  my ($fs, $vol, $sd, $name) = @_;
+  my $top = "$PREFIX$MNT/$fs";
+  my $p = "$top/$vol";
+  my @st = lstat($p);
+  refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
+  refuse("$MNT/$fs is not mounted") unless mounted_at($top);
+  refuse("$MNT/$fs must be root's alone") unless root_only_dir($top);
+  my @m = mounted_elsewhere($top, $vol);
+  refuse("$fs/$vol is in use: mounted at " . join(', ', map { s{^\Q$PREFIX\E}{}r } @m)) if @m;
+  my @h = grep { $_->[0] ne 'smbd' } holders_of($p);
+  refuse("$fs/$vol is in use by " . join(', ', map { "$_->[0]($_->[1])" } @h)) if @h;
+  my $lock;
+  flock($lock, LOCK_EX) if open($lock, '>>', "$PREFIX/run/easynas-root.lock");
+  my $old = "$top/.easynas-rollback-$vol";
+  if (lstat($old)) {   # (one that did not finish: its contents are in a snapshot)
+    system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'delete', $old) == 0
+      or refuse("$fs/.easynas-rollback-$vol is left from an earlier rollback and could not be deleted");
+  }
+  my $now = strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime $SNAP_NOW);
+  unless (lstat("$sd/$now")) {
+    my %m = manual_in($sd);
+    run(bin('btrfs'), 'subvolume', 'snapshot', '-r', $p, "$sd/$now");
+    write_manual($sd, %m, $now => 1);
+  }
+  my $limit = vol_limit($top, $vol);
+  rename($p, $old) or do { print STDERR "easynas-root: $p: $!\n"; exit 1 };
+  if (system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $p) != 0) {
+    rename($old, $p);
+    print STDERR "easynas-root: the snapshot $name could not be made the volume; $fs/$vol is as it was\n";
+    exit 1;
+  }
+  if (defined $limit && system({ bin('btrfs') } bin('btrfs'), 'qgroup', 'limit', $limit, $p) != 0) {
+    print STDERR "easynas-root: $fs/$vol: its size limit ($limit bytes) was not set again\n";
+  }
+  if (system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'delete', $old) != 0) {
+    print STDERR "easynas-root: $fs/.easynas-rollback-$vol could not be deleted (the next rollback tries again)\n";
+  }
+  exit 0;
 }
 
 ########## Settings: clock, snapshots, port ##########

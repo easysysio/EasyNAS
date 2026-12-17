@@ -26,6 +26,15 @@ For Windows, macOS, and mixed networks.
 
 User accounts created in EasyNAS automatically get Samba credentials.
 
+**Time Machine (Mac backups).** From EasyNAS 2.2, a share can be a Time
+Machine destination: tick **Time Machine (Mac backups)** on the share's form.
+On the Mac, connect to the share once in Finder (**Go → Connect to Server**,
+`smb://<NAS name>/<share>`), then choose it under **Time Machine** in System
+Settings. A size limit on the volume (see [Storage](storage.md)) keeps the
+backups from filling the disk: Time Machine sees the limit as the disk's size
+and deletes its oldest backups when it is full. A Time Machine share has no
+recycle bin, since Time Machine deletes its own old backups.
+
 ## SSH / SFTP
 
 **Sharing → SSH** — toggle the dedicated EasyNAS SSH service on/off. Users can then reach

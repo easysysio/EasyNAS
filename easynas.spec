@@ -61,7 +61,8 @@ Provides:       easynas(cloudbackup-helper) = 1
 # create-nocow (the disk file without copy-on-write); 18: snap (scheduled
 # snapshots, and those taken by hand), and vol delete deletes a volume's snapshots; fs quota, vol
 # limit and query qgroups (volume size limits); sizes, and smb.conf's dfree
-# command (a share's size is its volume's limit)
+# command (a share's size is its volume's limit); snap rollback; Time
+# Machine shares (vfs fruit) in smb.conf
 Provides:       easynas(root-helper) = 18
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
@@ -1072,12 +1073,13 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-# 18: smb.conf may carry Previous Versions (shadow_copy2), and the core has
-# samba_shadow_lines
+# 18: smb.conf may carry Previous Versions (shadow_copy2), a share's size
+# (dfree command) and Time Machine (catia fruit streams_xattr), and the core
+# has samba_shadow_lines
 Requires:       easynas(root-helper) >= 18
 Requires:       samba
 Requires:       samba-winbind
@@ -1418,7 +1420,7 @@ fi
 ##### German Language ####
 %package        lang-german
 Version:        %{version}
-Release:        25
+Release:        26
 Summary:        German Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1434,7 +1436,7 @@ German Language for EasyNAS
 ##### Portuguese Language ####
 %package        lang-portuguese
 Version:        %{version}
-Release:        25
+Release:        26
 Summary:        Portuguese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1450,7 +1452,7 @@ Portuguese Language for EasyNAS
 ##### Chinese Language ####
 %package        lang-chinese
 Version:        %{version}
-Release:        25
+Release:        26
 Summary:        Simplified Chinese Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}
@@ -1466,7 +1468,7 @@ Simplified Chinese Language for EasyNAS
 ##### Polish Language ####
 %package        lang-polish
 Version:        %{version}
-Release:        25
+Release:        26
 Summary:        Polish Language for EasyNAS
 Group:          easynas/lang
 Requires:       easynas >= %{version}

@@ -122,7 +122,7 @@ sub view ($self) {
 ####### snapshots: the schedule, take one now, delete one, copy one ######
 # (The volume's settings page again, with what happened; the camera in the
 # list takes one and stays on the list.)
- if (defined $action && $action =~ /^snap(?:save|delete|copy|take)$/)
+ if (defined $action && $action =~ /^snap(?:save|delete|copy|take|rollback)$/)
  {
   # (A volume that can't be one: the list, with why.)
   my $back=($self->param('back') // '') eq 'list';
@@ -529,7 +529,31 @@ sub snap_do {
  }
  my $name=$self->param('snapshot') // '';
  if ($name !~ /^$STAMP_RE$/) {
-  $result="fail"; $msg=$TEXT{$action eq 'snapdelete' ? 'vol_snap_delete_failed' : 'vol_snap_copy_failed'};
+  $result="fail";
+  $msg=$action eq 'snaprollback' ? sprintf($TEXT{'vol_snap_rollback_failed'},"$fs/$vol")
+      : $TEXT{$action eq 'snapdelete' ? 'vol_snap_delete_failed' : 'vol_snap_copy_failed'};
+  return;
+ }
+ if ($action eq 'snaprollback') {
+  my ($snap)=grep { $_->[0] eq $name } snapshots_of($fs,$vol);
+  my $when=strftime('%Y-%m-%d %H:%M', localtime($snap ? $snap->[1] : time));
+  my ($ok,$out)=root_do('snap','rollback',$fs,$vol,$name);
+  write_log("volume",$ok ? "INFO" : "ERROR","$fs/$vol ".($ok ? "rolled back to snapshot $name" : "not rolled back to $name: $out"));
+  if ($ok) {
+   # Samba and NFS had the old one open: they serve the volume again.
+   for my $ad ("samba","nfs") {
+    my $info=get_addon_info($ad);
+    my $svc=ref $info ? $info->{service} : undef;
+    service_ctl('restart',$svc) if $svc && get_service_status($svc);
+   }
+   $result="success"; $msg=sprintf($TEXT{'vol_snap_rolled_back'},"$fs/$vol",$when);
+  }
+  elsif (($out // '') =~ /is in use(?: by|: mounted at) ([^\n]+)/) {
+   $result="fail"; $msg=sprintf($TEXT{'vol_snap_rollback_busy'},"$fs/$vol",$1);
+  }
+  else {
+   $result="fail"; $msg=sprintf($TEXT{'vol_snap_rollback_failed'},"$fs/$vol");
+  }
   return;
  }
  if ($action eq 'snapdelete') {

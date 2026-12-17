@@ -144,7 +144,8 @@ put_file($sd->child('.manual'), "\@GMT-2026.12.15-08.00.00\n");
   is_deeply $t->tx->res->dom->find('#vol-snap-list tbody tr td:first-child')->map('text')->to_array,
     ['2026-12-16 08:00', '2026-12-15 08:00'], '...its snapshots, newest first, and only those';
   $t->element_exists('#vol-snap-list input[name=snapshot][value="@GMT-2026.12.16-08.00.00"]')
-    ->element_exists('#vol-snap-list button[name=action][value=snapcopy]')->element_exists('#vol-snap-list button[name=action][value=snapdelete]');
+    ->element_exists('#vol-snap-list button[name=action][value=snapcopy]')->element_exists('#vol-snap-list button[name=action][value=snapdelete]')
+    ->element_exists('#vol-snap-list button.vol-snap-rollback[name=action][value=snaprollback]', 'each snapshot: roll back to it');
   is_deeply $t->tx->res->dom->find('#vol-snap-list tbody tr')->map(sub { $_->at('.vol-snap-manual') ? 1 : 0 })->to_array,
     [0, 1], '...the one taken by hand marked so';
   $t->text_like('#vol-snap-list .vol-snap-manual' => qr/by hand/)
@@ -196,6 +197,35 @@ is_deeply \@easynas::DID, [['snap', 'delete', 'pool', 'data', '@GMT-2026.12.15-0
     ->text_like('.alert-success' => qr{now the volume pool/data-20261216-0800});
   is_deeply \@easynas::DID, [['snap', 'copy', 'pool', 'data', '@GMT-2026.12.16-08.00.00', 'data-20261216-0800']], 'snapcopy: named after when it was taken';
 }
+# rolled back: Samba and NFS, when running, restarted (they had the old one)
+{
+  local $ENV{TZ} = 'UTC';
+  no warnings 'redefine';
+  my @svc;
+  local *EasyNAS::Controller::Volume::get_addon_info = sub { { name => $_[0], service => "$_[0].service" } };
+  local *EasyNAS::Controller::Volume::get_service_status = sub { $_[0] eq 'samba.service' };
+  local *EasyNAS::Controller::Volume::service_ctl = sub { push @svc, [@_] };
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+    ->text_like('.alert-success' => qr{pool/data is back to how it was on 2026-12-16 08:00\. What it held before is kept as a snapshot taken by hand});
+  is_deeply \@easynas::DID, [['snap', 'rollback', 'pool', 'data', '@GMT-2026.12.16-08.00.00']], 'snaprollback';
+  is_deeply \@svc, [['restart', 'samba.service']], '...Samba restarted (NFS not running: left)';
+  @svc = ();
+  local *EasyNAS::Controller::Volume::root_do = sub { push @easynas::DID, [@_]; (0, "easynas-root: pool/data is in use by mariadbd(557), jellyfin(90)\n") };
+  $t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+    ->text_like('.alert-danger' => qr{pool/data is in use \(mariadbd\(557\), jellyfin\(90\)\), so it was not rolled back});
+  is_deeply \@svc, [], '...refused: nothing restarted';
+  local *EasyNAS::Controller::Volume::root_do = sub { (0, "easynas-root: pool/data is in use: mounted at /var/lib/mysql\n") };
+  $t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+    ->text_like('.alert-danger' => qr{is in use \(/var/lib/mysql\)});
+  local *EasyNAS::Controller::Volume::root_do = sub { (0, "easynas-root: btrfs failed\n") };
+  $t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+    ->text_like('.alert-danger' => qr{pool/data could not be rolled back\. Its files were not changed});
+}
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '../x' })
+  ->text_like('.alert-danger' => qr{could not be rolled back});
+is_deeply \@easynas::DID, [], 'snaprollback of no snapshot: refused';
 for my $bad ({ snapshot => '../../etc' }, { snapshot => '' }, { vol => '../x', snapshot => '@GMT-2026.12.16-08.00.00' },
              { fs => 'ROOT', snapshot => '@GMT-2026.12.16-08.00.00' }) {
   @easynas::DID = ();

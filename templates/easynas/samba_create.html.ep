@@ -34,6 +34,10 @@
          <div class="checkbox">
           <label><input type="checkbox" name="recycle" value="yes" <%= $srecycle ? 'checked' : '' %>> <%= ($TEXT->{'samba_recycle'}) %></label>
          </div>
+         <div class="checkbox" id="samba-timemachine">
+          <label><input type="checkbox" name="timemachine" value="yes" <%= $stimemachine ? 'checked' : '' %>> <%= ($TEXT->{'samba_timemachine'} || 'Time Machine (Mac backups)') %></label>
+          <p class="help-block"><%= ($TEXT->{'samba_timemachine_help'} || '') %></p>
+         </div>
    </div>
    <div class="panel-footer">
    <center>

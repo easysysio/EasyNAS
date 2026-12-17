@@ -14,10 +14,15 @@ my %TEXT=get_lang_text($addon->{'name'});
 
 # Build a samba share section in the v1 format:
 #   #### name #### / [name] / path / browsable / guest ok / read only /
-#   vfs objects (shadow_copy2 [recycle]) / Previous Versions / [recycle] /
+#   vfs objects ([catia fruit streams_xattr] shadow_copy2 [recycle]) /
+#   Previous Versions / [Time Machine] / [recycle] /
 #   comment = name   (delete keys on the #### .. comment range)
+# A Time Machine share (Mac backups) has Samba's Apple modules, in the order
+# vfs_fruit asks for, and no recycle bin: Time Machine deletes its own old
+# backups, and they would only fill it.
 sub share_section {
- my ($share,$path,$browsable,$guest,$readonly,$recycle,$group)=@_;
+ my ($share,$path,$browsable,$guest,$readonly,$recycle,$group,$timemachine)=@_;
+ $recycle=0 if $timemachine;
  my $s = "#### $share ####\n";
  $s .= "[$share]\n";
  $s .= "path = $path\n";
@@ -38,8 +43,9 @@ sub share_section {
  }
  # Previous Versions: the volume's scheduled snapshots (Volumes page), when
  # it has any.
- $s .= "vfs objects = shadow_copy2".($recycle ? " recycle" : "")."\n";
+ $s .= "vfs objects = ".($timemachine ? "catia fruit streams_xattr " : "")."shadow_copy2".($recycle ? " recycle" : "")."\n";
  $s .= samba_shadow_lines($path);
+ $s .= "fruit:time machine = yes\n" if $timemachine;
  if ($recycle) {
   $s .= "recycle:repository = recycle\n";
   $s .= "recycle:touch = Yes\n";
@@ -79,6 +85,7 @@ sub apply_share {
  my $guest=($self->param("guest") // "") eq "yes" ? "yes" : "no";
  my $browsable=($self->param("browsable") // "") eq "yes" ? "yes" : "no";
  my $recycle=($self->param("recycle") // "") eq "yes" ? 1 : 0;
+ my $timemachine=($self->param("timemachine") // "") eq "yes" ? 1 : 0;
  my $path="$mount_dir/$vol";
  my $owner_group=`/usr/bin/stat -c '%G' "$path" 2>/dev/null`;
  chomp $owner_group;
@@ -86,7 +93,7 @@ sub apply_share {
                 && $owner_group ne "" && $owner_group ne "root" && $owner_group ne "nobody"
                 && `/usr/bin/getent group $owner_group 2>/dev/null` ne "");
  my $section=share_section($share,$path,$browsable,$guest,$readonly,$recycle,
-                           $has_group ? $owner_group : "");
+                           $has_group ? $owner_group : "",$timemachine);
  my $ok;
  if (defined $replace) {
   my $conf=root_read($config);
@@ -175,7 +182,7 @@ sub view ($self) {
   my %vol = vol_info();
   $self->stash(volumes => \%vol, edit => 0,
                sname => "", svol => "",
-               sbrowsable => "yes", sguest => "no", sreadonly => "no", srecycle => 0);
+               sbrowsable => "yes", sguest => "no", sreadonly => "no", srecycle => 0, stimemachine => 0);
   $self->render(template => 'easynas/samba_create');
   return;
  }
@@ -186,19 +193,20 @@ sub view ($self) {
   if (share_name_ok($share)) {
    my %vol = vol_info();
    my @sec=split /^/, get_block(root_read($config),share_start($share),share_end($share));
-   my ($spath,$sbrowsable,$sguest,$sreadonly,$srecycle)=("","yes","no","no",0);
+   my ($spath,$sbrowsable,$sguest,$sreadonly,$srecycle,$stimemachine)=("","yes","no","no",0,0);
    foreach (@sec) {
     if    (/^\s*path\s*=\s*(\S+)/)         { $spath=$1; }
     elsif (/^\s*browsable\s*=\s*(\S+)/)    { $sbrowsable=$1; }
     elsif (/^\s*guest ok\s*=\s*(\S+)/)     { $sguest=$1; }
     elsif (/^\s*read only\s*=\s*(\S+)/)    { $sreadonly=$1; }
     elsif (/^\s*vfs objects?\s*=.*\brecycle\b/) { $srecycle=1; }
+    elsif (/^\s*fruit:time machine\s*=\s*yes\s*$/i) { $stimemachine=1; }
    }
    my $svol=$spath; $svol =~ s|^\Q$mount_dir\E/||;
    $self->stash(volumes => \%vol, edit => 1,
                 sname => $share, svol => $svol,
                 sbrowsable => $sbrowsable, sguest => $sguest,
-                sreadonly => $sreadonly, srecycle => $srecycle);
+                sreadonly => $sreadonly, srecycle => $srecycle, stimemachine => $stimemachine);
    $self->render(template => 'easynas/samba_create');
    return;
   }
