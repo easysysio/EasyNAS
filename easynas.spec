@@ -60,7 +60,8 @@ Provides:       easynas(cloudbackup-helper) = 1
 # fs-check.pl; 16: iscsi create <fs> - (iSCSI's own volume there); 17: iscsi
 # create-nocow (the disk file without copy-on-write); 18: snap (scheduled
 # snapshots, and those taken by hand), and vol delete deletes a volume's snapshots; fs quota, vol
-# limit and query qgroups (volume size limits)
+# limit and query qgroups (volume size limits); sizes, and smb.conf's dfree
+# command (a share's size is its volume's limit)
 Provides:       easynas(root-helper) = 18
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
@@ -317,6 +318,33 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/easynas/startup/easynas-root snap due
+EOF
+
+# The volumes' size limits, for Samba to give as their shares' size
+# (easynas-root sizes, read by startup/samba-dfree): every minute, quietly.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-sizes.timer << 'EOF'
+[Unit]
+Description=EasyNAS volume size limits for Samba, every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-sizes.service << 'EOF'
+[Unit]
+Description=EasyNAS volume size limits for Samba
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/easynas-root sizes
+SyslogLevel=warning
+LogLevelMax=warning
 EOF
 
 cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
@@ -645,6 +673,8 @@ EOF
 /usr/lib/systemd/system/easynas-smart.timer
 /usr/lib/systemd/system/easynas-snapshot.service
 /usr/lib/systemd/system/easynas-snapshot.timer
+/usr/lib/systemd/system/easynas-sizes.service
+/usr/lib/systemd/system/easynas-sizes.timer
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -714,7 +744,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was
@@ -729,7 +759,7 @@ sed -i '/# easynas-mariadb-storage/s/x-systemd\.requires-mount-for=/x-systemd.re
 if [ -d /run/systemd/system ]; then
     /easynas/startup/firstboot.sh
     systemctl daemon-reload
-    systemctl start easynas-check.timer easynas-smart.timer easynas-snapshot.timer
+    systemctl start easynas-check.timer easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer
     if systemctl -q is-active easynas.socket; then
         # The socket stays open: connections wait for the new app instead of
         # being refused.
@@ -1346,7 +1376,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

@@ -37,7 +37,7 @@ $TEXT{'iscsi_group_own'} = "Ein eigenes Volume (iscsi), angelegt auf";
 $TEXT{'iscsi_group_vols'} = "Eines Ihrer Volumes";
 $TEXT{'iscsi_bad_input'} = "Ungültige Target-Parameter.";
 $TEXT{'iscsi_disk'} = "Speicherdatei";
-$TEXT{'iscsi_delete'} = "Target löschen?";
+$TEXT{'iscsi_delete'} = "Target löschen? Damit verbundene Computer werden getrennt.";
 $TEXT{'iscsi_add'} = "Target hinzufügen";
 $TEXT{'iscsi_disk_name'} = "Name der Plattendatei";
 $TEXT{'iscsi_acl'} = "Erlaubte Initiator-IP (leer = alle)";

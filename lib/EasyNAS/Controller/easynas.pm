@@ -1709,26 +1709,32 @@ sub share_marker
 # them, named as shadow_copy2 expects by default (@GMT-<UTC time>); the
 # volume is the mount point (a subvolume has its own), so a file's old
 # version is at <snapdir>/<snapshot>/<file>.
+# And its size: samba-dfree gives the volume's size limit, when it has one,
+# as the share's size and free space.
 sub samba_shadow_lines
 {
  my ($path)=@_;
  my ($top,$vol)=$path =~ m{^(.+)/([^/]+)$} or return '';
- return "shadow:snapdir = $top/.easynas-snapshots/$vol\nshadow:mountpoint = $path\n";
+ return "shadow:snapdir = $top/.easynas-snapshots/$vol\nshadow:mountpoint = $path\n"
+       ."dfree command = /easynas/startup/samba-dfree\n";
 }
 
-# smb.conf text with the shares of the volume at $path given Previous
-# Versions, when they don't have them (shares saved before 2.2.0, or from
-# their markers): shadow_copy2 in their vfs objects, and its lines.
+# smb.conf text with the shares of the volume at $path given the lines of
+# samba_shadow_lines they don't have (shares saved before 2.2.0, or from
+# their markers): Previous Versions, with shadow_copy2 in their vfs objects,
+# and the size.
 sub samba_previous_versions
 {
  my ($conf,$path)=@_;
  return $conf unless defined $conf;
  $conf =~ s{^(#### ([A-Za-z0-9._-]+) ####\n.*?^comment = \2[ \t]*\n)}{
    my $b=$1;
-   if ($b =~ /^path = \Q$path\E[ \t]*$/m && $b !~ /^shadow:snapdir\b/m) {
-     $b =~ s/^vfs objects? = recycle[ \t]*$/vfs objects = shadow_copy2 recycle/m
-       or $b =~ s/^(comment = )/vfs objects = shadow_copy2\n$1/m;
-     my $lines=samba_shadow_lines($path);
+   if ($b =~ /^path = \Q$path\E[ \t]*$/m) {
+     if ($b !~ /^shadow:snapdir\b/m) {
+       $b =~ s/^vfs objects? = recycle[ \t]*$/vfs objects = shadow_copy2 recycle/m
+         or $b =~ s/^(comment = )/vfs objects = shadow_copy2\n$1/m;
+     }
+     my $lines=join '', grep { my ($k)=/^([^=]+?) =/; $b !~ /^\Q$k\E =/m } split /^/m, samba_shadow_lines($path);
      $b =~ s/^(comment = )/$lines$1/m;
    }
    $b;

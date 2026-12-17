@@ -64,6 +64,9 @@
 #   easynas-root fs device-remove <mount point> <device | missing>
 #   easynas-root fs stats-reset <device>
 #   easynas-root fs quota <mount point> on|off         (simple quotas)
+#   easynas-root sizes
+#       Each volume's size limit and what it holds, for Samba to give as the
+#       size of its shares (startup/samba-dfree): easynas-sizes.timer.
 #   easynas-root disk wipe <device>
 #       The btrfs pools under /mnt/<name>. A disk that gets erased (mkfs,
 #       wipe, a new device in a pool) must be one nothing uses: not mounted,
@@ -263,6 +266,8 @@ sub smb_line {
                                                 && $v =~ m{^/mnt/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/\.easynas-snapshots/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$};
   return                                     if $k eq 'shadow:mountpoint'
                                                 && $v =~ m{^/mnt/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$};
+  # A share's size: its volume's limit, when it has one (samba-dfree).
+  return                                     if $k eq 'dfree command' && $v eq '/easynas/startup/samba-dfree';
   return                                     if $k eq 'recycle:repository' && $v eq 'recycle';
   return                                     if $k =~ /^recycle:(?:touch|keeptree)$/ && yes_no($v);
   return                                     if $k eq 'recycle:exclude_dir' && $v eq 'recycle';
@@ -882,6 +887,60 @@ sub vol_cmd {
   exit 0;
 }
 
+# sizes
+#   Each volume with a size limit gets /run/easynas/sizes/<fs>/<volume>:
+#   "<limit> <bytes it holds>", readable by all. Samba runs samba-dfree as
+#   the user, who can't read the quotas, and it gives Windows the limit as
+#   the share's size: a copy over it is refused with the right free space.
+#   A file of a volume no longer limited, or of a file system no longer
+#   mounted, goes.
+sub sizes_cmd {
+  refuse("usage: sizes") if @_;
+  my $run = "$PREFIX/run/easynas";
+  my $top = "$run/sizes";
+  for my $dir ($run, $top) { mkdir($dir, 0755) unless lstat($dir); refuse("$dir is not root's alone") unless root_only_dir($dir) }
+  my %want;
+  open(my $err, '>&', \*STDERR) or exit 1;
+  open(STDERR, '>', '/dev/null');           # (quotas off: not an error)
+  for (lines_of("$PREFIX/proc/mounts")) {
+    my (undef, $mp, $type) = split ' ';
+    next unless defined $type && $type eq 'btrfs' && $mp =~ m{^\Q$PREFIX$MNT\E/($NAME_RE)$};
+    my $fs = $1;
+    my ($out, $rc) = capture(bin('btrfs'), 'qgroup', 'show', '--raw', '-r', '-e', $mp);
+    next if $rc;
+    $want{$fs} //= {};
+    for (split /\n/, $out) {
+      $want{$fs}{$3} = "$2 $1\n" if m{^0/\d+\s+(\d+)\s+\d+\s+(\d+)\s+\S+\s+($VOL_RE)\s*$};
+    }
+  }
+  open(STDERR, '>&', $err);
+  opendir(my $dh, $top) or exit 1;
+  for my $fs (grep { /^$NAME_RE$/ } readdir $dh) {
+    next if $want{$fs} && %{$want{$fs}};
+    my $d = "$top/$fs";
+    next unless root_only_dir($d) && opendir(my $vh, $d);
+    unlink map { "$d/$_" } grep { /^$VOL_RE$/ } readdir $vh;
+    closedir $vh;
+    rmdir $d;
+  }
+  closedir $dh;
+  for my $fs (sort keys %want) {
+    my $v = $want{$fs};
+    next unless %$v;
+    my $d = "$top/$fs";
+    mkdir($d, 0755) unless lstat($d);
+    next unless root_only_dir($d) && opendir(my $vh, $d);
+    unlink map { "$d/$_" } grep { /^$VOL_RE$/ && !exists $v->{$_} } readdir $vh;
+    closedir $vh;
+    for my $vol (sort keys %$v) {
+      my $f = "$d/$vol";
+      if (!-l $f && -f $f && open(my $fh, '<', $f)) { next if slurp_fh($fh) eq $v->{$vol} }
+      replace_file($f, $v->{$vol});
+    }
+  }
+  exit 0;
+}
+
 sub disk_cmd {
   my ($op, $dev) = @_;
   refuse("usage: disk wipe <device>") unless defined $op && $op eq 'wipe' && defined $dev && @ARGV == 0;
@@ -1253,7 +1312,10 @@ sub iscsi_cmd {
   $op //= '';
   if ($op eq 'delete') {
     refuse("usage: iscsi delete <tid>") unless @a == 1 && defined $a[0] && $a[0] =~ /^\d{1,6}$/;
-    run(bin('tgt-admin'), '--delete', "tid=$a[0]");
+    # Even while a computer is connected to it (the page asked first):
+    # tgt-admin --delete skips a target in use and says nothing of it, so
+    # it stayed until the service stopped.
+    run(bin('tgtadm'), '--lld', 'iscsi', '--op', 'delete', '--force', '--mode', 'target', '--tid', $a[0]);
     tgt_dump();
     exit 0;
   }
@@ -1914,6 +1976,7 @@ if ($cmd eq 'fs') {
 if ($cmd eq 'vol')          { vol_cmd(splice(@ARGV)) }
 if ($cmd eq 'snap')         { snap_cmd(splice(@ARGV)) }
 if ($cmd eq 'disk')         { my @a = splice(@ARGV, 0, 2); disk_cmd(@a) }
+if ($cmd eq 'sizes')        { sizes_cmd(splice(@ARGV)) }
 if ($cmd eq 'query')        { query_cmd(splice(@ARGV)) }
 if ($cmd eq 'user')         { user_cmd(splice(@ARGV)) }
 if ($cmd eq 'group')        { my @a = splice(@ARGV, 0, 2); group_cmd(@a) }

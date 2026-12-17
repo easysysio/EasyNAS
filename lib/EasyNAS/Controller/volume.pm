@@ -383,6 +383,7 @@ sub createvol($self) {
     ($ok,$out)=root_do('vol','limit',$fs,$vol,$limit);
     write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: $limit bytes".($ok ? "" : ": not set: $out"));
     $msg.=" ".$TEXT{'vol_limit_failed'} unless $ok;
+    root_do('sizes') if $ok;
    }
    if ($snap_on)
    {
@@ -462,6 +463,12 @@ sub save_limit {
  write_log("volume",$ok ? "INFO" : "ERROR","size limit of $fs/$vol: ".($bytes eq 'none' ? 'none' : "$bytes bytes").($ok ? "" : ": not set: $out"));
  $result=$ok ? "success" : "fail";
  $msg=$TEXT{!$ok ? 'vol_limit_failed' : $bytes eq 'none' ? 'vol_limit_none' : 'vol_limit_saved'};
+ # Its Samba shares give the limit as their size (at once, not at the next
+ # minute's easynas-sizes.timer); shares saved before 2.2.0 get the line.
+ if ($ok) {
+  update_shares($fs,$vol);
+  root_do('sizes');
+ }
  return 1;
 }
 
@@ -508,14 +515,14 @@ sub snap_do {
    return;
   }
   write_log("volume","INFO","snapshots of $fs/$vol: ".($on ? "keep @k (hourly, daily, weekly)" : "no schedule"));
-  previous_versions($fs,$vol) if $on;
+  update_shares($fs,$vol) if $on;
   $result="success"; $msg=$TEXT{$on ? 'vol_snap_saved' : 'vol_snap_off'};
   return;
  }
  if ($action eq 'snaptake') {
   my ($ok,$out)=root_do('snap','take',$fs,$vol);
   write_log("volume",$ok ? "INFO" : "ERROR","snapshot of $fs/$vol ".($ok ? "taken by hand" : "not taken: $out"));
-  previous_versions($fs,$vol) if $ok;
+  update_shares($fs,$vol) if $ok;
   $result=$ok ? "success" : "fail";
   $msg=sprintf($TEXT{$ok ? 'vol_snap_taken' : 'vol_snap_take_failed'},"$fs/$vol");
   return;
@@ -542,10 +549,10 @@ sub snap_do {
  $msg=$ok ? sprintf($TEXT{'vol_snap_copied'},"$fs/$new") : $TEXT{'vol_snap_copy_failed'};
 }
 
-# The Samba shares of the volume show its snapshots as Previous Versions:
-# shares saved before 2.2.0 get the lines for it now (the Samba page writes
-# them in every share it saves since).
-sub previous_versions {
+# The Samba shares of the volume show its snapshots as Previous Versions, and
+# its size limit as their size: shares saved before 2.2.0 get the lines for
+# it now (the Samba page writes them in every share it saves since).
+sub update_shares {
  my ($fs,$vol)=@_;
  my $samba=get_addon_info("samba");
  my $config=ref $samba ? $samba->{config} : undef;
@@ -555,11 +562,11 @@ sub previous_versions {
  my $new=samba_previous_versions($conf,"$mount_dir/$fs/$vol");
  return if $new eq $conf;
  if (root_write($config,$new)) {
-  write_log("volume","INFO","the Samba shares of $fs/$vol show its snapshots as Previous Versions");
+  write_log("volume","INFO","the Samba shares of $fs/$vol show its snapshots and size limit");
   service_ctl('restart',$samba->{service}) if $samba->{service} && get_service_status($samba->{service});
  }
  else {
-  write_log("volume","WARNING","the Samba shares of $fs/$vol: Previous Versions not added");
+  write_log("volume","WARNING","the Samba shares of $fs/$vol: Previous Versions and size not added");
  }
 }
 

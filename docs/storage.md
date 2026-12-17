@@ -193,6 +193,10 @@ or TB; empty means none. The page shows what is counted now, and the volume
 list shows each limit as *counted of limit*. The **Size** column is what the
 volume holds, counted or not.
 
+The volume's Samba shares show the limit to Windows as the drive's size, and
+what is left of it as its free space, so a copy too big for it is refused with
+the right numbers. The free space shown is updated every minute.
+
 What a volume's snapshots keep counts toward its limit: a file deleted from the
 volume still takes space while a snapshot has it. A volume that is full because
 of its snapshots gets space back when they are deleted, or when its schedule

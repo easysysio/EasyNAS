@@ -276,7 +276,7 @@ for (['500', 'GB', 500 * 1024**3], ['1.5', 'TB', int(1.5 * 1024**4)], [' 2,5 ', 
   @easynas::DID = ();
   $t->post_ok('/volume' => form => { action => 'savelimit', fs => 'pool', vol => 'data', limit => $n, unit => $u })
     ->status_is(200)->element_exists('.alert-success')->element_exists('#vol-limit', '...back on its settings');
-  is_deeply \@easynas::DID, [['vol', 'limit', 'pool', 'data', $bytes]], "limit \"$n\" $u: $bytes";
+  is_deeply \@easynas::DID, [['vol', 'limit', 'pool', 'data', $bytes], ['sizes']], "limit \"$n\" $u: $bytes, and the shares' sizes";
 }
 for my $bad (['0', 'GB'], ['-1', 'GB'], ['1e3', 'GB'], ['10', 'PB'], ['ten', 'GB'], ['1234567', 'GB']) {
   @easynas::DID = ();
@@ -302,7 +302,7 @@ my %new = (action => 'createvol', fs => 'pool', name => 'new', user => 'alice', 
            user_perm => 'read&write', group_perm => 'read', others_perm => 'deny');
 @easynas::DID = ();
 $t->post_ok('/volume' => form => { %new, limit => '20', unit => 'GB' })->element_exists('.alert-success');
-is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new alice users 750)], ['vol', 'limit', 'pool', 'new', 20 * 1024**3]],
+is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new alice users 750)], ['vol', 'limit', 'pool', 'new', 20 * 1024**3], ['sizes']],
   'made with its limit';
 @easynas::DID = ();
 $t->post_ok('/volume' => form => { %new, limit => '' })->element_exists('.alert-success');

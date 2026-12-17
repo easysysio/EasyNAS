@@ -93,9 +93,9 @@ is sprintf('%o', (stat $smb)[2] & 07777), '640', '...the file keeps its mode';
 is_deeply [ls_tmp("$r/etc/samba")], [], '...no temporary file left';
 my $pv = "#### docs ####\n[docs]\npath = /mnt/data/docs\nbrowsable = yes\nguest ok = no\nread only = no\n"
        . "vfs objects = shadow_copy2 recycle\nshadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\n"
-       . "recycle:repository = recycle\ncomment = docs\n";
+       . "dfree command = /easynas/startup/samba-dfree\nrecycle:repository = recycle\ncomment = docs\n";
 ($rc, $err) = feed($pv, qw(file append /etc/samba/smb.conf));
-is $rc, 0, '...and one with Previous Versions' or diag $err;
+is $rc, 0, '...and one with Previous Versions and its size' or diag $err;
 
 ($rc, $calls) = run(qw(file read /etc/samba/smb.conf));
 is $rc, 0, 'file read';
@@ -109,6 +109,7 @@ for my $bad ("root preexec = /bin/sh -c id", "[x]\npath = /etc", "force user = r
              "add user script = /bin/sh", "log file = /etc/cron.d/x", "vfs objects = recycle full_audit",
              "vfs objects = shadow_copy2 full_audit", "shadow:snapdir = /etc", "shadow:snapdir = /mnt/data/vol",
              "shadow:snapdir = /mnt/data/.easynas-snapshots/../../etc", "shadow:mountpoint = /", "shadow:format = %S",
+             "dfree command = /bin/sh", "dfree command = /easynas/startup/samba-dfree; id",
              "comment = a\x00b") {
   my $was = slurp($smb);
   ($rc, $err) = feed("$bad\n", qw(file append /etc/samba/smb.conf));
@@ -272,6 +273,12 @@ echo "btrfs \$*" >> $d/calls
 if [ "\$1 \$2" = "filesystem show" ]; then
   f="$d/show/\${3:-ALL}"
   [ -f "\$f" ] && cat "\$f" && exit 0
+  exit 1
+fi
+# (the quotas: $d/qgroups, or quotas are off)
+if [ "\$1 \$2" = "qgroup show" ]; then
+  [ -f "$d/qgroups" ] && cat "$d/qgroups" && exit 0
+  echo "ERROR: can't list qgroups: quotas not enabled" >&2
   exit 1
 fi
 # (snapshots of volumes are made and deleted as directories)
@@ -630,6 +637,43 @@ is $calls, "btrfs replace status -1 $r/mnt/data\n", 'query status';
 is $calls, "du -h -s -- $r/mnt/data/vol\n", 'query du';
 ($rc, $calls) = run(qw(query qgroups /mnt/data));
 is $calls, "btrfs qgroup show --raw -r -e $r/mnt/data\n", 'query qgroups';
+
+# sizes: each limited volume's "<limit> <bytes it holds>", for samba-dfree
+{
+  my $sz = "$r/run/easynas/sizes";
+  ($rc, $calls) = run(qw(sizes));
+  is $rc, 0, 'sizes, quotas off: fine';
+  is $calls, "btrfs qgroup show --raw -r -e $r/mnt/data\n", '...the mounted file system asked';
+  ok !-e "$sz/data", '...nothing written';
+  put("$d/qgroups", "Qgroupid    Referenced    Exclusive  Max referenced  Max exclusive   Path\n"
+                  . "--------    ----------    ---------  --------------  -------------   ----\n"
+                  . "0/5                  0            0            none           none   <toplevel>\n"
+                  . "0/256          524288       524288      1073741824           none   vol\n"
+                  . "0/257            4096         4096            none           none   docs\n"
+                  . "0/258          524288       524288      1073741824           none   .easynas-snapshots/vol/\@GMT-2026.12.17-10.00.00\n");
+  put("$sz/data/old", "1 1\n") if mkdir "$sz/data";
+  ($rc) = run(qw(sizes));
+  is $rc, 0, 'sizes, quotas on';
+  is slurp("$sz/data/vol"), "1073741824 524288\n", '...the limited volume: limit, then what it holds';
+  is sprintf('%o', (stat "$sz/data/vol")[2] & 07777), '644', '...readable by all (Samba runs samba-dfree as the user)';
+  ok !-e "$sz/data/docs", '...a volume with no limit: none';
+  ok !-e "$sz/data/old", '...a volume no longer limited: gone';
+  is_deeply [sort grep { !/^\./ } do { opendir(my $h, "$sz/data"); readdir $h }], ['vol'], '...snapshots and the top left out';
+  put("$d/qgroups", "0/256          524288       524288            none           none   vol\n");
+  ($rc) = run(qw(sizes));
+  ok !-e "$sz/data", 'its limit removed: the file, and the file system\'s folder, go';
+  put("$d/qgroups", "0/256          524288       524288      1073741824           none   vol\n");
+  run(qw(sizes));
+  my $m = slurp("$r/proc/mounts");
+  put("$r/proc/mounts", "/dev/sda1 / btrfs rw 0 0\n");
+  ($rc) = run(qw(sizes));
+  ok !-e "$sz/data", 'a file system no longer mounted: its folder goes';
+  put("$r/proc/mounts", $m);
+  unlink "$d/qgroups";
+  ($rc, $calls) = run(qw(sizes now));
+  is $rc, 2, 'sizes takes nothing';
+  is $calls, '', '...nothing run';
+}
 ($rc, $calls) = run(qw(query smart-health /dev/sda));
 is $calls, "smartctl -H /dev/sda\n", 'query smart-health';
 mkdir $_ for "$r/proc/1234", "$r/proc/1234/fd", "$r/proc/99", "$r/proc/99/fd";
@@ -894,7 +938,7 @@ for my $bad ([qw(create data nosuch d 1M iqn.x:a)], [qw(create ROOT vol d 1M iqn
   is $calls, '', '...nothing run';
 }
 ($rc, $calls) = run(qw(iscsi delete 3));
-is $calls, "tgt-admin --delete tid=3\ntgt-admin --dump\n", 'iscsi delete, then the targets saved';
+is $calls, "tgtadm --lld iscsi --op delete --force --mode target --tid 3\ntgt-admin --dump\n", 'iscsi delete, even in use, then the targets saved';
 ($rc, $calls) = run(qw(query iscsi-targets));
 is $calls, "tgtadm --lld iscsi --op show --mode target\n", 'query iscsi-targets';
 

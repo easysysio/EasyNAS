@@ -37,7 +37,7 @@ $TEXT{'iscsi_group_own'} = "Um volume próprio (iscsi), criado em";
 $TEXT{'iscsi_group_vols'} = "Um dos seus volumes";
 $TEXT{'iscsi_bad_input'} = "Parâmetros do destino inválidos.";
 $TEXT{'iscsi_disk'} = "Armazenamento";
-$TEXT{'iscsi_delete'} = "Excluir o destino?";
+$TEXT{'iscsi_delete'} = "Excluir o destino? Os computadores conectados a ele serão desconectados.";
 $TEXT{'iscsi_add'} = "Adicionar destino";
 $TEXT{'iscsi_disk_name'} = "Nome do arquivo de disco";
 $TEXT{'iscsi_acl'} = "IP do iniciador permitido (vazio = todos)";

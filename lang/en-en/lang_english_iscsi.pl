@@ -56,7 +56,7 @@ $TEXT{'iscsi_deleted'} = "iSCSI share was deleted";
 
 $TEXT{'iscsi_bad_input'} = "Invalid target parameters.";
 $TEXT{'iscsi_disk'} = "Backing store";
-$TEXT{'iscsi_delete'} = "Delete target?";
+$TEXT{'iscsi_delete'} = "Delete target? Computers connected to it are disconnected.";
 $TEXT{'iscsi_add'} = "Add Target";
 $TEXT{'iscsi_disk_name'} = "Disk file name";
 $TEXT{'iscsi_acl'} = "Allowed initiator IP (empty = all)";

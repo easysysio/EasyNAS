@@ -20,7 +20,7 @@ for my $f (qw(samba_shadow_lines samba_previous_versions)) {
 }
 
 is PV::samba_shadow_lines('/mnt/data/docs'),
-  "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\n",
+  "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ndfree command = /easynas/startup/samba-dfree\n",
   'the snapshots of /mnt/data/docs, where easynas-root snap keeps them';
 
 my $global = "[global]\n   workgroup = WORKGROUP\n";
@@ -32,12 +32,19 @@ my $conf = $global . $recycled . $other . $plain;
 my $new = PV::samba_previous_versions($conf, '/mnt/data/docs');
 is $new, $global
   . "#### docs ####\n[docs]\npath = /mnt/data/docs\nread only = no\nvfs objects = shadow_copy2 recycle\n"
-  . "recycle:repository = recycle\nshadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ncomment = docs\n"
+  . "recycle:repository = recycle\nshadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ndfree command = /easynas/startup/samba-dfree\ncomment = docs\n"
   . $other
   . "#### music ####\n[music]\npath = /mnt/data/docs\nguest ok = yes\nvfs objects = shadow_copy2\n"
-  . "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ncomment = music\n",
+  . "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ndfree command = /easynas/startup/samba-dfree\ncomment = music\n",
   'every share of the volume gets them, with recycle kept; another volume\'s share (docs2) is left alone';
 is PV::samba_previous_versions($new, '/mnt/data/docs'), $new, '...and once only';
+my $v220 = "#### docs ####\n[docs]\npath = /mnt/data/docs\nvfs objects = shadow_copy2\n"
+         . "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\ncomment = docs\n";
+is PV::samba_previous_versions($v220, '/mnt/data/docs'),
+  "#### docs ####\n[docs]\npath = /mnt/data/docs\nvfs objects = shadow_copy2\n"
+  . "shadow:snapdir = /mnt/data/.easynas-snapshots/docs\nshadow:mountpoint = /mnt/data/docs\n"
+  . "dfree command = /easynas/startup/samba-dfree\ncomment = docs\n",
+  'a share with Previous Versions but not its size: only the size line is added';
 is PV::samba_previous_versions($global, '/mnt/data/docs'), $global, 'no share of it: nothing changes';
 is PV::samba_previous_versions(undef, '/mnt/data/docs'), undef, 'no smb.conf: none';
 

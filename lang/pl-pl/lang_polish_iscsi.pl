@@ -56,7 +56,7 @@ $TEXT{'iscsi_group_own'} = "Własny wolumin (iscsi), utworzony w";
 $TEXT{'iscsi_group_vols'} = "Jeden z Twoich woluminów";
 $TEXT{'iscsi_bad_input'} = "Nieprawidłowe parametry celu.";
 $TEXT{'iscsi_disk'} = "Plik magazynu";
-$TEXT{'iscsi_delete'} = "Usunąć cel?";
+$TEXT{'iscsi_delete'} = "Usunąć cel? Podłączone do niego komputery zostaną rozłączone.";
 $TEXT{'iscsi_add'} = "Dodaj cel";
 $TEXT{'iscsi_disk_name'} = "Nazwa pliku dysku";
 $TEXT{'iscsi_acl'} = "Dozwolony adres IP inicjatora (puste = wszystkie)";
