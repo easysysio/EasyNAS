@@ -62,7 +62,7 @@ my $t = Test::Mojo->new;
 my $options  = sub { my ($name) = @_; $t->tx->res->dom->find("select[name=$name] option")->map('text')->to_array };
 my $selected = sub { my ($name) = @_; $t->tx->res->dom->find("select[name=$name] option[selected]")->map('text')->to_array };
 
-for my $page ('createvolmenu', 'createsnapshotmenu&fs=pool&vol=data', 'settingsmenu&fs=pool&vol=data') {
+for my $page ('createvolmenu', 'settingsmenu&fs=pool&vol=data') {
   ($OWNER, $GROUP) = ('alice', 'users');
   $t->get_ok("/volume?action=$page")->status_is(200);
   is_deeply $options->('user'),  [qw(alice zoe root)], "$page: the users by name, then root";
@@ -207,15 +207,33 @@ for my $bad ({ snapshot => '../../etc' }, { snapshot => '' }, { vol => '../x', s
 @easynas::DID = ();
 $SMB = "#### data ####\n[data]\npath = $stub/mnt/pool/data\n";
 $t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data' })
-  ->text_like('.alert-success' => qr/Snapshot taken/)->element_exists('#vol-snapshots', '...back on its settings');
+  ->text_like('.alert-success' => qr{Snapshot of pool/data taken})->element_exists('#vol-snapshots', '...back on its settings');
 is_deeply \@easynas::DID, [[qw(snap take pool data)]], 'snaptake';
 like $SMB, qr{shadow:snapdir for}, '...its Samba shares get Previous Versions';
 {
   no warnings 'redefine';
   local *EasyNAS::Controller::Volume::root_do = sub { push @easynas::DID, [@_]; (0, 'no') };
   $t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data' })
-    ->text_like('.alert-danger' => qr/could not be taken/, '...a failure says so');
+    ->text_like('.alert-danger' => qr{snapshot of pool/data could not be taken}, '...a failure says so');
 }
+# ...from the camera in the volume list: one now, and the list again
+{
+no warnings 'redefine';
+local *EasyNAS::Controller::Volume::vol_info = sub { ('pool/data' => [256, 'data', 'pool', '9.0G']) };
+$t->get_ok('/volume')->element_exists('a.vol-snap-take[data-post][href*="action=snaptake"][href*="back=list"][href*="vol=data"][href*="fs=pool"]',
+  'the list: the camera takes a snapshot now, by POST')
+  ->element_exists_not('a[href*="createsnapshotmenu"]', '...no more form for it');
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'snaptake', back => 'list', fs => 'pool', vol => 'data' })
+  ->text_like('.alert-success' => qr{Snapshot of pool/data taken})
+  ->element_exists_not('#vol-snapshots', '...and the list again, not its settings')
+  ->element_exists('a.vol-snap-take');
+is_deeply \@easynas::DID, [[qw(snap take pool data)]], '...through the root helper';
+}
+$t->get_ok('/volume?action=createsnapshotmenu&fs=pool&vol=data')->element_exists_not('form input[value=createsnapshot]', 'the old form is gone');
+@easynas::DID = ();
+$t->post_ok('/volume' => form => { action => 'createsnapshot', fs => 'pool', vol => 'data', name => 'x' });
+is_deeply \@easynas::DID, [], '...and its action does nothing'; 
 for my $bad ({ vol => '../x' }, { fs => 'ROOT' }) {
   @easynas::DID = ();
   $t->post_ok('/volume' => form => { action => 'snaptake', fs => 'pool', vol => 'data', %$bad })->element_exists('.alert-danger');

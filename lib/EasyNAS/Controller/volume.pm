@@ -113,24 +113,20 @@ sub view ($self) {
   deletevol($self);
  }
 
-####### createsnapshot ######
- if (defined $action && $action eq "createsnapshot")
- {
-  createsnapshot($self);
- }
-
 ####### the volume's size limit (its quota) ######
  if (defined $action && $action eq "savelimit")
  {
   $action=save_limit($self) ? "settingsmenu" : "";
  }
 
-####### scheduled snapshots: the schedule, delete one, copy one ######
-# (The volume's settings page again, with what happened.)
+####### snapshots: the schedule, take one now, delete one, copy one ######
+# (The volume's settings page again, with what happened; the camera in the
+# list takes one and stays on the list.)
  if (defined $action && $action =~ /^snap(?:save|delete|copy|take)$/)
  {
   # (A volume that can't be one: the list, with why.)
-  $action=snap_action($self,$action) ? "settingsmenu" : "";
+  my $back=($self->param('back') // '') eq 'list';
+  $action=snap_action($self,$action) && !$back ? "settingsmenu" : "";
  }
 
  
@@ -162,21 +158,6 @@ sub view ($self) {
    }
  }
 
-
- ###### createsnapshotmenu #######
- if (defined $action && $action eq "createsnapshotmenu")
- { 
-   my %users=users_info();
-   my %groups=groups_info();
-   my $vol=$self->param("vol");
-   my $fs=$self->param("fs");
-   $self->stash(users => owners(%users),
-                groups => owners(%groups),
-		vol => $vol,
-                fs => $fs);
-   $self->render(template => 'easynas/volume_create_snapshot');
-   return;
- }
 
 ##### settings #####
  if (defined $action && $action eq "settingsmenu")
@@ -463,70 +444,6 @@ sub savevol($self) {
  return;
 }
 
-########### createsnapshot ###############
-sub createsnapshot($self) {
- my $vol=$self->param("vol");
- my $fs=$self->param("fs");
- my $snapshot=$self->param("name");
- my $user=$self->param("user");
- my $group=$self->param("group");
- my $user_perm=$self->param("user_perm") // "";
- my $group_perm=$self->param("group_perm") // "";
- my $others_perm=$self->param("others_perm") // "";
- my $rc;
- my $permission=0;
- if ($snapshot eq '')
- {
-   $result="fail";
-   $msg=$TEXT{'vol_no_snapshot_name'};
-   return;
- }
-
- if ($user_perm eq "read")
- {
-  $permission = $permission+500;
- }
- if ($user_perm eq "read&write")
- {
-  $permission = $permission+700;
- }
- if ($group_perm eq "read")
- {
-  $permission = $permission+50;
- }
- if ($group_perm eq "read&write")
- {
-  $permission = $permission+70;
- }
- if ($others_perm eq "read")
- {
-  $permission = $permission+5;
- }
- if ($others_perm eq "read&write")
- {
-  $permission = $permission+7;
- }
- 
- $user  = "root" if (!defined $user  || $user  eq "");
- $group = "root" if (!defined $group || $group eq "");
- my ($ok,$out)=root_do('vol','snapshot',$fs,$vol,$snapshot);
- if(!$ok)
- {
-   write_log("volume","ERROR","snapshot $fs/$snapshot of $vol not made: $out");
-   $result="fail";
-   $msg=$TEXT{'vol_failed_to_add_snapshot'};
- }
- else
- {
-   ($ok,$out)=root_do('vol','owner',$fs,$snapshot,$user,$group,sprintf("%03d",$permission));
-   write_log("volume","ERROR","snapshot $fs/$snapshot: owner not set: $out") unless $ok;
-   $result="success";
-   $msg=$TEXT{'vol_snapshot_created'};
- }
- return;
-}
-
-
 ##### the size limit #####
 sub save_limit {
  my ($self)=@_;
@@ -600,7 +517,7 @@ sub snap_do {
   write_log("volume",$ok ? "INFO" : "ERROR","snapshot of $fs/$vol ".($ok ? "taken by hand" : "not taken: $out"));
   previous_versions($fs,$vol) if $ok;
   $result=$ok ? "success" : "fail";
-  $msg=$TEXT{$ok ? 'vol_snap_taken' : 'vol_snap_take_failed'};
+  $msg=sprintf($TEXT{$ok ? 'vol_snap_taken' : 'vol_snap_take_failed'},"$fs/$vol");
   return;
  }
  my $name=$self->param('snapshot') // '';

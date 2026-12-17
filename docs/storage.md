@@ -171,8 +171,9 @@ volume, so no one who can write in the volume can change them. Turning the
 schedule off keeps the snapshots there; delete them on the same page. Deleting
 a volume deletes its snapshots, and a factory reset turns every schedule off.
 
-The **Snapshot** button (camera) in the volume list still makes a writable copy
-of the volume as it is now, as a new volume.
+The camera in the volume list does the same as **Take a snapshot now**, without
+leaving the list. (It used to make a writable copy as a new volume; for that,
+take a snapshot and use its **Copy to a new volume**.)
 
 ### Size limits (quotas)
 

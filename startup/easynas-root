@@ -72,7 +72,6 @@
 #       their own unit (systemd-run), logging to balance.log.
 #
 #   easynas-root vol create|delete <fs> <volume>
-#   easynas-root vol snapshot <fs> <volume> <snapshot>
 #   easynas-root vol owner <fs> <volume> <user> <group> <mode>
 #   easynas-root vol limit <fs> <volume> <bytes>|none
 #       A volume: a subvolume directly under /mnt/<fs>, never a link.
@@ -843,8 +842,8 @@ sub vol_path {
 sub vol_cmd {
   my ($op, @a) = @_;
   $op //= '';
-  my %n = (create => 2, snapshot => 3, delete => 2, owner => 5, limit => 3);
-  refuse("usage: vol <create|snapshot|delete|owner|limit> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my %n = (create => 2, delete => 2, owner => 5, limit => 3);
+  refuse("usage: vol <create|delete|owner|limit> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
   my $p = vol_path($a[0], $a[1]);
   my @st = lstat($p);
   if ($op eq 'create') {
@@ -852,11 +851,6 @@ sub vol_cmd {
     run_exec(bin('btrfs'), 'subvolume', 'create', $p);
   }
   refuse("$a[0]/$a[1] is not a volume") unless @st && S_ISDIR($st[2]);
-  if ($op eq 'snapshot') {
-    my $to = vol_path($a[0], $a[2]);
-    refuse("$a[0]/$a[2] is there already") if lstat($to);
-    run_exec(bin('btrfs'), 'subvolume', 'snapshot', $p, $to);
-  }
   # limit <fs> <vol> <bytes>|none: the most it may hold (its quota), with
   # what its snapshots keep.
   if ($op eq 'limit') {

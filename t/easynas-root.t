@@ -473,7 +473,7 @@ my ($me, $mygroup) = (scalar getpwuid($<), scalar getgrgid((split ' ', $()[0]));
 ($rc, $calls) = run(qw(vol create data music));
 is $calls, "btrfs subvolume create $r/mnt/data/music\n", 'create a volume';
 ($rc, $calls) = run(qw(vol snapshot data vol snap1));
-is $calls, "btrfs subvolume snapshot $r/mnt/data/vol $r/mnt/data/snap1\n", 'snapshot';
+ok $rc == 2 && $calls eq '', 'vol snapshot: no more (snap take, snap copy)';
 ($rc, $calls) = run(qw(vol delete data vol));
 is $calls, "btrfs subvolume delete $r/mnt/data/vol\n", 'delete';
 ($rc, $calls) = run(qw(vol limit data vol 10737418240));
