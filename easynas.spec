@@ -1378,7 +1378,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        13
+Release:        14
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

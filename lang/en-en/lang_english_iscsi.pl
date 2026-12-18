@@ -39,6 +39,7 @@ $TEXT{'iscsi_reset'} = "Reset";
 $TEXT{'iscsi_failed_delete'} = "iSCSI target delete failed";
 $TEXT{'iscsi_failed_create_disk'} = "iSCSI disk create failed";
 $TEXT{'iscsi_failed_create_lun'} = "iSCSI LUN create failed";
+$TEXT{'iscsi_service_off'} = "The iSCSI service is off, so the target was not added. Turn the service on, then add the target again.";
 $TEXT{'iscsi_volume_unsafe'} = "The volume %s must belong to root, and no one else may write in it, or someone could swap its disk files. Choose a volume of its own for iSCSI, or fix it, as root: chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_unsafe'} = "The file system %s must belong to root, and no one else may write in it, or someone could swap its disk files. To fix it, as root: chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_not_mounted'} = "The file system %s is not mounted.";

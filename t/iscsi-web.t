@@ -31,7 +31,8 @@ our %VOL = ('pool/data' => [256, 'data', 'pool', '1G'], 'pool/iscsi' => [257, 'i
 sub vol_info       { %VOL }
 our %FS = (pool => [], two => [], ROOT => []);
 sub fs_info        { %FS }
-sub get_service_status { 1 }
+our \$ACTIVE = 1;
+sub get_service_status { \$ACTIVE }
 sub service_ctl    { }
 sub root_query     { () }
 sub root_do        { push \@DO, [\@_]; return (\$OK // 1, \$ERR) }
@@ -69,6 +70,13 @@ is_deeply \@easynas::DO, [['iscsi', 'create-nocow', 'pool', '-', 'disk1', '2G', 
 @easynas::DO = ();
 $t->post_ok('/iscsi' => form => { %add, vol => 'pool', nocow => 'yes' });
 is $easynas::DO[0][1], 'create', '...and only then';
+# ---- the service off: said so, nothing made
+@easynas::DO = ();
+$easynas::ACTIVE = 0;
+$t->post_ok('/iscsi' => form => { %add, vol => 'pool' })->status_is(200)
+  ->content_like(qr/The iSCSI service is off, so the target was not added/);
+is_deeply \@easynas::DO, [], '...nothing made';
+$easynas::ACTIVE = 1;
 # ---- on a volume
 @easynas::DO = ();
 $t->post_ok('/iscsi' => form => { %add, vol => 'pool/data', acl => '192.168.1.0/24' });

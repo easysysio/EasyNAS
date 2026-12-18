@@ -74,14 +74,17 @@ sub view ($self) {
    my ($fs,$v)=split(m{/},$vol,2);
    # No copy-on-write, when asked: set on the file while it is empty.
    my $how=($self->param("nocow") // '') eq '1' ? 'create-nocow' : 'create';
-   my ($ok,$err)=root_do('iscsi',$how,$fs,$v // '-',$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
+   # With the service off, tgt-setup-lun can only fail ("tgtd is not running").
+   my ($ok,$err)=!get_service_status($service) ? (0,'tgtd is not running') : root_do('iscsi',$how,$fs,$v // '-',$name,"$size$size_type",$target,($acl ne "" ? ($acl) : ()));
    if (!$ok) {
     write_log($addon->{"name"},"ERROR","iscsi: target $target not created: $err");
     $result="fail";
     # A place others can write in is refused: they could swap the file for a link.
     my $mnt=get_mount_dir();
     $err //= '';
-    if ($err =~ m{the volume ([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+) must belong to root}) {
+    if ($err =~ /tgtd is not running/) {
+     $msg=$TEXT{'iscsi_service_off'};
+    } elsif ($err =~ m{the volume ([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+) must belong to root}) {
      $msg=sprintf($TEXT{'iscsi_volume_unsafe'}, $1, "$mnt/$1", "$mnt/$1");
     } elsif ($err =~ m{the file system ([A-Za-z0-9_-]+) must belong to root}) {
      $msg=sprintf($TEXT{'iscsi_fs_unsafe'}, $1, "$mnt/$1", "$mnt/$1");

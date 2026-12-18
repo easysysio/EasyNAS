@@ -30,6 +30,7 @@ $TEXT{'iscsi_save'} = "保存";
 $TEXT{'iscsi_reset'} = "重置";
 $TEXT{'iscsi_failed_delete'} = "删除 iSCSI 目标失败";
 $TEXT{'iscsi_failed_create_lun'} = "创建 iSCSI LUN 失败";
+$TEXT{'iscsi_service_off'} = "iSCSI 服务已关闭，因此未添加目标。请先开启该服务，然后重新添加目标。";
 $TEXT{'iscsi_volume_unsafe'} = "卷 %s 必须属于 root，且其他人不得写入，否则有人可能替换其中的磁盘文件。请为 iSCSI 选择它自己的卷，或修复（以 root 身份）：chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_unsafe'} = "文件系统 %s 必须属于 root，且其他人不得写入，否则有人可能替换其中的磁盘文件。修复方法（以 root 身份）：chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_not_mounted'} = "文件系统 %s 未挂载。";

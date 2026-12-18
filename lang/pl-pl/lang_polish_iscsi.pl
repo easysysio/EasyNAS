@@ -39,6 +39,7 @@ $TEXT{'iscsi_reset'} = "Resetuj";
 $TEXT{'iscsi_failed_delete'} = "Błąd kasowania docelowego iSCSI";
 $TEXT{'iscsi_failed_create_disk'} = "iSCSI tworzenie dysku nieudane";
 $TEXT{'iscsi_failed_create_lun'} = "iSCSI tworzenie LUN nieudane ";
+$TEXT{'iscsi_service_off'} = "Usługa iSCSI jest wyłączona, więc cel nie został dodany. Włącz usługę, a następnie dodaj cel ponownie.";
 $TEXT{'iscsi_created'} = "iSCSI dysk utworzony";
 $TEXT{'iscsi_failed_save'} = "Błąd zapisu konfiguracji iSCSI";
 $TEXT{'iscsi_saved'} = "iSCSI konfiguracja zapisana";

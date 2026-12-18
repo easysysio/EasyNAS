@@ -30,6 +30,7 @@ $TEXT{'iscsi_save'} = "Speichern";
 $TEXT{'iscsi_reset'} = "Zurücksetzen";
 $TEXT{'iscsi_failed_delete'} = "iSCSI-Target konnte nicht gelöscht werden";
 $TEXT{'iscsi_failed_create_lun'} = "iSCSI-LUN konnte nicht angelegt werden";
+$TEXT{'iscsi_service_off'} = "Der iSCSI-Dienst ist ausgeschaltet, daher wurde das Ziel nicht angelegt. Schalten Sie den Dienst ein und legen Sie das Ziel dann erneut an.";
 $TEXT{'iscsi_volume_unsafe'} = "Das Volume %s muss root gehören, und niemand sonst darf darin schreiben, sonst könnte jemand seine Datenträgerdateien austauschen. Wählen Sie ein eigenes Volume für iSCSI, oder beheben Sie es, als root: chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_unsafe'} = "Das Dateisystem %s muss root gehören, und niemand sonst darf darin schreiben, sonst könnte jemand seine Datenträgerdateien austauschen. Zum Beheben, als root: chown root:root %s; chmod 755 %s";
 $TEXT{'iscsi_fs_not_mounted'} = "Das Dateisystem %s ist nicht eingehängt.";
