@@ -333,6 +333,8 @@ Get started
 <a href="https://repo.easysys.io/easynas">Downloads</a>
 <a href="https://discord.gg/easysys">Discord</a>
 <a href="mailto:support@easysys.io">Contact us</a>
+<a href="privacy/">Privacy policy</a>
+<a href="#__consent">Cookie settings</a>
 </div>
 </div>
 <div class="es-wrap">

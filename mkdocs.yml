@@ -17,7 +17,7 @@ repo_name: easysysio/EasyNAS
 copyright: >
   GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easysys.io">support@easysys.io</a> ·
   <a href="#__consent">Cookie settings</a> ·
-  <a href="https://easysys.io/privacy/">Privacy</a>
+  <a href="/privacy/">Privacy</a>
 
 nav:
   - Home: index.md
@@ -116,7 +116,7 @@ extra:
     description: >-
       This site uses Google Analytics to count visits and see which pages are
       read, so the documentation can be made better. Nothing is sent unless
-      you accept. See the <a href="https://easysys.io/privacy/">privacy
+      you accept. See the <a href="/privacy/">privacy
       policy</a>.
     actions:
       - accept
