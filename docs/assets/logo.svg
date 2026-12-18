@@ -1,10 +1,10 @@
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EasyNAS">
-  <!-- Hexagon badge with rounded corners (stroke trick), deep indigo -->
+  <!-- Hexagon badge with rounded corners (stroke trick), the brand blue (#2C7BE0, as in "EasyNAS") -->
   <polygon points="86,256 171,109 341,109 426,256 341,403 171,403"
-           fill="#232A5C" stroke="#232A5C" stroke-width="34" stroke-linejoin="round"/>
+           fill="#2C7BE0" stroke="#2C7BE0" stroke-width="34" stroke-linejoin="round"/>
   <!-- Font Awesome Free (fontawesome.com), CC BY 4.0: a white database, and a
-       green circle-check on an indigo ring -->
+       green circle-check on a blue ring -->
   <path transform="translate(158 151) scale(0.41)" fill="#ffffff" d="M448 205.8c-14.8 9.8-31.8 17.7-49.5 24-47 16.8-108.7 26.2-174.5 26.2s-127.6-9.5-174.5-26.2c-17.6-6.3-34.7-14.2-49.5-24V288c0 44.2 100.3 80 224 80s224-35.8 224-80zm0-77.8V80c0-44.2-100.3-80-224-80S0 35.8 0 80v48c0 44.2 100.3 80 224 80s224-35.8 224-80m-49.5 261.8C351.6 406.5 289.9 416 224 416s-127.6-9.5-174.5-26.2c-17.6-6.3-34.7-14.2-49.5-24V432c0 44.2 100.3 80 224 80s224-35.8 224-80v-66.2c-14.8 9.8-31.8 17.7-49.5 24"/>
-  <circle cx="322" cy="318" r="62" fill="#232A5C"/>
+  <circle cx="322" cy="318" r="62" fill="#2C7BE0"/>
   <path transform="translate(272 268) scale(0.195)" fill="#4caf50" d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512m118-366.3c-10.7-7.8-25.7-5.4-33.5 5.3L221.1 315.2 169 263.1c-9.4-9.4-24.6-9.4-33.9 0s-9.4 24.6 0 33.9l72 72c5 5 11.8 7.5 18.8 7s13.4-4.1 17.5-9.8l135.9-187c7.8-10.7 5.4-25.7-5.3-33.5"/>
 </svg>
