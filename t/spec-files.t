@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # Every file the app ships (addons, lib, templates, lang, startup, script,
-# public) is in some package's %files in easynas.spec. rpmbuild stops at an
+# public) is in some package's %files in easynas.spec, and every file %files
+# names is there. rpmbuild stops at an
 # installed file no %files lists -- this catches it before a build does (that
 # is how lxc_terminal.html.ep stopped build #106).
 #
@@ -17,7 +18,7 @@ my $root = abs_path(dirname(__FILE__) . '/..');
 # The %files entries under /easynas, as patterns (rpm globs: * and ?; a
 # directory entry covers what is under it unless it is %dir).
 open(my $spec, '<', "$root/easynas.spec") or die "easynas.spec: $!";
-my (@pat, $in_files);
+my (@pat, @listed, $in_files);
 while (<$spec>) {
   # A section starts: %files, or another (%package, %post, %changelog...).
   if (/^%(files|package|description|prep|build|install|check|clean|changelog|pre|post|preun|postun|pretrans|posttrans|trigger\w*)\b/) {
@@ -29,6 +30,7 @@ while (<$spec>) {
   my $dir = s/^%dir\s+//;
   s/^%(?:config|attr|ghost|verify)(?:\([^)]*\))?\s+//;
   next unless m{^(/easynas/\S+)};
+  push @listed, $1 unless $1 =~ /[*?]/;
   my $re = join '', map { $_ eq '*' ? '[^/]*' : $_ eq '?' ? '[^/]' : quotemeta } split /([*?])/, $1;
   push @pat, $dir ? qr{^$re$} : qr{^$re(?:/.*)?$};
 }
@@ -45,4 +47,11 @@ find({ no_chdir => 1, wanted => sub {
 } }, grep { -d } map { "$root/$_" } qw(addons lib templates lang startup script public));
 
 is_deeply \@missing, [], 'every shipped file is in a package';
+
+# The other way: every file %files names exists, or %install makes it. rpmbuild
+# stops at a listed file that is missing -- build #252 stopped at language.pm,
+# deleted with the language packs but still listed.
+my %made = map { $_ => 1 } (`grep -oE '%\{buildroot\}/easynas/[^ ]+' $root/easynas.spec` =~ m{/easynas/(\S+)}g);
+my @gone = grep { (my $rel = $_) =~ s{^/easynas/}{}; !-e "$root/$rel" && !$made{$rel} } @listed;
+is_deeply \@gone, [], 'every file a package lists is there';
 done_testing;

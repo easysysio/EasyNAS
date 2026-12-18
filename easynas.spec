@@ -714,7 +714,6 @@ EOF
 /easynas/lib/EasyNAS/Controller/network.pm
 /easynas/lib/EasyNAS/Controller/settings.pm
 /easynas/lib/EasyNAS/Controller/power.pm
-/easynas/lib/EasyNAS/Controller/language.pm
 /easynas/lib/EasyNAS/Controller/notice.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
 /easynas/templates/layouts
