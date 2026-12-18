@@ -69,12 +69,13 @@ LOG=${EASYNAS_CLOUD_LOG:-/var/log/easynas/cloudbackup.log}
 PORT=53682
 AUTH_UNIT=easynas-cloudbackup-auth.service
 
-# EasyNAS's own app key with Google (a "Desktop app" client, drive.file scope).
-# Empty until it is registered: then rclone's own key is used, which Google
-# often refuses (rate limit), and an admin needs their own (auth-start own).
-# A desktop client's secret is not secret: Google says so, it ships in apps.
-GOOGLE_ID=""
-GOOGLE_SECRET=""
+# EasyNAS's own app key with Google (a "Desktop app" client, drive.file scope;
+# Google Cloud project "EasyNas Backup Addon"). Empty would mean rclone's own
+# key, which Google often refuses (rate limit). An admin can still use their
+# own (auth-start own). A desktop client's secret is not secret: Google says
+# so, and it ships inside the app, as rclone's does.
+GOOGLE_ID="825337047599-rg549dft6295v4a84a57qpospdncbvms.apps.googleusercontent.com"
+GOOGLE_SECRET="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"
 
 log() { echo "$(date '+%F %T') [cloudbackup] $*" >> "$LOG"; }
 die() { log "$*"; echo "$*" >&2; exit 1; }
@@ -258,8 +259,9 @@ auth-start)
     case "$1" in drive|box|dropbox) ;; *) usage ;; esac
     [ $# -eq 1 ] || [ "$2" = own ] || usage
     setup
-    cid=""; csec=""
+    cid=""; csec=""; own=0
     if [ $# -eq 2 ]; then
+        own=1
         IFS= read -r cid || true; IFS= read -r csec || true
         [[ "$cid" =~ ^[A-Za-z0-9._-]{8,200}$ ]] && [[ "$csec" =~ ^[A-Za-z0-9._-]{8,200}$ ]] \
             || die "the client ID or secret has characters that cannot be in one"
@@ -268,7 +270,7 @@ auth-start)
     fi
     systemctl stop "$AUTH_UNIT" 2>/dev/null
     drop_auth
-    printf 'provider=%s\nclient_id=%s\nclient_secret=%s\n' "$1" "$cid" "$csec" | put_file "$RUN/auth.req" 600
+    printf 'provider=%s\nclient_id=%s\nclient_secret=%s\nown=%s\n' "$1" "$cid" "$csec" "$own" | put_file "$RUN/auth.req" 600
     : | put_file "$RUN/auth.out" 600
     systemd-run --collect --quiet "--unit=$AUTH_UNIT" -p RuntimeMaxSec=900 "$(self)" job-auth \
         || die "could not start the sign-in"
@@ -326,6 +328,7 @@ auth-finish)
     curl -s --max-time 30 -o /dev/null "http://127.0.0.1:$PORT/?$q"
     for _ in $(seq 60); do active "$AUTH_UNIT" || break; sleep 0.5; done
     p=$(kv "$RUN/auth.req" provider); cid=$(kv "$RUN/auth.req" client_id); csec=$(kv "$RUN/auth.req" client_secret)
+    own=$(kv "$RUN/auth.req" own)
     case "$p" in drive|box|dropbox) ;; *) die "the sign-in lost its provider" ;; esac
     # Between the markers: the token as JSON (older rclone), or (1.76) URL-safe
     # base64 of a JSON map whose "token" is that JSON as a string.
@@ -359,7 +362,8 @@ auth-finish)
         rm -f -- "${CONF:?}/accounts/${id:?}.conf"
         die "signed in, but EasyNAS could not make its folder in the $p account"
     fi
-    printf 'added=%s\nownkey=%s\n' "$(date +%s)" "$([ -n "$cid" ] && echo 1 || echo 0)" | put_file "$CONF/accounts/$id.info" 600
+    # (an admin's own key: not EasyNAS's built-in one)
+    printf 'added=%s\nownkey=%s\n' "$(date +%s)" "$([ "$own" = 1 ] && echo 1 || echo 0)" | put_file "$CONF/accounts/$id.info" 600
     log "account $id added"
     echo "account=$id"
     ;;

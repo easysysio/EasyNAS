@@ -135,10 +135,11 @@ cloud copies stay, and the page says so.
 
 ## 6. Open points
 
-- **EasyNAS's own Google app** (built in 2026-12, not registered yet). Until
-  it is, Google Drive with rclone's key is likely refused (rate limit), and
-  an admin needs their own key (Advanced). When it is registered, its client
-  ID and secret go into the helper as the default for Google Drive.
+- **EasyNAS's own Google app**: registered 2026-12-18 (Google Cloud project
+  "EasyNas Backup Addon", a Desktop app client, the non-sensitive
+  `drive.file` scope only, so no Google review). Its client ID and secret
+  are in the helper as the default for Google Drive; Advanced still lets an
+  admin use their own key, and only those accounts are marked "own app key".
 - Box and Dropbox: rclone's keys, untried (the user has no account there).
   Register EasyNAS's own if they refuse sign-ins the same way.
 - A volume shared over Samba/NFS while it's backed up: the snapshot covers it.

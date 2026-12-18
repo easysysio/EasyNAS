@@ -13,7 +13,7 @@ use Test::More;
 use File::Temp qw(tempdir);
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
-use MIME::Base64 qw(encode_base64);
+use MIME::Base64 qw(encode_base64 decode_base64);
 
 `stat -c %u / 2>&1`;
 plan skip_all => 'needs GNU stat' unless $? == 0;
@@ -150,7 +150,11 @@ is $rc, 0, 'sign-in started';
 is $out, "url=https://accounts.google.com/o/oauth2/auth?client_id=x&state=ST123\n", '...and it says where to approve';
 my $c = calls();
 like $c, qr{systemd-run --collect --quiet --unit=easynas-cloudbackup-auth.service -p RuntimeMaxSec=900 \S+ job-auth}, '...rclone waits in a unit of its own';
-like $c, qr{rclone authorize drive eyJzY29wZSI6ImRyaXZlLmZpbGUifQ --auth-no-open-browser}, '...for Drive, with access to its own files only';
+my ($b64) = $c =~ /rclone authorize drive (\S+) --auth-no-open-browser/;
+(my $std = $b64 // '') =~ tr{-_}{+/};
+$std .= '=' x ((4 - length($std) % 4) % 4);
+like decode_base64($std), qr{^\{"scope":"drive\.file","client_id":"\d+-\w+\.apps\.googleusercontent\.com","client_secret":"GOCSPX-[\w-]+"\}$},
+  '...for Drive, with access to its own files only, and EasyNAS\'s own key';
 like $c, qr{curl .*http://127\.0\.0\.1:53682/auth\?state=ST123}, '...the link it printed was followed';
 is mode($C), '700', 'the settings are root\'s alone';
 is mode("$d/run/auth.req"), '600', '...and so is the sign-in';
@@ -170,7 +174,9 @@ $c = calls();
 like $c, qr{curl .*http://127\.0\.0\.1:53682/\?state=ST123&iss=https://accounts\.google\.com&code=4/0Abc-_x}, '...the address went to rclone, on the NAS';
 like $c, qr{rclone --config \Q$C\E/accounts/drive1\.conf mkdir drive1:EasyNAS}, '...and EasyNAS made its folder there';
 my $conf = slurp("$C/accounts/drive1.conf");
-is $conf, "[drive1]\ntype = drive\nscope = drive.file\ntoken = $TOKEN\n", 'the account, with its token, for rclone';
+like $conf, qr{^\[drive1\]\ntype = drive\nscope = drive\.file\nclient_id = \d+-\w+\.apps\.googleusercontent\.com\nclient_secret = GOCSPX-[\w-]+\ntoken = \Q$TOKEN\E\n\z},
+  'the account, with its token and the key that renews it, for rclone';
+like slurp("$C/accounts/drive1.info"), qr{ownkey=0}, '...EasyNAS\'s key, not marked as the admin\'s own';
 is mode("$C/accounts/drive1.conf"), '600', '...which only root can read';
 ok !glob("$d/run/auth.*"), 'the sign-in is cleared away';
 unlike join('', map { slurp($_) // '' } "$d/log", "$d/out", "$d/err"), qr/SECRET/, 'the token is in no log and nothing shown';
