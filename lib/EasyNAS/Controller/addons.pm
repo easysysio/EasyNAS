@@ -24,15 +24,6 @@ my %addon_icon = (
  cloudbackup => "fa-cloud-arrow-up",
 );
 
-# Flag per language add-on, keyed by its package name (easynas-lang-<name>).
-# The images ship with the core package in public/images, so a language that
-# isn't installed yet gets its flag too. Each lang/*/iso.txt names the same
-# image, but under the language's display name ("Simplified Chinese"), which
-# doesn't match the package name.
-my %lang_flag = (
- german     => "flag_germany.png", polish  => "flag_poland.png",
- portuguese => "flag_brasil.png",  chinese => "flag_china.png",
-);
 
 
 
@@ -88,6 +79,9 @@ sub view ($self) {
  my %by_cat;                             # category -> [addon tiles]
  foreach my $package (sort keys %addons) {
   my ($name,$group,$desc,$status,$ver)=@{$addons{$package}};
+  # The language packs ended with 2.3.0 (English only; EasyNAS obsoletes
+  # them), but older ones are still in the repository: don't offer them.
+  next if $group eq "lang";
   my $installed=(defined $status && $status eq "up-to-date") ? 1 : 0;
   my $info=get_addon_info($name) || {};
   # Icons are stored WITHOUT the "fa" family prefix (as in the .easynas files,
@@ -95,14 +89,13 @@ sub view ($self) {
   # Installed -> the addon's own .easynas icon; not installed -> the fallback
   # map; language addons default to a flag icon; otherwise a generic icon.
   my $icon=($info->{icon} && $info->{icon} ne "") ? $info->{icon}
-          : ($addon_icon{$name} // ($group eq "lang" ? "fa-flag" : "fa-puzzle-piece"));
+          : ($addon_icon{$name} // "fa-puzzle-piece");
   # Description for the (i) modal: prefer the curated, translated about_*
   # text (main catalog -- present even when the addon isn't installed, and
   # the same text its own page shows) over the terse zypper summary.
   $desc=$TEXT{"about_$name"} if (defined $TEXT{"about_$name"} && $TEXT{"about_$name"} ne "");
-  # A language addon shows its country flag (dimmed until installed).
-  my $flag=($group eq "lang") ? ($lang_flag{$name} // "") : "";
-  # Category = the package group code (fs/mm/srv/stg/lang); the template maps it
+  my $flag="";
+  # Category = the package group code (fs/mm/srv/stg); the template maps it
   # to a friendly label (File Sharing / Multimedia / Service / Storage).
   my $cat = $group;
   my $tile={ pkg=>$package, name=>$name, icon=>$icon, flag=>$flag, cat=>$cat,

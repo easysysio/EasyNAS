@@ -32,7 +32,8 @@ our \@EXPORT = qw($exports);
 sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if !%TEXT; return %TEXT }
 sub get_update_file { '$stub/none' }
 sub get_addon_info { return { name => \$_[0], program => 'addons', description => 'addons', icon => 'fa-x' } }
-sub addons_info    { ('easynas-fs-samba' => ['samba', 'fs', 'Samba', 'up-to-date', '1'], 'easynas-fs-nfs' => ['nfs', 'fs', 'NFS', '', '1']) }
+sub addons_info    { ('easynas-fs-samba' => ['samba', 'fs', 'Samba', 'up-to-date', '1'], 'easynas-fs-nfs' => ['nfs', 'fs', 'NFS', '', '1'],
+                       'easynas-lang-german' => ['german', 'lang', 'German Language for EasyNAS', '', '1']) }
 EOF2
 $UPDATE_RUN = $INC{'easynas.pm'} =~ s/easynas\.pm$/run/r;
 $UPDATE_LOG = "$UPDATE_RUN/update.log";
@@ -111,6 +112,10 @@ state_is 'an older worker: only its last run', ['updating', 25, 'downloading', 1
 my $q = state_is 'two of three done', ['updating', 66, 'preparing', 3, 3], %on, 'update.log' => '',
   'addonq.cur' => "install\teasynas-fs-nfs\t0\t2\n", 'addonq.done' => "easynas\tdone\neasynas-fs-samba\tfailed\n";
 is_deeply $q, { easynas => 'done', 'easynas-fs-samba' => 'failed', 'easynas-fs-nfs' => 'installing' }, 'how each one stands';
+# The old language packs are still in the repository, but 2.3.0 is English
+# only and EasyNAS obsoletes them: not offered.
+$t->get_ok('/addons')->status_is(200)->element_exists('[data-pkg="easynas-fs-nfs"], #cat-fs', 'the add-ons are listed')
+  ->content_unlike(qr/easynas-lang-german|German Language/, 'no language pack')->element_exists_not('#cat-lang', 'nor a Languages section');
 $t->get_ok('/addons')->status_is(200)
   ->element_exists('.addon-q[data-pkg="easynas-fs-nfs"][data-state=installing]', 'a badge on the one being installed')
   ->element_exists_not('a[href*="install_addon"]', '...and no Install button')

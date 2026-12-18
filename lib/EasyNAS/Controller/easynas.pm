@@ -29,14 +29,14 @@ use Number::Bytes::Human qw(format_bytes parse_bytes);
 our @ISA = qw(Exporter);
 our @EXPORT_OK = qw();
 our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count mounted mount_table
-                     get_group_default get_conf_webui get_conf_hosts  get_lang_list get_addons_update_dir 
-		     get_lang_text refresh_text get_service_status get_menu get_addons get_addon_info 
+                     get_group_default get_conf_webui get_conf_hosts  get_addons_update_dir 
+		     get_lang_text get_service_status get_menu get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
-                     set_current_lang get_admin_group is_nas_admin
+                     get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
                      root_query root_do root_feed);
@@ -450,35 +450,6 @@ sub get_conf_webui
 }
 
 
-######### get_lang #########
-sub get_lang
-{
-    my $lang;
-    if (-e $lang_conf )
-    {
-        # Read the one-line lang code natively instead of forking cat.
-        open(my $fh,'<',$lang_conf) or return "en-en";
-        $lang=<$fh>;
-        close $fh;
-        $lang="" unless defined $lang;
-        chomp($lang);
-        if (-e $lang_dir."/".$lang."/iso.txt")
-        {
-            return $lang;
-        }
-        else
-        {
-            return "en-en";
-        }
-    }
-    else
-    {
-        write_lang("en-en");
-        return "en-en";
-    }
-}
-
-
 ########### check_env ###########
 sub check_env
 {
@@ -734,86 +705,19 @@ sub raid_status
 
 
 ######## current_lang ########
+# The web interface is English only since 2.3.0 (use the browser's
+# translation). A language set before then, in easynas.lang, is not used.
 sub current_lang
 {
-    my $lang;
-    if (-e $lang_conf )
-    {
-        # Read the one-line lang code natively; current_lang is called several
-        # times per render, so forking cat each time is pure waste.
-        open(my $fh,'<',$lang_conf) or return "en-en";
-        $lang=<$fh>;
-        close $fh;
-        $lang="" unless defined $lang;
-        chomp($lang);
-        if (-e $lang_dir."/".$lang."/iso.txt")
-        {
-            return $lang;
-        }
-        else
-        {
-            return "en-en";
-        }
-    }
-    else
-    {
-        write_lang("en-en");
-        return "en-en";
-    }
+    return $lang_default;
 }
-
-
-######## set_current_lang ########
-# Persist the UI language (the directory code, e.g. "en-en"). Validated against
-# the shape AND an existing lang dir before it reaches the shell.
-sub set_current_lang
-{
-    my $lang=shift;
-    return unless defined $lang && $lang =~ /^[a-z]{2}-[a-z]{2}$/;
-    return unless -f $lang_dir."/".$lang."/iso.txt";
-    write_lang($lang);
-}
-
-# The language file is the web interface's own (easynas makes its files in /etc/easynas,
-# see startup/firstboot.sh): written directly, no root needed.
-sub write_lang
-{
-    my ($lang)=@_;
-    open(my $fh,'>',$lang_conf) or return;
-    print $fh "$lang\n";
-    close $fh;
-}
-
-
-########### lang_list #############
-sub get_lang_list
-{
- my $file;
- my $lang;
- my $flag;
- my @lang_list;
- 
- opendir (DIR, $lang_dir) or die "Error";
- while ($file = readdir(DIR))
- {
-  if ($file ne "." && $file ne ".." && -f "$lang_dir/$file/iso.txt")
-  {
-    ($lang,$flag) = split(",",`/usr/bin/cat $lang_dir/$file/iso.txt`);
-    push(@lang_list,{name=>$lang,symbol=>$file,flag=>$flag});
-  }
- }
- close(DIR);
- return @lang_list;
-}
-
 
 
 ########## get_lang_text ###########
 
 # The strings of one language, read from its files once and kept. They are
 # not loaded with require: that runs a file once per process, and %TEXT kept
-# whatever had been loaded last, so going back to a language seen before
-# (English after German) showed the strings of the one in between.
+# whatever had been loaded last.
 my %lang_strings;
 sub lang_strings
 {
@@ -840,30 +744,11 @@ sub lang_strings
     return $lang_strings{$lang}=\%text;
 }
 
-# All the strings of the language in use: the default language's, with the
-# selected language's over them, so a string not translated yet shows in
-# English.
+# All the strings of the web interface (English).
 sub get_lang_text
 {
-    my $lang=current_lang();
-    my %text=%{ lang_strings($lang_default) };
-    %text=(%text,%{ lang_strings($lang) }) if $lang ne $lang_default;
-    return(%text);
+    return(%{ lang_strings(current_lang()) });
 }
-
-# A page's %TEXT is filled when its controller is loaded, which happens once;
-# the language can change at any time. Fill it again, in place, as the page
-# renders (see the before_render hook in EasyNAS.pm).
-sub refresh_text
-{
-    my %seen;
-    foreach my $text (@_)
-    {
-	next unless ref($text) eq "HASH" && !$seen{$text}++;
-	%$text=get_lang_text();
-    }
-}
-
 
 ######### get_menu ###########
 sub get_menu 

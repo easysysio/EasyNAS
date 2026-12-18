@@ -7,7 +7,6 @@
 - **Hostname** — the NAS's network name
 - **Web UI port** — default `1443` (HTTPS); stored in the persistent configuration, so it
   survives updates
-- **Language** — after installing a [language add-on](addons.md#languages)
 
 ## Users & groups
 
@@ -77,7 +76,7 @@ It deletes:
 
 It sets back to their defaults:
 
-- the web interface's port, language and certificate (a new certificate is
+- the web interface's port and certificate (a new certificate is
   made, so browsers will ask you to trust it again);
 - the network: every interface goes back to DHCP;
 - the update channel: stable;

@@ -164,13 +164,12 @@ Get started
 <div class="es-card en-group">
 <div class="en-group-head">
 <div class="es-icon es-icon--sm"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg></div>
-<h3 class="en-group-title">Services and languages</h3>
+<h3 class="en-group-title">Services</h3>
 </div>
 <ul class="en-list">
 <li><code>srv-lxc</code> — Linux containers with a web terminal</li>
 <li><code>srv-mariadb</code> — a database server, on its own volume on the file system you choose</li>
 <li><code>srv-radius</code> — FreeRADIUS</li>
-<li>Language packs for German, Polish, Portuguese and Chinese</li>
 </ul>
 </div>
 </div>

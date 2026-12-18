@@ -36,6 +36,12 @@ Requires:       dmidecode
 # The Plex add-on was dropped (its plexmediaserver dependency is in no
 # repository the appliance uses). Updating EasyNAS uninstalls it.
 Obsoletes:      easynas-mm-plex < 1.99-5
+# 2.3.0 is English only (use the browser's translation): updating EasyNAS
+# uninstalls the language packs.
+Obsoletes:      easynas-lang-german < 2.3.0
+Obsoletes:      easynas-lang-polish < 2.3.0
+Obsoletes:      easynas-lang-portuguese < 2.3.0
+Obsoletes:      easynas-lang-chinese < 2.3.0
 # The NAS-user frame, templates/layouts/user.html.ep (needed by fs-files).
 Provides:       easynas(user-layout)
 # lxc-helper.sh: 7 adds list, stop and create-bg (the page no longer runs lxc-ls,
@@ -129,10 +135,6 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-fs-samba" summary="SAMBA addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-fs-ssh" summary="SSH addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-fs-tftp" summary="TFTP addon for EasyNAS" kind="package"/>
-<solvable status="not-installed" name="easynas-lang-chinese" summary="Simplified Chinese Language for EasyNAS" kind="package"/>
-<solvable status="not-installed" name="easynas-lang-german" summary="German Language for EasyNAS" kind="package"/>
-<solvable status="not-installed" name="easynas-lang-polish" summary="Polish Language for EasyNAS" kind="package"/>
-<solvable status="not-installed" name="easynas-lang-portuguese" summary="Portuguese Language for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-dlna" summary="DLNA addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-jellyfin" summary="Jellyfin addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-lxc" summary="Virtualization addon for EasyNAS" kind="package"/>
@@ -819,10 +821,6 @@ fi
 /easynas/addons/lxc.easynas
 /easynas/lib/EasyNAS/Controller/lxc.pm
 /easynas/lang/en-en/lang_english_lxc.pl
-/easynas/lang/de-de/lang_german_lxc.pl
-/easynas/lang/pl-pl/lang_polish_lxc.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_lxc.pl
-/easynas/lang/zh-cn/lang_chinese_lxc.pl
 /easynas/templates/easynas/lxc.html.ep
 /easynas/templates/easynas/lxc_create.html.ep
 /easynas/templates/easynas/lxc_storage.html.ep
@@ -850,10 +848,6 @@ MariaDB addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/mariadb.pm
 /easynas/templates/easynas/mariadb.html.ep
 /easynas/lang/en-en/lang_english_mariadb.pl
-/easynas/lang/de-de/lang_german_mariadb.pl
-/easynas/lang/pl-pl/lang_polish_mariadb.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_mariadb.pl
-/easynas/lang/zh-cn/lang_chinese_mariadb.pl
 
 
 ##### phpMyAdmin #####
@@ -878,10 +872,6 @@ port 8443, served apart from the web interface by its own user.
 /easynas/lib/EasyNAS/Controller/phpmyadmin.pm
 /easynas/templates/easynas/phpmyadmin.html.ep
 /easynas/lang/en-en/lang_english_phpmyadmin.pl
-/easynas/lang/de-de/lang_german_phpmyadmin.pl
-/easynas/lang/pl-pl/lang_polish_phpmyadmin.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_phpmyadmin.pl
-/easynas/lang/zh-cn/lang_chinese_phpmyadmin.pl
 /easynas/phpmyadmin
 /usr/lib/systemd/system/easynas-phpmyadmin.service
 /usr/lib/systemd/system/easynas-phpmyadmin-fpm.service
@@ -925,10 +915,6 @@ TFTP addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/tftp.pm
 /easynas/templates/easynas/tftp.html.ep
 /easynas/lang/en-en/lang_english_tftp.pl
-/easynas/lang/de-de/lang_german_tftp.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_tftp.pl
-/easynas/lang/zh-cn/lang_chinese_tftp.pl
-/easynas/lang/pl-pl/lang_polish_tftp.pl
 /usr/lib/systemd/system/easynas-tftp.service
 /usr/lib/systemd/system/easynas-tftp.socket
 
@@ -970,10 +956,6 @@ and act with its permissions.
 /easynas/lib/EasyNAS/files-helper.pl
 /easynas/templates/easynas/files.html.ep
 /easynas/lang/en-en/lang_english_files.pl
-/easynas/lang/de-de/lang_german_files.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_files.pl
-/easynas/lang/zh-cn/lang_chinese_files.pl
-/easynas/lang/pl-pl/lang_polish_files.pl
 
 
 ##### FTP ####
@@ -994,10 +976,6 @@ FTP addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/ftp.pm
 /easynas/templates/easynas/ftp.html.ep
 /easynas/lang/en-en/lang_english_ftp.pl
-/easynas/lang/de-de/lang_german_ftp.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_ftp.pl
-/easynas/lang/zh-cn/lang_chinese_ftp.pl
-/easynas/lang/pl-pl/lang_polish_ftp.pl
 /usr/lib/systemd/system/easynas-pure-ftpd.service
 
 %post fs-ftp
@@ -1064,10 +1042,6 @@ NFS addon for EasyNAS
 /easynas/templates/easynas/nfs.html.ep
 /easynas/templates/easynas/nfs_create.html.ep
 /easynas/lang/en-en/lang_english_nfs.pl
-/easynas/lang/de-de/lang_german_nfs.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_nfs.pl
-/easynas/lang/zh-cn/lang_chinese_nfs.pl
-/easynas/lang/pl-pl/lang_polish_nfs.pl
 
 
 ##### SAMBA ####
@@ -1093,10 +1067,6 @@ SAMBA addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/samba.pm
 /easynas/templates/easynas/samba*
 /easynas/lang/en-en/lang_english_samba.pl
-/easynas/lang/de-de/lang_german_samba.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_samba.pl
-/easynas/lang/zh-cn/lang_chinese_samba.pl
-/easynas/lang/pl-pl/lang_polish_samba.pl
 
 
 ##### SSH ####
@@ -1117,10 +1087,6 @@ SSH addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/ssh.pm
 /easynas/templates/easynas/ssh*
 /easynas/lang/en-en/lang_english_ssh.pl
-/easynas/lang/de-de/lang_german_ssh.pl
-/easynas/lang/pl-pl/lang_polish_ssh.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_ssh.pl
-/easynas/lang/zh-cn/lang_chinese_ssh.pl
 /easynas/conf/sshd_config
 /usr/lib/systemd/system/easynas-sshd.service
 
@@ -1144,10 +1110,6 @@ DLNA addon for EasyNAS
 /easynas/lib/EasyNAS/Controller/dlna.pm
 /easynas/templates/easynas/dlna.html.ep
 /easynas/lang/en-en/lang_english_dlna.pl
-/easynas/lang/de-de/lang_german_dlna.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_dlna.pl
-/easynas/lang/zh-cn/lang_chinese_dlna.pl
-/easynas/lang/pl-pl/lang_polish_dlna.pl
 /usr/lib/systemd/system/easynas-minidlna.service
 
 %post mm-dlna
@@ -1203,10 +1165,6 @@ only reads the media.
 /easynas/lib/EasyNAS/Controller/jellyfin.pm
 /easynas/templates/easynas/jellyfin.html.ep
 /easynas/lang/en-en/lang_english_jellyfin.pl
-/easynas/lang/de-de/lang_german_jellyfin.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_jellyfin.pl
-/easynas/lang/zh-cn/lang_chinese_jellyfin.pl
-/easynas/lang/pl-pl/lang_polish_jellyfin.pl
 /usr/lib/systemd/system/easynas-jellyfin.service
 
 %pre mm-jellyfin
@@ -1249,10 +1207,6 @@ one way, with older versions kept and optional encryption.
 /easynas/lib/EasyNAS/Controller/cloudbackup.pm
 /easynas/templates/easynas/cloudbackup.html.ep
 /easynas/lang/en-en/lang_english_cloudbackup.pl
-/easynas/lang/de-de/lang_german_cloudbackup.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_cloudbackup.pl
-/easynas/lang/zh-cn/lang_chinese_cloudbackup.pl
-/easynas/lang/pl-pl/lang_polish_cloudbackup.pl
 /usr/lib/systemd/system/easynas-cloudbackup.timer
 /usr/lib/systemd/system/easynas-cloudbackup.service
 /usr/lib/systemd/system/easynas-cloudbackup@.service
@@ -1292,10 +1246,6 @@ RSyncd addon for EasyNAS
 /easynas/templates/easynas/rsyncd_create.html.ep
 /usr/lib/systemd/system/easynas-rsyncd.service
 /easynas/lang/en-en/lang_english_rsync.pl
-/easynas/lang/de-de/lang_german_rsync.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_rsync.pl
-/easynas/lang/zh-cn/lang_chinese_rsync.pl
-/easynas/lang/pl-pl/lang_polish_rsync.pl
 
 %post fs-rsyncd
 # Seed the addon's rsync config on first install. The rsyncd controller only
@@ -1346,10 +1296,6 @@ Radius addon for EasyNAS
 /easynas/templates/easynas/radius_create.html.ep
 /usr/lib/systemd/system/easynas-radiusd.service
 /easynas/lang/en-en/lang_english_radius.pl
-/easynas/lang/de-de/lang_german_radius.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_radius.pl
-/easynas/lang/zh-cn/lang_chinese_radius.pl
-/easynas/lang/pl-pl/lang_polish_radius.pl
 
 %post srv-radius
 # Seed the writable RADIUS config from the distro's stock tree on first install
@@ -1394,10 +1340,6 @@ iSCSI addon for EasyNAS
 /easynas/templates/easynas/iscsi.html.ep
 /easynas/templates/easynas/iscsi_create.html.ep
 /easynas/lang/en-en/lang_english_iscsi.pl
-/easynas/lang/de-de/lang_german_iscsi.pl
-/easynas/lang/pt-br/lang_brazilian_portuguese_iscsi.pl
-/easynas/lang/zh-cn/lang_chinese_iscsi.pl
-/easynas/lang/pl-pl/lang_polish_iscsi.pl
 /usr/lib/systemd/system/easynas-tgtd.service
 
 %post stg-iscsi
@@ -1415,70 +1357,6 @@ fi
 if [ "$1" = 0 ] ; then
   /usr/bin/systemctl disable --now easynas-tgtd.service 2>/dev/null || true
 fi
-
-
-##### German Language ####
-%package        lang-german
-Version:        %{version}
-Release:        26
-Summary:        German Language for EasyNAS
-Group:          easynas/lang
-Requires:       easynas >= %{version}
-
-%description lang-german
-German Language for EasyNAS
-
-%files lang-german
-/easynas/lang/de-de/iso.txt
-/easynas/lang/de-de/lang_german_easynas.pl
-
-
-##### Portuguese Language ####
-%package        lang-portuguese
-Version:        %{version}
-Release:        26
-Summary:        Portuguese Language for EasyNAS
-Group:          easynas/lang
-Requires:       easynas >= %{version}
-
-%description lang-portuguese
-Portuguese Language for EasyNAS
-
-%files lang-portuguese
-/easynas/lang/pt-br/iso.txt
-/easynas/lang/pt-br/lang_brazilian_portuguese_easynas.pl
-
-
-##### Chinese Language ####
-%package        lang-chinese
-Version:        %{version}
-Release:        26
-Summary:        Simplified Chinese Language for EasyNAS
-Group:          easynas/lang
-Requires:       easynas >= %{version}
-
-%description lang-chinese
-Simplified Chinese Language for EasyNAS
-
-%files lang-chinese
-/easynas/lang/zh-cn/iso.txt
-/easynas/lang/zh-cn/lang_chinese_easynas.pl
-
-
-##### Polish Language ####
-%package        lang-polish
-Version:        %{version}
-Release:        26
-Summary:        Polish Language for EasyNAS
-Group:          easynas/lang
-Requires:       easynas >= %{version}
-
-%description lang-polish
-Polish Language for EasyNAS
-
-%files lang-polish
-/easynas/lang/pl-pl/iso.txt
-/easynas/lang/pl-pl/lang_polish_easynas.pl
 
 
 %changelog

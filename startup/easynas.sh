@@ -184,7 +184,7 @@ while [[ true ]] ; do
 	    echo "  - the scheduled jobs (snapshots)"
 	    echo "  - the web administrator's password (you set a new one now)"
 	    echo "and sets back to their defaults:"
-	    echo "  - the web interface's port, language and certificate"
+	    echo "  - the web interface's port and certificate"
 	    echo "  - the network (every interface uses DHCP)"
 	    echo "  - the update channel (stable)"
 	    echo "  - how often the file systems are checked (every month)"

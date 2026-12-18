@@ -143,16 +143,12 @@ EasyNAS alone does not update.
 
 ### Languages
 
-The web UI is English by default; language packs add translations:
-
-| Add-on | Language |
-|---|---|
-| `lang-german` | Deutsch |
-| `lang-polish` | Polski |
-| `lang-portuguese` | Português (BR) |
-| `lang-chinese` | 简体中文 |
-
-After installing a language pack, select the language in **Admin → Settings**.
+The web interface is in English. From EasyNAS 2.3.0 there are no language
+packs: use your browser's translation instead (in Chrome and Edge, right-click
+the page and choose **Translate**; Firefox and Safari have it in the address
+bar). Firefox and Safari translate on your computer; Chrome sends the page's
+text to Google, and Edge to Microsoft. Updating to 2.3.0 removes the language
+packs installed before.
 
 ## Containers (LXC)
 
