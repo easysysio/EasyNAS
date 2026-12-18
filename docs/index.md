@@ -300,7 +300,7 @@ Get started
 <h2 class="es-h2">Questions, support or feedback?</h2>
 <p class="es-desc">Email the EasySYS team about installing or running EasyNAS, or anything else in the suite.</p>
 </div>
-<a class="es-btn es-btn--primary es-btn--lg" href="mailto:support@easysys.io"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>support@easysys.io</a>
+<a class="es-btn es-btn--primary es-btn--lg" href="mailto:support@easynas.org"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>support@easynas.org</a>
 </div>
 </section>
 <footer class="es-band es-footer">
@@ -332,7 +332,7 @@ Get started
 <a href="https://github.com/easysysio/EasyNAS">GitHub</a>
 <a href="https://repo.easysys.io/easynas">Downloads</a>
 <a href="https://discord.gg/easysys">Discord</a>
-<a href="mailto:support@easysys.io">Contact us</a>
+<a href="mailto:support@easynas.org">Contact us</a>
 <a href="privacy/">Privacy policy</a>
 <a href="#__consent">Cookie settings</a>
 </div>
