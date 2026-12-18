@@ -1232,7 +1232,7 @@ fi
 # startup/cloudbackup-helper.sh (in the core, which sudoers names).
 %package        stg-cloudbackup
 Version:        %{version}
-Release:        2
+Release:        3
 Summary:        Cloud Backup addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

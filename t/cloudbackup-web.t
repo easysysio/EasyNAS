@@ -69,6 +69,11 @@ $t->get_ok('/cloudbackup')->status_is(200)->element_exists('#cloud-no-accounts')
 @ASKED = ();
 
 # ---- signing in
+$t->get_ok('/cloudbackup')
+  ->element_exists('#cloud-connect button.cloud-provider[value=drive][aria-label="Connect Google Drive"] i.fa-google-drive', 'connect: Google Drive\'s logo')
+  ->element_exists('#cloud-connect button.cloud-provider[value=dropbox] i.fa-dropbox', '...Dropbox\'s')
+  ->element_exists('#cloud-connect button.cloud-provider[value=box][aria-label="Connect Box"]', '...and Box')
+  ->text_is('#cloud-connect button[value=drive] span' => 'Google Drive', '...each with its name under it');
 $ANSWER{'auth-start'} = [0, "url=https://accounts.google.com/o/oauth2/auth?state=S\n", ''];
 $t->post_ok('/cloudbackup', form => { action => 'connect', provider => 'drive' })->status_is(200);
 is_deeply asked(), [[undef, 'auth-start', 'drive']], 'connect: the sign-in starts';

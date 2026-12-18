@@ -133,8 +133,14 @@
 %  unless ($auth && $auth->{state} eq 'waiting') {
     <form role="form" id="cloud-connect" method="post" action="/cloudbackup">
      <input type="hidden" name="action" value="connect">
+%#  Each provider's logo (Font Awesome's brand icons; it has none for Box),
+%#  its name under it; "Connect <name>" for screen readers and on hover.
+%   my %logo = (drive => ['fa-brands fa-google-drive', '#0f9d58'], dropbox => ['fa-brands fa-dropbox', '#0061ff'], box => ['fa-solid fa-cloud', '#0061d5']);
 %   for my $p (qw(drive box dropbox)) {
-     <button type="submit" class="btn btn-default" name="provider" value="<%= $p %>"><i class="fa fa-plus"></i> <%= sprintf($T->('cloud_connect'), $providers->{$p}) %></button>
+%    my $what = sprintf($T->('cloud_connect'), $providers->{$p});
+     <button type="submit" class="btn btn-default cloud-provider" name="provider" value="<%= $p %>" title="<%= $what %>" aria-label="<%= $what %>" style="width:9em;padding:.8em .5em;margin:0 .5em .5em 0">
+      <i class="<%= $logo{$p}[0] %> fa-2x" style="color:<%= $logo{$p}[1] %>" aria-hidden="true"></i><br><span><%= $providers->{$p} %></span>
+     </button>
 %   }
     </form>
     <p><a data-toggle="collapse" href="#cloud-advanced"><%= $T->('cloud_advanced') %></a></p>
