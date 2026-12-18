@@ -1040,13 +1040,30 @@ sub holders_of {
   return @h;
 }
 # Where else the volume <vol> of the file system mounted at $mp is mounted
-# (a bind mount, such as MariaDB's storage): the mount points.
+# (a bind mount, such as MariaDB's storage): the mount points. Also those in
+# other mount namespaces -- a container's own mounts, such as Jellyfin's
+# read-only view of the media volumes, which the NAS's own list doesn't show
+# -- as "<mount point> in <program>(<pid>)".
 sub mounted_elsewhere {
   my ($mp, $vol) = @_;
   my @l = map { [split ' '] } lines_of("$PREFIX/proc/self/mountinfo");
   my ($dev) = map { $_->[2] } grep { ($_->[4] // '') eq $mp } @l;
   return () unless defined $dev;
-  return map { $_->[4] } grep { $_->[2] eq $dev && ($_->[3] // '') =~ m{^/\Q$vol\E(?:/|$)} } @l;
+  my $of = sub { grep { $_->[2] eq $dev && ($_->[3] // '') =~ m{^/\Q$vol\E(?:/|$)} } @_ };
+  my @at = map { $_->[4] } $of->(@l);
+  my %seen = (readlink("$PREFIX/proc/self/ns/mnt") // '' => 1);
+  opendir(my $pd, "$PREFIX/proc") or return @at;
+  for my $pid (sort { $::a <=> $::b } grep { /^\d+$/ } readdir $pd) {
+    my $ns = readlink("$PREFIX/proc/$pid/ns/mnt");
+    next if !defined $ns || $seen{$ns}++;
+    my @m = $of->(map { [split ' '] } lines_of("$PREFIX/proc/$pid/mountinfo")) or next;
+    my ($comm) = lines_of("$PREFIX/proc/$pid/comm");
+    chomp($comm //= '?');
+    $comm =~ s/[^\x20-\x7e]/?/g;
+    push @at, map { "$_->[4] in $comm($pid)" } @m;
+  }
+  closedir $pd;
+  return @at;
 }
 # The size limit of the volume <vol> of the file system mounted at $mp, in
 # bytes; undef when it has none or quotas are off.
@@ -1710,7 +1727,8 @@ sub snap_rollback {
   refuse("$MNT/$fs must be root's alone") unless root_only_dir($top);
   my @m = mounted_elsewhere($top, $vol);
   refuse("$fs/$vol is in use: mounted at " . join(', ', map { s{^\Q$PREFIX\E}{}r } @m)) if @m;
-  my @h = grep { $_->[0] ne 'smbd' } holders_of($p);
+  # (Samba's processes serving a computer are named smbd[<its address>])
+  my @h = grep { $_->[0] !~ /^smbd(?:$|[\[-])/ } holders_of($p);
   refuse("$fs/$vol is in use by " . join(', ', map { "$_->[0]($_->[1])" } @h)) if @h;
   my $lock;
   flock($lock, LOCK_EX) if open($lock, '>>', "$PREFIX/run/easynas-root.lock");

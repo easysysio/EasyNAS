@@ -629,6 +629,7 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   $ENV{EASYNAS_NOW} += 60;
   my $before = $stamp->();
   mkdir "$r/proc/556"; put("$r/proc/556/comm", "smbd\n"); symlink("$r/mnt/data/docs", "$r/proc/556/cwd");
+  mkdir "$r/proc/558"; put("$r/proc/558/comm", "smbd[192.168.7.\n"); symlink("$r/mnt/data/docs/new.txt", "$r/proc/558/cwd");
   put("$d/qgroups", "0/256          4096         4096      1073741824           none   docs\n");
   ($rc, $calls) = run('snap', 'rollback', 'data', 'docs', $second);
   is $rc, 0, 'snap rollback (Samba in it: the page restarts it after)';
@@ -656,8 +657,28 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
   is $rc, 2, 'mounted elsewhere (a bind mount): refused';
   like $err, qr{data/docs is in use: mounted at /var/lib/mysql\n}, '...naming where (another file system\'s docs is not it)';
+  # mounted in a container (its own mount namespace): refused, naming it
+  put("$r/proc/self/mountinfo", "36 25 0:30 / $r/mnt/data rw,relatime - btrfs /dev/sdc rw\n");
+  mkdir "$r/proc/self/ns"; symlink('mnt:[1]', "$r/proc/self/ns/mnt");
+  for my $p ([600, 'mnt:[2]', 'jellyfin', "50 40 0:30 /docs /media/docs ro,relatime - btrfs /dev/sdc rw\n"
+                                        . "51 40 0:30 /other /media/other ro,relatime - btrfs /dev/sdc rw\n"],
+             [601, 'mnt:[2]', 'jellyfin', "50 40 0:30 /docs /media/docs ro,relatime - btrfs /dev/sdc rw\n"],
+             [602, 'mnt:[1]', 'bash',     "40 25 0:30 /docs $r/elsewhere rw,relatime - btrfs /dev/sdc rw\n"]) {
+    my ($pid, $ns, $comm, $mi) = @$p;
+    mkdir "$r/proc/$pid"; mkdir "$r/proc/$pid/ns";
+    symlink($ns, "$r/proc/$pid/ns/mnt"); put("$r/proc/$pid/comm", "$comm\n"); put("$r/proc/$pid/mountinfo", $mi);
+  }
+  ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
+  is $rc, 2, 'mounted in a container: refused';
+  like $err, qr{data/docs is in use: mounted at /media/docs in jellyfin\(600\)\n}, '...naming it once (not the NAS\'s own mounts again)';
+  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq "$second\n$before\n", '...and nothing done';
+  for my $pid (600, 601, 602) {
+    unlink "$r/proc/$pid/ns/mnt", "$r/proc/$pid/comm", "$r/proc/$pid/mountinfo"; rmdir "$r/proc/$pid/ns"; rmdir "$r/proc/$pid";
+  }
+  unlink "$r/proc/self/ns/mnt"; rmdir "$r/proc/self/ns";
   unlink "$r/proc/self/mountinfo"; rmdir "$r/proc/self";
   unlink "$r/proc/556/cwd", "$r/proc/556/comm"; rmdir "$r/proc/556";
+  unlink "$r/proc/558/cwd", "$r/proc/558/comm"; rmdir "$r/proc/558";
   for my $bad ([qw(data docs nosuch)], [qw(data docs @GMT-2026.12.16-08.00.00)], [qw(data nosuch), $second], [qw(ROOT docs), $second], [qw(data docs)]) {
     ($rc, $calls) = run('snap', 'rollback', @$bad);
     is $rc, 2, "refused: snap rollback @$bad";
