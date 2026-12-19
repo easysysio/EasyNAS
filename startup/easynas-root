@@ -2096,7 +2096,7 @@ sub dir_clock {   # seconds between this clock and the controller's, or undef
   my ($dc) = @_;
   open(my $fh, '-|', bin('net'), 'ads', 'info', '-S', $dc) or return;
   my $off;
-  while (<$fh>) { $off = $1 if /^\s*Time offset:\s*(-?\d+)/ }
+  while (<$fh>) { $off = $1 if /^\s*(?:Server )?time offset:\s*(-?\d+)/i }
   close $fh;
   return $off;
 }

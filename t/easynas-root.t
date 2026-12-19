@@ -1517,7 +1517,7 @@ put("$r/etc/hostname", "easynas\n");
 my $smb_before = "[global]\n\tworkgroup = WORKGROUP\n\tsecurity = user\n\n[media]\n\tpath = /mnt/data/vol\n";
 put("$r/etc/samba/smb.conf", $smb_before);
 put("$d/ad-lookup", "Forest: lab.test\nDomain: lab.test\nDomain Controller: testdc.lab.test\nPre-Win2k Domain: LAB\n");
-put("$d/ad-info", "LDAP server: 192.168.7.11\nServer time: Sat, 19 Dec 2026 16:11:00 UTC\nTime offset: 2\n");
+put("$d/ad-info", "LDAP server: 192.168.7.11\nServer time: Sat, 19 Dec 2026 16:11:00 UTC\nServer time offset: 2\nLast machine account password change: Thu, 01 Jan 1970 00:00:00 UTC\n");
 my $dirconf = "$r/etc/samba/easynas-directory.conf";
 my $nm = "$r/etc/NetworkManager/conf.d/90-easynas-directory.conf";
 
@@ -1531,10 +1531,10 @@ like $calls, qr/^net ads lookup -S 192\.168\.7\.11$/m, '...asked the controller'
 ($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 other.test));
 is $rc, 1, 'check: another domain at that address';
 like $out, qr/^problem=.*LAB\.TEST, not OTHER\.TEST/m, '...says so';
-put("$d/ad-info", "Time offset: -400\n");
+put("$d/ad-info", "KDC server: 192.168.7.11\nServer time offset: -400\n");
 ($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
 like $out, qr/^problem=the clock is -400 seconds off/m, 'check: the clock too far off';
-put("$d/ad-info", "Time offset: 2\n");
+put("$d/ad-info", "Server time offset: 2\nLast machine account password change: Thu, 01 Jan 1970 00:00:00 UTC\n");
 put("$r/etc/hostname", "a-very-long-hostname\n");
 ($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
 like $out, qr/^problem=the host name "a-very-long-hostname" is longer than 15/m, 'check: a host name over 15 characters';
