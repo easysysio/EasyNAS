@@ -1,6 +1,6 @@
 # EasyNAS Identity / Directory Design
 
-Status: **In progress for 2.1, Active Directory member only** (§0). The first
+Status: **In progress for 2.3, Active Directory member only** (§0). The first
 version of the service plane (realm add-on, AD DC / AD join / LDAP backends,
 §3 onwards) was removed before 2.0 and is history: `git show 0f3a5e4`. The
 management plane (§2) is unchanged.
@@ -12,11 +12,29 @@ services, and how that fits the immutable-OS model (see
 
 ---
 
-## 0. 2.1: join an Active Directory domain
+## 0. 2.3: join an Active Directory domain
 
 **Scope.** EasyNAS joins an existing AD domain as a member. Not in 2.1: hosting a
 domain controller, plain LDAP servers (Samba can't check a password against
-one), several domains.
+one), several domains. Planned for 2.1, moved to 2.3.
+
+**Added accounts only (decided 2026-12-17).** Joining makes the domain's accounts
+*available*; EasyNAS uses only the ones added on the Users and Groups pages.
+
+- Users page: **Add user** offers a new local account or an existing domain
+  account (typed name, looked up in the domain; no password, the DC checks it).
+  Domain groups are added the same way on the Groups page.
+- The list of added accounts is EasyNAS's own file. Only those accounts sign in
+  to the web page and file manager, connect to Samba (`valid users` /
+  `invalid users`, not just file modes) and use SSH/SFTP. Only added groups own
+  volumes and shares or appear in the pickers, so no picker lists thousands of
+  domain accounts and `winbind enum users/groups` stays off.
+- The **Administrator** flag works for added domain users as for local ones.
+- Removing one takes it off EasyNAS only. A domain account that is disabled or
+  deleted can't sign in (the DC refuses it) and stays listed as "not found in
+  the domain" until removed.
+- One shared check decides who is a person: local 1000-60000, or an added
+  domain account in 1000000-999999999.
 
 **What it gives.** Domain users and groups next to the local ones, read-only, for
 Samba, SSH/SFTP, web sign-in and the file manager, volume owners, NFS ownership
@@ -31,7 +49,7 @@ and local accounts work whether or not the domain answers.
 - `smb.conf` is not rewritten. The member settings are in a file of their own,
   included at the end of `[global]`, so shares and other settings stay.
 - Ids are 1000000 + the account's RID (winbind `rid`): the same after a
-  reinstall, and clear of the local accounts' 1000-64999. Every place that checks
+  reinstall, and clear of the local accounts' 1000-60000. Every place that checks
   that range has to know the second one.
 - DNS goes through NetworkManager's global DNS, not a hand-written `resolv.conf`.
 - Only ids in the domain's range may sign in through winbind, so a domain account
@@ -41,8 +59,7 @@ and local accounts work whether or not the domain answers.
 that name (`winbind use default domain`), while the file system's lookup takes the
 local one.
 
-**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC on
-Ubuntu; 2. join, leave, status and re-apply at boot in the
+**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC (the user has one); 2. join, leave, status and re-apply at boot in the
 root helper, and the Directory page; 3. Users, Groups, volume owners, web sign-in
 and file manager; 4. Samba and SSH; 5. NFS, RADIUS, FTP with TLS.
 
