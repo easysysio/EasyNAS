@@ -1,0 +1,101 @@
+% layout 'default';
+
+%if ($result eq "fail") {
+<div class="alert alert-danger alert-dismissible">
+ <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
+ <%= $msg %>
+ % if (@$problems) {
+ <ul id="dir-problems">
+  % for my $p (@$problems) {
+  <li><%= $p %></li>
+  % }
+ </ul>
+ % }
+</div>
+%}
+%if ($result eq "success") {
+<div class="alert alert-success alert-dismissible">
+ <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
+ <%= $msg %>
+</div>
+%}
+
+<div class="row">
+ <div class="col-lg-8">
+  <div class="panel panel-default">
+   <div class="panel-heading"><%= $TEXT->{'directory_manager'} %></div>
+   <div class="panel-body">
+    <p class="text-muted"><%= $TEXT->{'dir_about'} %></p>
+
+% if (($dir_status->{joined} // '') eq 'yes') {
+    <table class="table" id="dir-status">
+     <tr><th><%= $TEXT->{'dir_domain'} %></th><td><%= $dir_status->{realm} %> (<%= $dir_status->{domain} %>)</td></tr>
+     % if (defined $dir_status->{controller}) {
+     <tr><th><%= $TEXT->{'dir_dc'} %></th><td><%= $dir_status->{controller} %></td></tr>
+     % }
+     <tr><th><%= $TEXT->{'dir_connection'} %></th><td>
+      % if (($dir_status->{trust} // '') eq 'ok') {
+      <span class="label label-success" id="dir-trust"><%= $TEXT->{'dir_trust_ok'} %></span>
+      % } else {
+      <span class="label label-danger" id="dir-trust"><%= $TEXT->{'dir_trust_failed'} %></span>
+      % }
+     </td></tr>
+    </table>
+    <p class="text-muted"><%= $TEXT->{'dir_add_accounts'} %></p>
+
+    <h4><%= $TEXT->{'dir_leave'} %></h4>
+    <form method="post" id="dir-leave" autocomplete="off">
+     <input type="hidden" name="action" value="leave">
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_admin'} %></label>
+      <input class="form-control" name="admin" value="<%= $form->{admin} %>">
+     </div>
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_password'} %></label>
+      <input class="form-control" type="password" name="password" autocomplete="new-password">
+     </div>
+     <div class="checkbox">
+      <label><input type="checkbox" name="local_only" value="1"> <%= $TEXT->{'dir_local_only'} %></label>
+     </div>
+     <button type="submit" class="btn btn-danger"><%= $TEXT->{'dir_leave'} %></button>
+    </form>
+
+% } elsif (!$samba) {
+    <div class="alert alert-info" id="dir-no-samba"><%= $TEXT->{'dir_needs_samba'} %></div>
+
+% } else {
+    <form method="post" id="dir-join" autocomplete="off">
+     <input type="hidden" name="action" value="join">
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_dc_address'} %></label>
+      <input class="form-control" name="dc" value="<%= $form->{dc} %>" placeholder="192.168.1.10" required>
+     </div>
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_domain_name'} %></label>
+      <input class="form-control" name="realm" value="<%= $form->{realm} %>" placeholder="example.lan" required>
+     </div>
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_admin'} %></label>
+      <input class="form-control" name="admin" value="<%= $form->{admin} %>" required>
+     </div>
+     <div class="form-group">
+      <label><%= $TEXT->{'dir_password'} %></label>
+      <input class="form-control" type="password" name="password" autocomplete="new-password" required>
+     </div>
+     <p class="text-muted"><%= $TEXT->{'dir_checks'} %></p>
+     % if (@$local_users) {
+     <div class="alert alert-warning" id="dir-local-warning">
+      <%= sprintf($TEXT->{'dir_local_warning'}, $host) %>
+      <strong translate="no"><%= join(', ', map { "$host\\$_" } @$local_users) %></strong>
+      <div class="checkbox">
+       <label><input type="checkbox" name="understood" value="1" required> <%= $TEXT->{'dir_understood'} %></label>
+      </div>
+     </div>
+     % }
+     <button type="submit" class="btn btn-primary"><%= $TEXT->{'dir_join'} %></button>
+    </form>
+% }
+   </div>
+  </div>
+ </div>
+</div>

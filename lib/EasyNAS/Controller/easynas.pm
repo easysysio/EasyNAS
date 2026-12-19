@@ -39,7 +39,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_admin_group is_nas_admin
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
-                     root_query root_do root_feed);
+                     root_query root_do root_feed root_feed_do);
 
 ############# Declarations #####################
 my $authentication_enable = 1;
@@ -605,6 +605,25 @@ sub root_feed
     close $fh;
     my $st = $? >> 8;
     return wantarray ? (($? == 0 ? 1 : 0), $st) : ($? == 0 ? 1 : 0);
+}
+
+# A change that takes its input on stdin and whose answer is shown (a domain
+# join): (1, its output) when done, else (0, what it said).
+sub root_feed_do
+{
+    my ($text, @args) = @_;
+    require IPC::Open3;
+    my ($in, $fh, $out);
+    my $pid = eval { IPC::Open3::open3($in, $fh, undef, '/usr/bin/sudo', '-n', $ROOT_HELPER, @args) };
+    return (0, "the root helper did not start: $@") unless $pid;
+    print $in $text;
+    close $in;
+    { local $/; $out = <$fh> // ''; }
+    close $fh;
+    waitpid($pid, 0);
+    my $ok = $? == 0 ? 1 : 0;
+    chomp $out;
+    return ($ok, $out);
 }
 
 # Mount points, from the kernel (no root needed).

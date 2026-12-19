@@ -1,0 +1,9 @@
+<addon>
+ <name>directory</name>
+ <description>directory_manager</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>realm</type>
+ <icon>fa-sitemap</icon>
+ <program>directory</program>
+</addon>

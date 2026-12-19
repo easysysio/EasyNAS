@@ -716,6 +716,7 @@ EOF
 /easynas/addons/logs.easynas
 /easynas/addons/settings.easynas
 /easynas/addons/wizard.easynas
+/easynas/addons/directory.easynas
 /easynas/lib/EasyNAS.pm
 /easynas/lib/EasyNAS/Controller/disk.pm
 /easynas/lib/EasyNAS/Controller/easynas.pm
@@ -733,6 +734,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/power.pm
 /easynas/lib/EasyNAS/Controller/notice.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
+/easynas/lib/EasyNAS/Controller/directory.pm
 /easynas/templates/layouts
 /easynas/templates/easynas/disk*
 /easynas/templates/easynas/filesystem*
@@ -748,6 +750,7 @@ EOF
 /easynas/templates/easynas/login*
 /easynas/templates/easynas/power*
 /easynas/templates/easynas/wizard.html.ep
+/easynas/templates/easynas/directory.html.ep
 /easynas/startup
 /easynas/lang/en-en/iso.txt
 /easynas/lang/en-en/lang_english_easynas.pl
