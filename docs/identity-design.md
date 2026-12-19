@@ -59,7 +59,28 @@ and local accounts work whether or not the domain answers.
 that name (`winbind use default domain`), while the file system's lookup takes the
 local one.
 
-**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC (the user has one); 2. join, leave, status and re-apply at boot in the
+**Spike result (2026-12-19, Samba DC lab.test, EasyNAS 2.2.99-255): 25/25 pass.**
+
+- Join, trust, DNS through NetworkManager, outside names: fine. Ids are
+  1000000 + RID (alice 1011448, Domain Users 1000513), root stays local.
+- Samba: a domain user writes to a `@group` share and the file gets that group;
+  a user outside the group and a wrong password are refused. A group with a
+  space works as `@domain_users`, as its SID, and as `@"LAB\Domain Users"`:
+  the real code writes the SID (it never changes when a group is renamed).
+- SFTP through a PAM file limited to the domain range: domain user in, wrong
+  password and local account refused.
+- **A local account no longer signs in by its plain name** once joined (smbclient
+  sends the domain's name); `HOST\name` works. Still to try from a Windows PC
+  that is not in the domain. If it holds there too, joining breaks every local
+  user's mapped drive, so the join page must say so (or a username map fixes it).
+- `net ads join` reads the password from the descriptor more than once and
+  logs "empty password" after the first read; the join still works. The root
+  helper should pass it another way (`PASSWD` in the environment, never on the
+  command line).
+- "dos charset 'CP850' unavailable": harmless; set `dos charset = ASCII` in the
+  include to quiet it.
+
+**Order:** 1. `tools/ad-member-spike.sh` against a Samba DC (done, above); 2. join, leave, status and re-apply at boot in the
 root helper, and the Directory page; 3. Users, Groups, volume owners, web sign-in
 and file manager; 4. Samba and SSH; 5. NFS, RADIUS, FTP with TLS.
 
