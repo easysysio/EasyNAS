@@ -70,9 +70,14 @@ local one.
 - SFTP through a PAM file limited to the domain range: domain user in, wrong
   password and local account refused.
 - **A local account no longer signs in by its plain name** once joined (smbclient
-  sends the domain's name); `HOST\name` works. Still to try from a Windows PC
-  that is not in the domain. If it holds there too, joining breaks every local
-  user's mapped drive, so the join page must say so (or a username map fixes it).
+  sends the domain's name); `HOST\name` works. Same from a Mac outside the
+  domain: plain name refused, `EASYNAS\adspike-local` connects. This is how a
+  Samba member works (the setting that fell back to local accounts, `auth
+  methods`, is gone). **Plan:** the join page lists the local users with
+  Samba access and warns that they connect as `HOST\name` afterwards; the Users
+  page shows local accounts as `HOST\name` while joined; the docs show how to
+  type it on Windows and macOS; the advice is domain accounts for people, local
+  ones for special cases.
 - `net ads join` reads the password from the descriptor more than once and
   logs "empty password" after the first read; the join still works. The root
   helper should pass it another way (`PASSWD` in the environment, never on the
