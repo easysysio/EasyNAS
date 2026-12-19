@@ -1494,6 +1494,37 @@ is $rc, 1, 'the stable repo could not be added: 1';
 unlike $calls, qr/removerepo EasyNAS_Beta/, '...the testing one is kept';
 unlink "$d/zst", "$d/lr";
 
+# ===================== the clock: NTP (chrony) =====================
+my $pool = "$r/etc/chrony.d/pool.conf";
+put("$d/bin/chronyc", "#!/bin/sh\necho \"chronyc \$*\" >> $d/calls\ncat $d/tracking 2>/dev/null\n");
+chmod 0755, "$d/bin/chronyc";
+($rc, $calls) = run(qw(system ntp on time.example.com 192.168.7.11 2.opensuse.pool.ntp.org));
+is $rc, 0, 'ntp on with three servers';
+is slurp($pool), "# EasyNAS: the time servers chosen on the Settings page\nserver time.example.com iburst\nserver 192.168.7.11 iburst\npool 2.opensuse.pool.ntp.org iburst\n",
+   '...in /etc/chrony.d/pool.conf, in place of openSUSE\'s (a pool as a pool)';
+like $calls, qr/^enable chronyd\.service\nrestart chronyd\.service$/m, '...chrony enabled and restarted';
+($rc) = run(qw(system ntp on));
+is $rc, 0, 'ntp on, no servers';
+ok !-e $pool, '...back to openSUSE\'s pool';
+($rc, $calls) = run(qw(system ntp off));
+is $calls, "disable --now chronyd.service\n", 'ntp off: chrony stopped';
+for my $bad ([qw(system ntp on -x)], [qw(system ntp on time;reboot)], [qw(system ntp on a b c d)],
+             [qw(system ntp on), 'two words'], [qw(system ntp off now)], [qw(system ntp bogus)]) {
+  ($rc, $calls) = run(@$bad);
+  is $rc, 2, "refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+put("$d/tracking", "Reference ID    : C3BD8CFA (195.189.140.250)\nStratum         : 3\nLeap status     : Normal\n");
+($rc, my $nout) = out_of(qw(system ntp status));
+is $nout, "on=yes\nservers=default\nsynced=yes\nsource=195.189.140.250\n", 'ntp status: on, in sync, its source';
+put("$d/tracking", "Reference ID    : 7F7F0101 ()\nLeap status     : Not synchronised\n");
+($rc, $nout) = out_of(qw(system ntp status));
+like $nout, qr/^synced=no$/m, 'ntp status: not in sync';
+put("$d/fail", '');
+($rc, $nout) = out_of(qw(system ntp status));
+is $nout, "on=no\nservers=default\n", 'ntp status: chrony off';
+unlink "$d/fail", "$d/tracking";
+
 # ===================== directory (Active Directory) =====================
 put("$d/bin/net", <<"SH");
 #!/bin/sh
@@ -1586,6 +1617,8 @@ like slurp("$r/etc/nsswitch.conf"), qr/^group:   compat \[SUCCESS=merge\] system
 like slurp("$r/etc/nsswitch.conf"), qr/^hosts:   files dns$/m, '...hosts untouched';
 like $calls, qr/^enable winbind\.service$/m, '...winbind enabled';
 like $calls, qr/^restart winbind\.service smb\.service$/m, '...and started with Samba';
+like slurp($pool), qr/^server 192\.168\.7\.11 iburst$/m, '...the clock follows the controller';
+like $calls, qr/^restart chronyd\.service$/m, '...chrony restarted';
 
 ($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));
 is $rc, 2, 'a second join is refused';
@@ -1627,6 +1660,7 @@ ok !-e $nm, '...DNS back to the network\'s';
 unlike slurp("$r/etc/samba/smb.conf"), qr/include/, '...no include';
 unlike slurp("$r/etc/nsswitch.conf"), qr/winbind/, '...no winbind';
 like $calls, qr/^disable --now winbind\.service$/m, '...winbind stopped';
+ok !-e $pool, '...the clock back to openSUSE\'s pool';
 ($rc, $out, $calls) = out_of(qw(directory status));
 is $out, "joined=no\n", 'status: not joined';
 ($rc) = run(qw(directory leave -));

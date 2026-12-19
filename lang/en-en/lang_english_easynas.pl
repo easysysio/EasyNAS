@@ -1029,3 +1029,17 @@ $TEXT{'dir_joined'} = "This NAS is now a member of %s. Add the domain's users an
 $TEXT{'dir_join_failed'} = "The join failed.";
 $TEXT{'dir_left'} = "This NAS has left the domain.";
 $TEXT{'dir_leave_failed'} = "Leaving the domain failed.";
+
+# Settings > Date/Time: the clock set automatically (NTP)
+$TEXT{'settings_ntp'} = "Set the clock automatically (NTP)";
+$TEXT{'settings_ntp_servers'} = "Time servers";
+$TEXT{'settings_ntp_help'} = "Up to three names or addresses, separated by spaces. Leave it empty for openSUSE's public time servers. When the clock is not set automatically, set the date and time by hand below.";
+$TEXT{'settings_ntp_synced'} = "In sync";
+$TEXT{'settings_ntp_source'} = "with %s";
+$TEXT{'settings_ntp_not_synced'} = "Set automatically, not in sync yet";
+$TEXT{'settings_ntp_manual'} = "Set by hand";
+$TEXT{'settings_ntp_domain'} = "The clock follows the domain controller, since a domain refuses a member whose clock is more than 5 minutes off. It goes back to openSUSE's servers when the NAS leaves the domain.";
+$TEXT{'settings_ntp_on'} = "The clock is set automatically now.";
+$TEXT{'settings_ntp_off'} = "The clock is set by hand now.";
+$TEXT{'settings_ntp_bad'} = "Up to three time servers, each a name like time.example.com or an address like 192.168.1.10.";
+$TEXT{'settings_ntp_failed'} = "The time setting was not changed.";

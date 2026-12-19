@@ -112,7 +112,8 @@ get '/settings_page' => sub {
   our %TEXT;
   $c->stash(addon => {}, TEXT => \%TEXT, hostname => 'nas', port => 1443, snapshots => '',
             today => '2026-11-22', now => '10:00', cert_info => '', result => '', msg => '',
-            repos => [@repos], channel => $c->param('ch'), channels => {});
+            repos => [@repos], channel => $c->param('ch'), channels => {},
+            ntp => { map { split /=/, $_, 2 } split /,/, ($c->param('ntp') // '') });
   $c->render(template => 'easynas/settings');
 };
 
@@ -129,6 +130,23 @@ like $t->tx->res->dom->at('#tabs-4 form')->attr('onsubmit'),
   qr/confirm\("Testing builds are previews[^"]*"\)/, 'testing confirm is a JS string';
 $t->get_ok('/settings_page?ch=stable')
   ->element_exists('#tabs-4 input[name=channel][value=stable][checked]');
+
+# The clock: set automatically (NTP), or by hand
+$t->get_ok('/settings_page?ch=stable&ntp=on=yes,servers=default,synced=yes,source=195.189.140.250')
+  ->element_exists('#ntp-form input[name=action][value=setntp]')
+  ->element_exists('#ntp-form input[name=ntp][checked]')
+  ->element_exists('#ntp-form input[name=servers][value=""]')
+  ->element_exists('#ntp-status .label-success')
+  ->element_exists_not('#date-form', 'no setting by hand while NTP is on')
+  ->element_exists_not('#ntp-domain');
+$t->get_ok('/settings_page?ch=stable&ntp=on=yes,servers=192.168.7.11,synced=no,domain=yes')
+  ->element_exists('#ntp-form input[name=servers][value="192.168.7.11"]')
+  ->element_exists('#ntp-status .label-warning')
+  ->element_exists('#ntp-domain');
+$t->get_ok('/settings_page?ch=stable&ntp=on=no,servers=default')
+  ->element_exists_not('#ntp-form input[name=ntp][checked]')
+  ->element_exists('#ntp-status .label-default')
+  ->element_exists('#date-form input[name=action][value=setdate]');
 
 # --- switching channels, through the page, with zypper mocked -------------
 # Every system() the controller makes is recorded, and answered from @RC
@@ -300,11 +318,36 @@ my $L = 'EasyNAS::Controller::Login';
 
   @SYS = ();
   $tp->post_ok('/settings' => form => { action => 'changesettings', port => '8443x; reboot', hostname => 'nas' });
-  is scalar @SYS, 0, 'a port that is not a number changes nothing';
+  is scalar(grep { "@$_" !~ /system ntp status/ } @SYS), 0, 'a port that is not a number changes nothing';
 
   @SYS = ();
   $tp->post_ok('/settings' => form => { action => 'changesettings', port => '8443', hostname => 'nas;reboot' });
-  is scalar @SYS, 0, 'a host name that is not one changes nothing';
+  is scalar(grep { "@$_" !~ /system ntp status/ } @SYS), 0, 'a host name that is not one changes nothing';
+}
+
+# ===================== the clock: NTP =====================
+{
+  my $tn = Test::Mojo->new;
+  $tn->get_ok('/signin');
+  my $ntp_calls = sub { [map { join ' ', @$_[1 .. $#$_] } grep { "@$_" =~ /^easynas-root system ntp (?:on|off)/ } @SYS] };
+  @SYS = ();
+  $tn->post_ok('/settings' => form => { action => 'setntp', ntp => 1, servers => 'time.example.com, 192.168.7.11' })
+     ->content_like(qr/set automatically now/);
+  is_deeply $ntp_calls->(), ['system ntp on time.example.com 192.168.7.11'], 'NTP on, with the servers given';
+  @SYS = ();
+  $tn->post_ok('/settings' => form => { action => 'setntp', ntp => 1, servers => '' });
+  is_deeply $ntp_calls->(), ['system ntp on'], '...none: openSUSE\'s pool';
+  @SYS = ();
+  $tn->post_ok('/settings' => form => { action => 'setntp' })->content_like(qr/set by hand now/);
+  is_deeply $ntp_calls->(), ['system ntp off'], 'NTP off';
+  for my $bad ('a b c d', 'time;reboot', '-x', 'bad_name.example') {
+    @SYS = ();
+    $tn->post_ok('/settings' => form => { action => 'setntp', ntp => 1, servers => $bad })->content_like(qr/Up to three time servers/);
+    is_deeply $ntp_calls->(), [], "refused: \"$bad\"";
+  }
+  @SYS = ();
+  $tn->get_ok('/settings?action=setntp&ntp=1&servers=evil.example');
+  is_deeply $ntp_calls->(), [], 'a GET never changes it';
 }
 
 # ===================== NAS accounts as administrators =====================

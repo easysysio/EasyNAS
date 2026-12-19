@@ -46,6 +46,11 @@ sub view ($self) {
    setdate($self);
   }
 
+######### setntp #########
+  if (defined $action && $action eq "setntp" && $self->req->method eq "POST") {
+   setntp($self);
+  }
+
 ######### upload_crt #########
   if (defined $action && $action eq "upload_crt") {
    upload_crt($self);
@@ -77,7 +82,10 @@ sub view ($self) {
   my $sc=root_query('snapper-config') // '';
   if ($sc =~ /^NUMBER_LIMIT\s*\|\s*(\S+)/m) { $snapshots=$1; }
   my @repos=repo_list();
+  my (undef, $ntp_out)=root_do('system','ntp','status');
+  my %ntp=map { /^([a-z]+)=(.*)$/ ? ($1 => $2) : () } split /\n/, ($ntp_out // '');
   $self->stash(hostname => $hostname,
+	       ntp => \%ntp,
 	       repos => \@repos,
 	       channel => active_channel(@repos),
 	       channels => \%CHANNEL,
@@ -281,6 +289,32 @@ sub setdate($self) {
  write_log("settings","INFO","date/time was changed");
  $result="success";
  $msg=$TEXT{'settings_date_set'} || "Date and time updated.";
+ return;
+}
+
+######## setntp ########
+# Set the clock automatically (NTP, through chrony) or not. The servers are
+# up to three names or addresses; none means openSUSE's own pool.
+sub setntp($self) {
+ if (!$self->param("ntp")) {
+  my ($ok)=root_do('system','ntp','off');
+  ($result,$msg)=$ok ? ("success",$TEXT{'settings_ntp_off'}) : ("fail",$TEXT{'settings_ntp_failed'});
+  write_log("settings",$ok ? "INFO" : "ERROR","the clock is set by hand".($ok ? "" : ": failed"));
+  return;
+ }
+ my @servers=grep { $_ ne '' } split /[\s,]+/, ($self->param("servers") // '');
+ if (@servers > 3 || grep { !/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/ } @servers) {
+  ($result,$msg)=("fail",$TEXT{'settings_ntp_bad'});
+  return;
+ }
+ my ($ok,$out)=root_do('system','ntp','on',@servers);
+ if (!$ok) {
+  ($result,$msg)=("fail",$TEXT{'settings_ntp_failed'});
+  write_log("settings","ERROR","NTP could not be turned on: ".(($out // '') =~ s/\s+/ /gr));
+  return;
+ }
+ write_log("settings","INFO","the clock is set automatically from ".(@servers ? "@servers" : "openSUSE's pool"));
+ ($result,$msg)=("success",$TEXT{'settings_ntp_on'});
  return;
 }
 

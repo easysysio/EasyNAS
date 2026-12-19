@@ -147,6 +147,7 @@
 #       stdin pass straight through.
 #
 #   easynas-root system date <YYYY-MM-DD> <HH:MM>
+#   easynas-root system ntp on [<server>...]|off|status
 #   easynas-root system snapshots <1-100>
 #   easynas-root system web-port
 #       The Settings page: set the clock (and the hardware clock), how many
@@ -1774,13 +1775,14 @@ sub snap_rollback {
 ########## Settings: clock, snapshots, port ##########
 
 %BIN = (%BIN, setpriv => '/usr/bin/setpriv', perl => '/usr/bin/perl',
-        'files-helper' => '/easynas/lib/EasyNAS/files-helper.pl', date => '/usr/bin/date', hwclock => '/sbin/hwclock', snapper => '/usr/bin/snapper',
+        'files-helper' => '/easynas/lib/EasyNAS/files-helper.pl', date => '/usr/bin/date', hwclock => '/sbin/hwclock', chronyc => '/usr/bin/chronyc', snapper => '/usr/bin/snapper',
         'web-port' => '/easynas/startup/web-port.sh');
 
 sub system_cmd {
   my ($op, @a) = @_;
   $op //= '';
-  refuse("usage: system date|snapshots|web-port ...") unless ($op eq 'date' || $op eq 'snapshots' || $op eq 'web-port') && !grep { !defined } @a;
+  refuse("usage: system date|ntp|snapshots|web-port ...") unless ($op eq 'date' || $op eq 'ntp' || $op eq 'snapshots' || $op eq 'web-port') && !grep { !defined } @a;
+  ntp_cmd(@a) if $op eq 'ntp';
   if ($op eq 'date') {   # date <YYYY-MM-DD> <HH:MM>
     refuse("usage: system date <YYYY-MM-DD> <HH:MM>") unless @a == 2;
     my ($d, $t) = @a;
@@ -1802,6 +1804,66 @@ sub system_cmd {
   }
   refuse("usage: system web-port") if @a;
   run_exec(bin('systemd-run'), '--collect', '--quiet', bin('web-port'), '--apply');
+}
+
+# The clock set automatically: chrony. openSUSE's time servers are in
+# /usr/etc/chrony.d/pool.conf, and a file of the same name in /etc/chrony.d
+# takes its place, so EasyNAS writes only that one (openSUSE's settings stay
+# as they are); without it the clock follows openSUSE's pool again.
+my $NTP_FILE = '/etc/chrony.d/pool.conf';
+my $NTP_UNIT = 'chronyd.service';
+my $NTP_HOST_RE = qr/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*/;
+
+sub ntp_write {   # ntp_write(<why>, <server>...): none = openSUSE's pool
+  my ($why, @servers) = @_;
+  my $f = "$PREFIX$NTP_FILE";
+  if (!@servers) { unlink $f if -f $f; return }
+  my $d = dirname($f);
+  mkdir $d, 0755 unless -d $d;
+  replace_file($f, "# EasyNAS: $why\n" . join('', map { ($_ =~ /\bpool\b/ ? 'pool' : 'server') . " $_ iburst\n" } @servers));
+}
+sub ntp_servers {   # what the file names, and why EasyNAS wrote it
+  my $t = read_config("$PREFIX$NTP_FILE");
+  my ($why) = $t =~ /^# EasyNAS: (.*)$/m;
+  return ($why, $t =~ /^(?:server|pool)\s+(\S+)/mg);
+}
+sub ntp_active { return system({ $SYSTEMCTL } $SYSTEMCTL, 'is-active', '--quiet', $NTP_UNIT) == 0 }
+
+sub ntp_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  if ($op eq 'on') {   # on [<server>...]: up to three, none for openSUSE's pool
+    refuse("usage: system ntp on [<server>...] (three at most)") if @a > 3;
+    for (@a) { refuse("bad time server \"$_\"") unless (ipv4($_) || (length($_) <= 253 && /^$NTP_HOST_RE$/)) && !/^-/ }
+    ntp_write('the time servers chosen on the Settings page', @a);
+    system { $SYSTEMCTL } $SYSTEMCTL, 'enable', $NTP_UNIT;
+    run($SYSTEMCTL, 'restart', $NTP_UNIT);
+    exit 0;
+  }
+  if ($op eq 'off') {
+    refuse("usage: system ntp off") if @a;
+    run_exec($SYSTEMCTL, 'disable', '--now', $NTP_UNIT);
+  }
+  if ($op eq 'status') {
+    refuse("usage: system ntp status") if @a;
+    my ($why, @servers) = ntp_servers();
+    my $on = ntp_active();
+    print "on=", ($on ? 'yes' : 'no'), "\n";
+    print "servers=", (@servers ? join(' ', @servers) : 'default'), "\n";
+    print "domain=yes\n" if defined $why && $why =~ /domain controller/;
+    if ($on && open(my $fh, '-|', bin('chronyc'), '-n', 'tracking')) {
+      my ($ref, $leap);
+      while (<$fh>) {
+        $ref  = $1 if /^Reference ID\s*:\s*\S+\s*\(([^)]*)\)/;
+        $leap = $1 if /^Leap status\s*:\s*(.*?)\s*$/;
+      }
+      close $fh;
+      print "synced=", (defined $leap && $leap ne 'Not synchronised' ? 'yes' : 'no'), "\n";
+      print "source=$ref\n" if defined $ref && $ref =~ /^[0-9A-Za-z.:-]+$/ && $ref ne '127.127.1.1';
+    }
+    exit 0;
+  }
+  refuse("usage: system ntp on [<server>...]|off|status");
 }
 
 # files <uid> <op> <args>...: files-helper.pl on the volumes, as <uid>. It exec's
@@ -2237,6 +2299,12 @@ EOF
       exit 1;
     }
     dir_nss(1);
+    # A domain refuses a member whose clock is 5 minutes off its own: while
+    # the clock is set automatically, it follows the controller.
+    if (ntp_active()) {
+      ntp_write("the domain controller of $realm (easynas-root directory join)", $dc);
+      system { $SYSTEMCTL } $SYSTEMCTL, 'restart', $NTP_UNIT;
+    }
     system { $SYSTEMCTL } $SYSTEMCTL, 'enable', 'winbind.service';
     system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
     print "joined $realm ($d)\n";
@@ -2257,6 +2325,11 @@ EOF
     unlink "$PREFIX$DIR_CONF";
     dir_nss(0);
     dir_nm(undef);
+    my ($why) = ntp_servers();
+    if (defined $why && $why =~ /domain controller/) {   # the clock: back to openSUSE's pool
+      ntp_write('');
+      system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', $NTP_UNIT;
+    }
     system { $SYSTEMCTL } $SYSTEMCTL, 'disable', '--now', 'winbind.service';
     system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', 'smb.service';
     print "left $realm\n";
