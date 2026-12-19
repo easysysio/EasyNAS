@@ -59,7 +59,7 @@ and local accounts work whether or not the domain answers.
 that name (`winbind use default domain`), while the file system's lookup takes the
 local one.
 
-**Spike result (2026-12-19, Samba DC lab.test, EasyNAS 2.2.99-255): 25/25 pass.**
+**Spike result (2026-12-19, Samba DC lab.test, EasyNAS 2.2.99-255): 25/25 pass, and 24/24 after a reboot.**
 
 - Join, trust, DNS through NetworkManager, outside names: fine. Ids are
   1000000 + RID (alice 1011448, Domain Users 1000513), root stays local.
