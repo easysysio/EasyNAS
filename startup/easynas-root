@@ -153,6 +153,18 @@
 #       upgrade snapshots snapper keeps, and apply the web interface's port
 #       (web-port.sh, in its own unit: it restarts the web interface).
 #
+#   easynas-root directory check <controller address> <domain>
+#   easynas-root directory join <controller address> <domain> <admin>   (password on stdin)
+#   easynas-root directory leave <admin>|-        (password on stdin, unless -)
+#   easynas-root directory status|apply
+#       Membership of an Active Directory domain, through winbind. check says
+#       what would stop a join (the controller, the domain's name, the host
+#       name's length, the clock). The settings are their own file, included
+#       in smb.conf's [global]; the admin's password reaches net in its
+#       environment, never as an argument. leave - drops this NAS's settings
+#       without the domain (when the controller is gone). apply, at boot, puts
+#       back what an update may have dropped.
+#
 #   easynas-root query <what> ...
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
 #       subvolumes, device-stats, status <balance|scrub|replace>, smart-scan,
@@ -2041,6 +2053,255 @@ sub reset_cmd {
   exit 0;
 }
 
+########## directory (Active Directory member) ##########
+
+# The NAS joins an existing AD domain as a member, through winbind (see
+# docs/identity-design.md section 0). Its settings are a file of their own,
+# included at the end of smb.conf's [global], so the shares and the other
+# settings are never rewritten; DNS goes to the domain controller through
+# NetworkManager's global DNS. A domain account's id is 1000000 + its RID.
+%BIN = (%BIN, net => '/usr/bin/net', wbinfo => '/usr/bin/wbinfo');
+my $DIR_CONF  = '/etc/samba/easynas-directory.conf';
+my $DIR_NM    = '/etc/NetworkManager/conf.d/90-easynas-directory.conf';
+my $DIR_LOW   = 1000000;
+my $REALM_RE  = qr/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+/;
+my $NETBIOS_RE = qr/[A-Za-z0-9][A-Za-z0-9._-]{0,14}/;
+my $ADMIN_RE  = qr/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/;
+
+sub dir_settings {   # (realm, domain, dc) of the domain this NAS is in, or ()
+  my $t = read_config("$PREFIX$DIR_CONF");
+  my ($realm) = $t =~ /^realm = ($REALM_RE)$/m;
+  my ($domain) = $t =~ /^workgroup = ($NETBIOS_RE)$/m;
+  my ($dc) = $t =~ /^# dc = (\S+)$/m;
+  return () unless defined $realm && defined $domain && $t =~ /^security = ads$/m;
+  return ($realm, $domain, ipv4($dc) ? $dc : undef);
+}
+
+# What the domain controller at $dc says about itself (no password needed).
+sub dir_lookup {
+  my ($dc) = @_;
+  open(my $fh, '-|', bin('net'), 'ads', 'lookup', '-S', $dc) or return;
+  my %l;
+  while (<$fh>) {
+    $l{domain}  = $1 if /^\s*Pre-Win2k Domain:\s*(\S+)\s*$/;
+    $l{realm}   = uc $1 if /^\s*Domain:\s*(\S+)\s*$/;
+    $l{dc_name} = $1 if /^\s*Domain Controller:\s*(\S+)\s*$/;
+  }
+  close $fh;
+  return unless defined $l{domain} && $l{domain} =~ /^$NETBIOS_RE$/ && defined $l{realm} && $l{realm} =~ /^$REALM_RE$/;
+  return \%l;
+}
+
+sub dir_clock {   # seconds between this clock and the controller's, or undef
+  my ($dc) = @_;
+  open(my $fh, '-|', bin('net'), 'ads', 'info', '-S', $dc) or return;
+  my $off;
+  while (<$fh>) { $off = $1 if /^\s*Time offset:\s*(-?\d+)/ }
+  close $fh;
+  return $off;
+}
+
+sub dir_host {   # this NAS's short name, as the domain will know it
+  my ($h) = read_config("$PREFIX/etc/hostname") =~ /^\s*([^\s.]+)/;
+  return $h // '';
+}
+
+# Everything that stops a join, checked before anything changes.
+sub dir_problems {
+  my ($dc, $realm) = @_;
+  my @p;
+  my $l = dir_lookup($dc);
+  return (undef, "no domain controller answers at $dc") unless $l;
+  push @p, "the controller at $dc is in $l->{realm}, not $realm" if $l->{realm} ne $realm;
+  my $h = dir_host();
+  push @p, "the host name \"$h\" is longer than 15 characters (a domain allows no more)" if length($h) > 15;
+  push @p, "the host name is not set" if $h eq '';
+  my $off = dir_clock($dc);
+  push @p, "the clock could not be compared with the controller's" unless defined $off;
+  push @p, "the clock is $off seconds off the controller's (no more than 300 may be)" if defined $off && abs($off) > 300;
+  return ($l, @p);
+}
+
+sub dir_args {
+  my ($dc, $realm) = @_;
+  refuse("bad domain controller address") unless ipv4($dc);
+  refuse("bad domain name") unless defined $realm && length($realm) <= 253 && $realm =~ /^$REALM_RE$/;
+  return ($dc, uc $realm);
+}
+
+# smb.conf with the include line at the end of [global] (before the first
+# share), or without it.
+sub dir_smb_include {
+  my ($t, $on) = @_;
+  my $line = "\tinclude = $DIR_CONF\n";
+  $t =~ s/^[ \t]*include = \Q$DIR_CONF\E[ \t]*\n//mg;
+  return $t unless $on;
+  my @l = split /^/, $t;
+  my ($g, $last);
+  for my $i (0 .. $#l) {
+    if ($l[$i] =~ /^\s*\[global\]\s*$/i) { $g = 1; $last = $i; next }
+    $g = 0 if $l[$i] =~ /^\s*\[/;
+    $last = $i if $g && $l[$i] !~ /^\s*(?:[#;].*)?$/;
+  }
+  return defined $last ? join('', @l[0 .. $last], $line, @l[$last + 1 .. $#l]) : "[global]\n$line$t";
+}
+
+# nsswitch.conf with winbind at the end of passwd and group, or without it.
+sub dir_nss {
+  my ($on) = @_;
+  my $f = "$PREFIX/etc/nsswitch.conf";
+  my $t = read_config($f);
+  $t = read_config("$PREFIX/usr/etc/nsswitch.conf") if $t eq '';
+  my $n = $t;
+  $n =~ s/^((?:passwd|group):.*?)[ \t]+winbind\b([^\n]*)$/$1$2/mg;
+  $n =~ s/^((?:passwd|group):.*?)[ \t]*$/$1 winbind/mg if $on;
+  replace_file($f, $n) if $n ne $t || !-e $f;
+}
+
+sub dir_nm {   # DNS through the controller, or back to the network's own
+  my ($dc, $realm) = @_;
+  my $f = "$PREFIX$DIR_NM";
+  if (defined $dc) {
+    my $d = dirname($f);
+    mkdir $d, 0755 unless -d $d;
+    replace_file($f, "# EasyNAS: names through the domain controller (easynas-root directory)\n"
+                   . "[global-dns]\nsearches=" . lc($realm) . "\n\n[global-dns-domain-*]\nservers=$dc\n");
+  } else {
+    unlink $f if -f $f;
+  }
+  system { $SYSTEMCTL } $SYSTEMCTL, 'reload', 'NetworkManager.service';
+}
+
+# The admin's password goes to net in its environment, never as an argument.
+sub dir_net {
+  my ($admin, $pass, @args) = @_;
+  local $ENV{PASSWD} = $pass;
+  my $rc = system { bin('net') } bin('net'), @args, '-U', $admin;
+  return $rc == 0;
+}
+
+sub directory_cmd {
+  my ($op, @a) = @_;
+  $op //= '';
+  my $smb = "$PREFIX/etc/samba/smb.conf";
+
+  if ($op eq 'check') {
+    refuse("usage: directory check <controller address> <domain>") unless @a == 2;
+    my ($dc, $realm) = dir_args(@a);
+    my ($l, @p) = dir_problems($dc, $realm);
+    if ($l) { print "domain=$l->{domain}\nrealm=$l->{realm}\n"; print "controller=$l->{dc_name}\n" if defined $l->{dc_name} }
+    print "host=", dir_host(), "\n";
+    print "problem=$_\n" for @p;
+    exit(@p ? 1 : 0);
+  }
+
+  if ($op eq 'join') {
+    refuse("usage: directory join <controller address> <domain> <admin>") unless @a == 3;
+    my ($dc, $realm) = dir_args(@a[0, 1]);
+    my $admin = $a[2];
+    refuse("bad admin name") unless $admin =~ /^$ADMIN_RE$/;
+    my @in = dir_settings();
+    refuse("this NAS is in a domain already: leave it first") if @in;
+    refuse("Samba is not installed (the Samba add-on)") unless -x bin('net') && -f $smb;
+    my $pass = password_in();
+    my ($l, @p) = dir_problems($dc, $realm);
+    if (@p) { print STDERR "easynas-root: $_\n" for @p; exit 1 }
+    my $d = $l->{domain};
+    replace_file("$PREFIX$DIR_CONF", <<"EOF");
+# EasyNAS: this NAS is a member of $realm (easynas-root directory join)
+# dc = $dc
+security = ads
+realm = $realm
+workgroup = $d
+dos charset = ASCII
+idmap config * : backend = tdb
+idmap config * : range = 900000-999999
+idmap config $d : backend = rid
+idmap config $d : range = $DIR_LOW-999999999
+winbind use default domain = yes
+winbind normalize names = yes
+winbind enum users = no
+winbind enum groups = no
+winbind offline logon = yes
+template homedir = /mnt
+template shell = /bin/bash
+EOF
+    my $before = read_config($smb);
+    replace_file($smb, dir_smb_include($before, 1));
+    dir_nm($dc, $realm);
+    unless (dir_net($admin, $pass, 'ads', 'join')) {
+      replace_file($smb, dir_smb_include(read_config($smb), 0));
+      unlink "$PREFIX$DIR_CONF";
+      dir_nm(undef);
+      print STDERR "easynas-root: the join failed (the admin's name or password, or the controller refused it)\n";
+      exit 1;
+    }
+    dir_nss(1);
+    system { $SYSTEMCTL } $SYSTEMCTL, 'enable', 'winbind.service';
+    system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
+    print "joined $realm ($d)\n";
+    exit 0;
+  }
+
+  if ($op eq 'leave') {
+    # leave <admin>: the computer account is removed from the domain too
+    # (password on stdin); leave -: only this NAS's settings (the domain is gone)
+    refuse("usage: directory leave <admin>|-") unless @a == 1 && ($a[0] eq '-' || $a[0] =~ /^$ADMIN_RE$/);
+    my ($realm) = dir_settings() or refuse("this NAS is not in a domain");
+    if ($a[0] ne '-') {
+      my $pass = password_in();
+      dir_net($a[0], $pass, 'ads', 'leave')
+        or do { print STDERR "easynas-root: the domain did not remove this NAS (nothing was changed)\n"; exit 1 };
+    }
+    replace_file($smb, dir_smb_include(read_config($smb), 0)) if -f $smb;
+    unlink "$PREFIX$DIR_CONF";
+    dir_nss(0);
+    dir_nm(undef);
+    system { $SYSTEMCTL } $SYSTEMCTL, 'disable', '--now', 'winbind.service';
+    system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', 'smb.service';
+    print "left $realm\n";
+    exit 0;
+  }
+
+  if ($op eq 'status') {
+    refuse("usage: directory status") if @a;
+    my ($realm, $domain, $dc) = dir_settings();
+    unless (defined $realm) { print "joined=no\n"; exit 0 }
+    print "joined=yes\nrealm=$realm\ndomain=$domain\n";
+    print "controller=$dc\n" if defined $dc;
+    my $quiet = sub { my $pid = fork() // return 0;
+                      if (!$pid) { open(STDOUT, '>', '/dev/null'); open(STDERR, '>', '/dev/null'); exec { $_[0] } @_; exit 127 }
+                      waitpid($pid, 0); return $? == 0 };
+    print "trust=", ($quiet->(bin('wbinfo'), '-t') ? 'ok' : 'failed'), "\n";
+    print "controller_answers=", ($quiet->(bin('wbinfo'), '--ping-dc') ? 'yes' : 'no'), "\n";
+    exit 0;
+  }
+
+  if ($op eq 'apply') {
+    # At boot: put back what an update may have dropped (the include line,
+    # winbind in nsswitch.conf, the DNS setting).
+    refuse("usage: directory apply") if @a;
+    my ($realm, $domain, $dc) = dir_settings();
+    exit 0 unless defined $realm;
+    my @fixed;
+    if (-f $smb) {
+      my $t = read_config($smb);
+      my $n = dir_smb_include($t, 1);
+      if ($n ne $t && $t !~ /^[ \t]*include = \Q$DIR_CONF\E[ \t]*$/m) { replace_file($smb, $n); push @fixed, 'smb.conf' }
+    }
+    my $nss = read_config("$PREFIX/etc/nsswitch.conf");
+    unless ($nss =~ /^passwd:.*\bwinbind\b/m && $nss =~ /^group:.*\bwinbind\b/m) { dir_nss(1); push @fixed, 'nsswitch.conf' }
+    if (defined $dc && !-f "$PREFIX$DIR_NM") { dir_nm($dc, $realm); push @fixed, 'DNS' }
+    if (@fixed) {
+      system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
+      print "put back: @fixed\n";
+    }
+    exit 0;
+  }
+
+  refuse("usage: directory check|join|leave|status|apply ...");
+}
+
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);
 
 # No argument has a line break in it: Perl's $ matches before a trailing
@@ -2089,5 +2350,6 @@ if ($cmd eq 'files')        { files_cmd(splice(@ARGV)) }
 if ($cmd eq 'root-password') { my @a = splice(@ARGV, 0, 1); root_password_cmd(@a) }
 if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
 if ($cmd eq 'reset')        { my @a = splice(@ARGV, 0, 1); reset_cmd(@a) }
+if ($cmd eq 'directory')    { directory_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory ...");

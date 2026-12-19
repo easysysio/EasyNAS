@@ -68,8 +68,9 @@ Provides:       easynas(cloudbackup-helper) = 1
 # snapshots, and those taken by hand), and vol delete deletes a volume's snapshots; fs quota, vol
 # limit and query qgroups (volume size limits); sizes, and smb.conf's dfree
 # command (a share's size is its volume's limit); snap rollback; Time
-# Machine shares (vfs fruit) in smb.conf
-Provides:       easynas(root-helper) = 18
+# Machine shares (vfs fruit) in smb.conf; 19: directory (membership of an
+# Active Directory domain)
+Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. These are the releases of each
@@ -348,6 +349,21 @@ Type=oneshot
 ExecStart=/easynas/startup/easynas-root sizes
 SyslogLevel=warning
 LogLevelMax=warning
+EOF
+
+# A domain member's settings (easynas-root directory apply): at boot, put back
+# what an update may have dropped. Does nothing when the NAS is in no domain.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-directory.service << 'EOF'
+[Unit]
+Description=EasyNAS Active Directory membership settings
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/easynas-root directory apply
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
@@ -678,6 +694,7 @@ EOF
 /usr/lib/systemd/system/easynas-snapshot.timer
 /usr/lib/systemd/system/easynas-sizes.service
 /usr/lib/systemd/system/easynas-sizes.timer
+/usr/lib/systemd/system/easynas-directory.service
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -746,7 +763,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer easynas-directory.service
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was

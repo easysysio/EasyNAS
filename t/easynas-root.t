@@ -1494,6 +1494,152 @@ is $rc, 1, 'the stable repo could not be added: 1';
 unlike $calls, qr/removerepo EasyNAS_Beta/, '...the testing one is kept';
 unlink "$d/zst", "$d/lr";
 
+# ===================== directory (Active Directory) =====================
+put("$d/bin/net", <<"SH");
+#!/bin/sh
+echo "net \$*" >> $d/calls
+case "\$1 \$2" in
+  "ads lookup") [ -f $d/ad-lookup ] && cat $d/ad-lookup && exit 0; exit 1 ;;
+  "ads info")   [ -f $d/ad-info ] && cat $d/ad-info; exit 0 ;;
+  "ads join"|"ads leave")
+    [ -e $d/fail-net ] && exit 1
+    [ "\$PASSWD" = "Dom-P4ss!" ] || exit 1
+    echo "net got the password" >> $d/calls ;;
+esac
+exit 0
+SH
+put("$d/bin/wbinfo", "#!/bin/sh\n[ -e $d/fail-wbinfo ] && exit 1\nexit 0\n");
+chmod 0755, "$d/bin/net", "$d/bin/wbinfo";
+mkdir $_ for "$r/etc/NetworkManager", "$r/usr", "$r/usr/etc";
+put("$r/usr/etc/nsswitch.conf", "passwd:  compat systemd\ngroup:   compat [SUCCESS=merge] systemd\nhosts:   files dns\n");
+unlink "$r/etc/nsswitch.conf";
+put("$r/etc/hostname", "easynas\n");
+my $smb_before = "[global]\n\tworkgroup = WORKGROUP\n\tsecurity = user\n\n[media]\n\tpath = /mnt/data/vol\n";
+put("$r/etc/samba/smb.conf", $smb_before);
+put("$d/ad-lookup", "Forest: lab.test\nDomain: lab.test\nDomain Controller: testdc.lab.test\nPre-Win2k Domain: LAB\n");
+put("$d/ad-info", "LDAP server: 192.168.7.11\nServer time: Sat, 19 Dec 2026 16:11:00 UTC\nTime offset: 2\n");
+my $dirconf = "$r/etc/samba/easynas-directory.conf";
+my $nm = "$r/etc/NetworkManager/conf.d/90-easynas-directory.conf";
+
+
+my $out;
+($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
+is $rc, 0, 'directory check: all fine';
+like $out, qr/^domain=LAB$/m, '...the domain\'s short name';
+like $out, qr/^realm=LAB\.TEST$/m, '...the realm, upper case';
+like $calls, qr/^net ads lookup -S 192\.168\.7\.11$/m, '...asked the controller';
+($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 other.test));
+is $rc, 1, 'check: another domain at that address';
+like $out, qr/^problem=.*LAB\.TEST, not OTHER\.TEST/m, '...says so';
+put("$d/ad-info", "Time offset: -400\n");
+($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
+like $out, qr/^problem=the clock is -400 seconds off/m, 'check: the clock too far off';
+put("$d/ad-info", "Time offset: 2\n");
+put("$r/etc/hostname", "a-very-long-hostname\n");
+($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
+like $out, qr/^problem=the host name "a-very-long-hostname" is longer than 15/m, 'check: a host name over 15 characters';
+put("$r/etc/hostname", "easynas\n");
+unlink "$d/ad-lookup";
+($rc, $out, $calls) = out_of(qw(directory check 192.168.7.11 lab.test));
+like $out, qr/^problem=no domain controller answers at 192\.168\.7\.11$/m, 'check: nothing answers';
+put("$d/ad-lookup", "Forest: lab.test\nDomain: lab.test\nDomain Controller: testdc.lab.test\nPre-Win2k Domain: LAB\n");
+
+for my $bad ([qw(directory check 192.168.7.300 lab.test)], [qw(directory check 192.168.7.11 -lab.test)],
+             [qw(directory check 192.168.7.11 lab)], [qw(directory check 192.168.7.11)],
+             [qw(directory join 192.168.7.11 lab.test admin%pw)], [qw(directory join 192.168.7.11 lab.test -U)],
+             [qw(directory leave)], [qw(directory status now)], [qw(directory bogus)]) {
+  ($rc, $calls) = run(@$bad);
+  is $rc, 2, "refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+
+# a failed join leaves nothing behind
+unlink "$d/calls";
+($rc, my $err) = feed("wrong\n", qw(directory join 192.168.7.11 lab.test Administrator));
+is $rc, 1, 'join with a wrong password fails';
+like $err, qr/the join failed/, '...says so';
+is slurp("$r/etc/samba/smb.conf"), $smb_before, '...smb.conf as it was';
+ok !-e $dirconf, '...no settings file';
+ok !-e $nm, '...no DNS setting';
+
+unlink "$d/calls";
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));
+$calls = slurp("$d/calls");
+is $rc, 0, 'join' or diag $err;
+like $calls, qr/^net ads join -U Administrator$/m, '...net ads join as the admin';
+like $calls, qr/^net got the password$/m, '...the password in its environment';
+unlike $calls, qr/P4ss/, '...never as an argument';
+my $conf = slurp($dirconf);
+like $conf, qr/^security = ads$/m, '...a domain member';
+like $conf, qr/^realm = LAB\.TEST$/m, '...of LAB.TEST';
+like $conf, qr/^idmap config LAB : backend = rid$/m, '...ids from the RID';
+like $conf, qr/^idmap config LAB : range = 1000000-999999999$/m, '...from 1000000';
+like $conf, qr/^winbind enum users = no$/m, '...domain accounts are not listed';
+like $conf, qr/^# dc = 192\.168\.7\.11$/m, '...the controller noted';
+is slurp("$r/etc/samba/smb.conf"),
+   "[global]\n\tworkgroup = WORKGROUP\n\tsecurity = user\n\tinclude = /etc/samba/easynas-directory.conf\n\n[media]\n\tpath = /mnt/data/vol\n",
+   '...included at the end of [global]; the share untouched';
+like slurp($nm), qr/^servers=192\.168\.7\.11$/m, '...DNS through the controller';
+like slurp($nm), qr/^searches=lab\.test$/m, '...searching the domain';
+like slurp("$r/etc/nsswitch.conf"), qr/^passwd:  compat systemd winbind$/m, '...winbind after the local accounts';
+like slurp("$r/etc/nsswitch.conf"), qr/^group:   compat \[SUCCESS=merge\] systemd winbind$/m, '...and groups';
+like slurp("$r/etc/nsswitch.conf"), qr/^hosts:   files dns$/m, '...hosts untouched';
+like $calls, qr/^enable winbind\.service$/m, '...winbind enabled';
+like $calls, qr/^restart winbind\.service smb\.service$/m, '...and started with Samba';
+
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));
+is $rc, 2, 'a second join is refused';
+
+($rc, $out, $calls) = out_of(qw(directory status));
+like $out, qr/^joined=yes\nrealm=LAB\.TEST\ndomain=LAB\ncontroller=192\.168\.7\.11\ntrust=ok\ncontroller_answers=yes$/m, 'status: joined, trusted';
+put("$d/fail-wbinfo", '');
+($rc, $out, $calls) = out_of(qw(directory status));
+like $out, qr/^trust=failed$/m, 'status: the trust broken';
+unlink "$d/fail-wbinfo";
+
+# apply puts back what an update dropped
+put("$r/etc/samba/smb.conf", $smb_before);
+put("$r/etc/nsswitch.conf", "passwd:  compat systemd\ngroup:   compat systemd\n");
+unlink $nm;
+($rc, $out, $calls) = out_of(qw(directory apply));
+is $rc, 0, 'apply';
+like $out, qr/^put back: smb\.conf nsswitch\.conf DNS$/m, '...all three';
+like slurp("$r/etc/samba/smb.conf"), qr/^\tinclude = \/etc\/samba\/easynas-directory\.conf$/m, '...the include';
+like slurp("$r/etc/nsswitch.conf"), qr/^group:   compat systemd winbind$/m, '...winbind';
+ok -e $nm, '...the DNS setting';
+($rc, $out, $calls) = out_of(qw(directory apply));
+is $out, '', 'apply again: nothing to do';
+is $calls, '', '...nothing restarted';
+
+# leave
+put("$d/fail-net", '');
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory leave Administrator));
+is $rc, 1, 'leave: the domain refuses';
+ok -e $dirconf, '...nothing changed';
+unlink "$d/fail-net";
+unlink "$d/calls";
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory leave Administrator));
+$calls = slurp("$d/calls");
+is $rc, 0, 'leave' or diag $err;
+like $calls, qr/^net ads leave -U Administrator$/m, '...net ads leave';
+ok !-e $dirconf, '...settings gone';
+ok !-e $nm, '...DNS back to the network\'s';
+unlike slurp("$r/etc/samba/smb.conf"), qr/include/, '...no include';
+unlike slurp("$r/etc/nsswitch.conf"), qr/winbind/, '...no winbind';
+like $calls, qr/^disable --now winbind\.service$/m, '...winbind stopped';
+($rc, $out, $calls) = out_of(qw(directory status));
+is $out, "joined=no\n", 'status: not joined';
+($rc) = run(qw(directory leave -));
+is $rc, 2, 'leave when not joined: refused';
+
+# leave - : the controller is gone
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));
+unlink "$d/calls";
+($rc, $calls) = run(qw(directory leave -));
+is $rc, 0, 'leave - (no domain to ask)';
+unlike $calls, qr/^net /m, '...the domain not asked';
+ok !-e $dirconf, '...settings gone';
+
 # Only from the console
 for my $web ('/system.slice/easynas.service', '/system.slice/easynas.service/child') {
   cgroup($web);
