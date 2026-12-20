@@ -76,6 +76,13 @@ unlink $conf;
 run();
 is_deeply port_in_dropin(), ['', 1443], 'no conf: 1443';
 
+put($conf, "EASYNAS_PORT=02000\n");                # leading zero: decimal, not octal
+run();
+is_deeply port_in_dropin(), ['', 2000], 'a leading zero is read as decimal';
+put($conf, "EASYNAS_PORT=0800\n");
+run();
+is_deeply port_in_dropin(), ['', 1443], 'a leading-zero port below 1025 falls back to 1443';
+
 put($conf, "EASYNAS_PORT=8443");                  # no newline at the end
 run();
 is_deeply port_in_dropin(), ['', 8443], 'last line without a newline is read';

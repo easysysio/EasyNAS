@@ -47,13 +47,13 @@ say() { echo "conf-perms: $*" >&2; }
 uid_of() { stat -c %u -- "$1" 2>/dev/null; }
 # The first run is over -- and root says so: easynas can make a .root-owned
 # too, but not one of root's.
-first_done() { [ -f "$MARK" ] && [ ! -L "$MARK" ] && [ "$(uid_of "$MARK")" = 0 ]; }
+first_done() { [[ -f "$MARK" ]] && [[ ! -L "$MARK" ]] && [[ "$(uid_of "$MARK")" = 0 ]]; }
 
 # A directory easynas may make files in, without moving root's.
 shared_dir() {
     local d="$1"
-    if [ -L "$d" ]; then rm -f -- "$d"; fi
-    [ -d "$d" ] || mkdir -p -- "$d" || return 1
+    if [[ -L "$d" ]]; then rm -f -- "$d"; fi
+    [[ -d "$d" ]] || mkdir -p -- "$d" || return 1
     chown root:"$APP_GROUP" -- "$d" && chmod 1775 -- "$d"
 }
 
@@ -69,9 +69,9 @@ aside() {
 # that put it there. Prints nothing; true when $1 is now root's or absent.
 claim() {
     local p="$1"
-    if [ -L "$p" ]; then rm -f -- "$p"; return 0; fi
-    [ -e "$p" ] || return 0
-    if [ "$(uid_of "$p")" != 0 ] && first_done; then
+    if [[ -L "$p" ]]; then rm -f -- "$p"; return 0; fi
+    [[ -e "$p" ]] || return 0
+    if [[ "$(uid_of "$p")" != 0 ]] && first_done; then
         aside "$p"
         return 0
     fi
@@ -88,7 +88,7 @@ root_dir() {
     local d="$1" try
     for try in 1 2 3; do
         claim "$d"
-        if [ -d "$d" ] && [ ! -L "$d" ] && [ "$(uid_of "$d")" = 0 ]; then return 0; fi
+        if [[ -d "$d" ]] && [[ ! -L "$d" ]] && [[ "$(uid_of "$d")" = 0 ]]; then return 0; fi
         mkdir -m 0755 -- "$d" 2>/dev/null && chown root:root -- "$d" && return 0
     done
     say "could not make $d root's"
@@ -100,7 +100,7 @@ root_dir() {
 root_file() {
     local f="$1" t
     claim "$f"
-    if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(uid_of "$f")" = 0 ]; then return 0; fi
+    if [[ -f "$f" ]] && [[ ! -L "$f" ]] && [[ "$(uid_of "$f")" = 0 ]]; then return 0; fi
     t=$(mktemp -- "$(dirname -- "$f")/.$(basename -- "$f").XXXXXX") || return 1
     chmod 0644 -- "$t"
     mv -fT -- "$t" "$f" || { rm -f -- "$t"; say "could not make $f root's"; return 1; }
@@ -109,11 +109,11 @@ root_file() {
 # The web interface's own file: easynas's, if it is a plain file.
 app_file() {
     local f="$1"
-    [ -f "$f" ] && [ ! -L "$f" ] && chown "$APP_USER:$APP_GROUP" -- "$f"
+    [[ -f "$f" ]] && [[ ! -L "$f" ]] && chown "$APP_USER:$APP_GROUP" -- "$f"
     return 0
 }
 
-if [ "$(id -u)" != 0 ]; then say "must run as root"; exit 1; fi
+if [[ "$(id -u)" != 0 ]]; then say "must run as root"; exit 1; fi
 
 # The directories first: until then easynas could still move things in them.
 shared_dir "$CONF_DIR" || { say "cannot set up $CONF_DIR"; exit 1; }
@@ -129,5 +129,5 @@ for f in $APP_LOGS;   do app_file "$LOG_DIR/$f"; done
 
 # The first run is done: from now on, non-root files where root's belong are
 # not adopted.
-[ "$rc" = 0 ] && ! first_done && root_file "$MARK"
+[[ "$rc" = 0 ]] && ! first_done && root_file "$MARK"
 exit $rc

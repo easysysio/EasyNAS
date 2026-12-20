@@ -34,12 +34,12 @@ DROPIN=$DROPIN_DIR/port.conf
 DEFAULT=1443
 
 port=""
-if [ -r "$CONF" ]; then
-    while IFS= read -r line || [ -n "$line" ]; do
-        [[ $line =~ ^EASYNAS_PORT=([0-9]{1,5})[[:space:]]*$ ]] && port=${BASH_REMATCH[1]}
+if [[ -r "$CONF" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ $line =~ ^EASYNAS_PORT=([0-9]{1,5})[[:space:]]*$ ]] && port=$((10#${BASH_REMATCH[1]}))
     done < "$CONF"
 fi
-if [ -z "$port" ] || [ "$port" -lt 1025 ] || [ "$port" -gt 65535 ]; then
+if [[ -z "$port" ]] || [[ "$port" -lt 1025 ]] || [[ "$port" -gt 65535 ]]; then
     port=$DEFAULT
 fi
 
@@ -49,18 +49,18 @@ ListenStream=
 ListenStream=$port"
 
 changed=0
-if [ "$(cat "$DROPIN" 2>/dev/null)" != "$want" ]; then
+if [[ "$(cat "$DROPIN" 2>/dev/null)" != "$want" ]]; then
     mkdir -p "$DROPIN_DIR"
     printf '%s\n' "$want" > "$DROPIN.tmp" && mv -f "$DROPIN.tmp" "$DROPIN"
     changed=1
 fi
 
 # No running systemd (an image build): the drop-in is read at the first boot.
-[ -d "$SYSTEMD_DIR" ] || exit 0
-[ "$changed" = 1 ] && "$SYSTEMCTL" daemon-reload
+[[ -d "$SYSTEMD_DIR" ]] || exit 0
+[[ "$changed" = 1 ]] && "$SYSTEMCTL" daemon-reload
 
 mode=${1:-}
-[ "$mode" = "--apply" ] || [ "$mode" = "--boot" ] || exit 0
+[[ "$mode" = "--apply" ]] || [[ "$mode" = "--boot" ]] || exit 0
 
 # The port the socket listens on now, e.g. "[::]:1443 (Stream)" -> 1443.
 listen=$("$SYSTEMCTL" show -p Listen --value easynas.socket 2>/dev/null)
@@ -69,17 +69,17 @@ current=""
 active=0
 "$SYSTEMCTL" -q is-active easynas.socket && active=1
 
-if [ "$mode" = "--boot" ]; then
+if [[ "$mode" = "--boot" ]]; then
     # Only a socket that is open, on the wrong port. (Not open: the RPM's
     # %post is moving an old app that holds the port itself over to the
     # socket, and opens it once that app has stopped.)
-    if [ "$active" = 1 ] && [ "$current" != "$port" ]; then
+    if [[ "$active" = 1 ]] && [[ "$current" != "$port" ]]; then
         "$SYSTEMCTL" restart easynas.socket
     fi
     exit 0
 fi
 
-if [ "$current" = "$port" ] && [ "$active" = 1 ]; then
+if [[ "$current" = "$port" ]] && [[ "$active" = 1 ]]; then
     "$SYSTEMCTL" restart easynas.service
 else
     # The app keeps a copy of the old socket, so it has to stop before the

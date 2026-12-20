@@ -37,7 +37,7 @@ set -uo pipefail   # NOT -e: the checks carry on and report each result
 
 ### ===== CONFIG =====
 STATE=/root/ad-member-spike
-[ "${1:-}" != --yes ] && [ -r "$STATE/env" ] && . "$STATE/env"   # DC_IP, REALM, DOMAIN from the join
+[[ "${1:-}" != --yes ]] && [[ -r "$STATE/env" ]] && . "$STATE/env"   # DC_IP, REALM, DOMAIN from the join
 DC_IP="${DC_IP:-}"
 REALM="${REALM:-EASYNAS.LAN}"
 DOMAIN="${DOMAIN:-}"                         # found from the DC
@@ -72,18 +72,18 @@ refuse() { local d="$1" ; shift ; if "$@" >/dev/null 2>&1 ; then bad "$d" ; else
 tell()   { local d="$1" ; shift ; if "$@" >/dev/null 2>&1 ; then info "$d: yes" ; else info "$d: NO" ; fi ; }
 
 ask_password() {
-    [ -n "$ADMINPASS" ] && return
-    [ -t 0 ] || die "set ADMINPASS, or run this in a terminal"
+    [[ -n "$ADMINPASS" ]] && return
+    [[ -t 0 ]] || die "set ADMINPASS, or run this in a terminal"
     read -rsp "Password of $ADMIN in $REALM: " ADMINPASS ; echo
-    [ -n "$ADMINPASS" ] || die "no password"
+    [[ -n "$ADMINPASS" ]] || die "no password"
 }
 
 ### ===== JOIN =====
 keep() {   # keep <file>: what it was before, once
     local b="$STATE/orig$1"
-    [ -e "$b" ] || [ -e "$b.absent" ] && return
+    [[ -e "$b" ]] || [[ -e "$b.absent" ]] && return
     mkdir -p "$(dirname "$b")"
-    if [ -e "$1" ] ; then cp -a "$1" "$b" ; else : > "$b.absent" ; fi
+    if [[ -e "$1" ]] ; then cp -a "$1" "$b" ; else : > "$b.absent" ; fi
 }
 
 # The include goes at the end of [global], so it wins over the lines above it,
@@ -101,11 +101,11 @@ include_in_global() {
 }
 
 join() {
-    [ -n "$DC_IP" ] || die "set DC_IP to the domain controller's address"
+    [[ -n "$DC_IP" ]] || die "set DC_IP to the domain controller's address"
     for c in net wbinfo smbclient testparm smbpasswd nmcli ; do
         command -v "$c" >/dev/null || die "'$c' is missing: run this on an EasyNAS VM"
     done
-    [ ! -f /var/lib/samba/private/sam.ldb ] || die "this machine is a domain controller; use another VM"
+    [[ ! -f /var/lib/samba/private/sam.ldb ]] || die "this machine is a domain controller; use another VM"
     REALM="${REALM^^}"
     ask_password
     mkdir -p "$STATE" ; chmod 700 "$STATE"
@@ -119,13 +119,13 @@ join() {
 
     step "The domain, as the controller describes it"
     net ads lookup -S "$DC_IP" 2>&1 | tee "$STATE/lookup"
-    [ -n "$DOMAIN" ] || DOMAIN="$(sed -nE 's/^[[:space:]]*Pre-Win2k Domain:[[:space:]]*//p' "$STATE/lookup" | head -1)"
-    [ -n "$DOMAIN" ] || die "no answer from a domain controller at $DC_IP"
+    [[ -n "$DOMAIN" ]] || DOMAIN="$(sed -nE 's/^[[:space:]]*Pre-Win2k Domain:[[:space:]]*//p' "$STATE/lookup" | head -1)"
+    [[ -n "$DOMAIN" ]] || die "no answer from a domain controller at $DC_IP"
     local dns
     dns="$(sed -nE 's/^[[:space:]]*Domain:[[:space:]]*//p' "$STATE/lookup" | head -1)"
-    [ -z "$dns" ] || [ "${dns^^}" = "$REALM" ] || die "the controller's domain is $dns, not $REALM: run again with REALM=${dns^^}"
+    [[ -z "$dns" ]] || [[ "${dns^^}" = "$REALM" ]] || die "the controller's domain is $dns, not $REALM: run again with REALM=${dns^^}"
     echo "realm $REALM, domain $DOMAIN, this machine $(hostname -s)"
-    [ "$(hostname -s | wc -c)" -le 16 ] || die "the host name is longer than 15 characters"
+    [[ "$(hostname -s | wc -c)" -le 16 ]] || die "the host name is longer than 15 characters"
     { echo "DC_IP=$DC_IP" ; echo "REALM=$REALM" ; echo "DOMAIN=$DOMAIN" ; } > "$STATE/env"
 
     step "Samba: a domain member, in an include file"
@@ -156,7 +156,7 @@ EOF
     fi
 
     step "Account lookup: winbind after the local files"
-    [ -f "$NSS" ] || cp /usr/etc/nsswitch.conf "$NSS"
+    [[ -f "$NSS" ]] || cp /usr/etc/nsswitch.conf "$NSS"
     for db in passwd group ; do
         grep -qE "^$db:.*winbind" "$NSS" || sed -i -E "s/^($db:.*[^[:space:]])[[:space:]]*$/\1 winbind/" "$NSS"
     done
@@ -221,7 +221,7 @@ sftp_login() {
 }
 
 validate() {
-    [ -n "$DOMAIN" ] || die "not joined yet: run with --yes first"
+    [[ -n "$DOMAIN" ]] || die "not joined yet: run with --yes first"
     local sid rid uid
 
     step "Domain"
@@ -238,7 +238,7 @@ validate() {
     getent passwd "$TESTUSER" | sed 's/^/         /'
     sid="$(wbinfo -n "$TESTUSER" 2>/dev/null | awk '{print $1}')" ; rid="${sid##*-}"
     uid="$(getent passwd "$TESTUSER" | cut -d: -f3)"
-    if [ -n "$rid" ] && [ "$uid" = "$((ID_LOW + rid))" ] ; then ok "its id is $ID_LOW + its RID ($uid): the same after a reinstall"
+    if [[ -n "$rid" ]] && [[ "$uid" = "$((ID_LOW + rid))" ]] ; then ok "its id is $ID_LOW + its RID ($uid): the same after a reinstall"
     else bad "its id is '$uid', its RID '$rid'" ; fi
     check "getent group $TESTGROUP"               getent group "$TESTGROUP"
     check "$TESTUSER is in $TESTGROUP"            sh -c "id -Gn '$TESTUSER' | tr ' ' '\n' | grep -qx '$TESTGROUP'"
@@ -264,8 +264,8 @@ validate() {
     refuse "$TESTUSER is kept out of the local share"     smb "$TESTUSER" "$TESTPASS" local ls
 
     step "SFTP, through PAM"
-    [ -e /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A >/dev/null
-    if [ ! -f "$PAM" ] ; then bad "$PAM is missing"
+    [[ -e /etc/ssh/ssh_host_ed25519_key ]] || ssh-keygen -A >/dev/null
+    if [[ ! -f "$PAM" ]] ; then bad "$PAM is missing"
     elif ! /usr/sbin/sshd -T -o PAMServiceName=easynas-adspike >/dev/null 2>&1 ; then
         info "this sshd has no PAMServiceName: NO"
     else
@@ -282,19 +282,19 @@ validate() {
     step "RESULT"
     echo "  passed: $PASS   failed: $FAIL"
     echo "  Send back everything above, the [INFO] lines too."
-    [ "$FAIL" -eq 0 ] && echo "  Next: reboot this VM, then $0 --validate-only"
-    [ "$FAIL" -eq 0 ]
+    [[ "$FAIL" -eq 0 ]] && echo "  Next: reboot this VM, then $0 --validate-only"
+    [[ "$FAIL" -eq 0 ]]
 }
 
 ### ===== UNDO =====
 undo() {
-    [ -d "$STATE/orig" ] || die "nothing to undo"
+    [[ -d "$STATE/orig" ]] || die "nothing to undo"
     ask_password
     PASSWD_FD=3 net ads leave -U "$ADMIN" 3< <(printf '%s' "$ADMINPASS") </dev/null
     systemctl disable --now winbind 2>/dev/null
     local f
     for f in "$SMB_CONF" "$DIR_CONF" "$NM_CONF" "$NSS" ; do
-        if [ -e "$STATE/orig$f" ] ; then cp -a "$STATE/orig$f" "$f" ; else rm -f "$f" ; fi
+        if [[ -e "$STATE/orig$f" ]] ; then cp -a "$STATE/orig$f" "$f" ; else rm -f "$f" ; fi
     done
     rm -f "$PAM" ; rm -rf "$SHARES"
     smbpasswd -x "$LOCALUSER" >/dev/null 2>&1 ; userdel "$LOCALUSER" 2>/dev/null
@@ -305,7 +305,7 @@ undo() {
 
 ### ===== MAIN =====
 case "${1:-}" in
-    --yes|--validate-only|--undo) [ "$(id -u)" -eq 0 ] || die "run as root" ;;
+    --yes|--validate-only|--undo) [[ "$(id -u)" -eq 0 ]] || die "run as root" ;;
 esac
 case "${1:-}" in
     --yes)           join ; validate ;;

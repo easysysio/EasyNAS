@@ -29,7 +29,7 @@
 set -u
 P=${1:-}
 case "$P" in drive|box|dropbox) ;; *) echo "usage: $0 drive|box|dropbox [--clean]"; exit 2 ;; esac
-[ "$(id -u)" = 0 ] || { echo "run it as root"; exit 2; }
+[[ "$(id -u)" = 0 ]] || { echo "run it as root"; exit 2; }
 command -v rclone >/dev/null || { echo "rclone is not installed: zypper install rclone"; exit 2; }
 command -v curl >/dev/null || { echo "curl is not installed"; exit 2; }
 
@@ -44,17 +44,17 @@ FAILED=0
 echo "rclone: $(rclone version | head -1)"
 
 # ---- 1 and 2: sign in, unless done before
-if [ ! -s "$CONF" ]; then
+if [[ ! -s "$CONF" ]]; then
   CID=${CLIENT_ID:-}; CSEC=
-  if [ -n "$CID" ]; then
+  if [[ -n "$CID" ]]; then
     case "$CID" in *[!A-Za-z0-9._-]*) echo "that client ID has odd characters"; exit 2 ;; esac
     printf 'Client secret for %s: ' "$CID"; read -rs CSEC; echo
     case "$CSEC" in ''|*[!A-Za-z0-9._-]*) echo "that client secret is empty or has odd characters"; exit 2 ;; esac
   fi
   OPT='{'
   SEP=
-  [ "$P" = drive ] && { OPT="$OPT\"scope\":\"drive.file\""; SEP=,; }
-  [ -n "$CID" ] && OPT="$OPT$SEP\"client_id\":\"$CID\",\"client_secret\":\"$CSEC\""
+  [[ "$P" = drive ]] && { OPT="$OPT\"scope\":\"drive.file\""; SEP=,; }
+  [[ -n "$CID" ]] && OPT="$OPT$SEP\"client_id\":\"$CID\",\"client_secret\":\"$CSEC\""
   OPT="$OPT}"
   # rclone reads it as URL-safe base64 without the "=" padding.
   B64=$(printf %s "$OPT" | base64 -w0 | tr '+/' '-_' | tr -d '=')
@@ -64,9 +64,9 @@ if [ ! -s "$CONF" ]; then
   LOCAL=
   for _ in $(seq 30); do
     LOCAL=$(grep -o 'http://127\.0\.0\.1:53682/auth?state=[A-Za-z0-9_-]*' "$W/auth.out" | head -1)
-    [ -n "$LOCAL" ] && break; sleep 1
+    [[ -n "$LOCAL" ]] && break; sleep 1
   done
-  [ -n "$LOCAL" ] || { echo "rclone printed no local link:"; cat "$W/auth.out"; kill $PID 2>/dev/null; exit 1; }
+  [[ -n "$LOCAL" ]] || { echo "rclone printed no local link:"; cat "$W/auth.out"; kill $PID 2>/dev/null; exit 1; }
   ok "rclone listens: $LOCAL"
   URL=$(curl -s -o /dev/null -w '%{redirect_url}' "$LOCAL")
   case "$URL" in
@@ -106,8 +106,8 @@ if [ ! -s "$CONF" ]; then
   {
     echo "[cloud]"
     echo "type = $P"
-    [ "$P" = drive ] && echo "scope = drive.file"
-    [ -n "$CID" ] && { echo "client_id = $CID"; echo "client_secret = $CSEC"; }
+    [[ "$P" = drive ]] && echo "scope = drive.file"
+    [[ -n "$CID" ]] && { echo "client_id = $CID"; echo "client_secret = $CSEC"; }
     echo "token = $TOKEN"
     echo
     echo "[secret]"
@@ -119,7 +119,7 @@ if [ ! -s "$CONF" ]; then
   chmod 600 "$CONF"
 fi
 
-if [ "${2:-}" = --clean ]; then
+if [[ "${2:-}" = --clean ]]; then
   $R purge "cloud:$DIR" && ok "deleted $DIR from the account"
   rm -rf "$W"; exit 0
 fi
@@ -134,9 +134,9 @@ echo changed > "$SRC/a.txt"; rm "$SRC/sub/b.txt"
 sleep 1; T2=$(date +%Y-%m-%d_%H%M%S)
 $R sync "$SRC" "cloud:$DIR/plain/current" --backup-dir "cloud:$DIR/plain/versions/$T2" \
   && ok "second backup" || bad "second backup"
-[ "$($R cat "cloud:$DIR/plain/current/a.txt")" = changed ] && ok "the new a.txt is in current/" || bad "current/a.txt"
-[ "$($R cat "cloud:$DIR/plain/versions/$T2/a.txt")" = one ] && ok "the old a.txt is in versions/$T2" || bad "versions/a.txt"
-[ "$($R cat "cloud:$DIR/plain/versions/$T2/sub/b.txt")" = two ] && ok "the deleted b.txt is in versions/$T2" || bad "versions/sub/b.txt"
+[[ "$($R cat "cloud:$DIR/plain/current/a.txt")" = changed ]] && ok "the new a.txt is in current/" || bad "current/a.txt"
+[[ "$($R cat "cloud:$DIR/plain/versions/$T2/a.txt")" = one ]] && ok "the old a.txt is in versions/$T2" || bad "versions/a.txt"
+[[ "$($R cat "cloud:$DIR/plain/versions/$T2/sub/b.txt")" = two ]] && ok "the deleted b.txt is in versions/$T2" || bad "versions/sub/b.txt"
 $R lsf "cloud:$DIR/plain/current/sub/b.txt" 2>/dev/null | grep -q . && bad "b.txt still in current/" || ok "b.txt gone from current/"
 $R delete --min-age 1d "cloud:$DIR/plain/versions" && ok "deleting old versions runs (none old enough)" || bad "delete --min-age"
 
@@ -152,5 +152,5 @@ grep -q '"expiry"' "$CONF" && ok "the token has an expiry rclone renews" || echo
 $R about cloud: 2>/dev/null | head -3
 
 echo
-[ "$FAILED" = 0 ] && echo "ALL OK. To delete the test folder from the account: $0 $P --clean" || echo "SOME CHECKS FAILED"
+[[ "$FAILED" = 0 ]] && echo "ALL OK. To delete the test folder from the account: $0 $P --clean" || echo "SOME CHECKS FAILED"
 exit "$FAILED"

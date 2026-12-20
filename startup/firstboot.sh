@@ -32,7 +32,7 @@ persist_bind() {
     mkdir -p "$store" "$target"
     # First use: seed the store from the image's initial contents so nothing is
     # shadowed once we bind-mount over the target.
-    if [ -z "$(ls -A "$store" 2>/dev/null)" ] && [ -n "$(ls -A "$target" 2>/dev/null)" ]; then
+    if [[ -z "$(ls -A "$store" 2>/dev/null)" ]] && [[ -n "$(ls -A "$target" 2>/dev/null)" ]]; then
         cp -a "$target/." "$store/" 2>/dev/null
     fi
     mountpoint -q "$target" || mount --bind "$store" "$target"
@@ -63,7 +63,7 @@ seed_app_file() {   # <tmpdir> <name> [mode]
 
 # SSL certificate (conflict #3): generate only if missing, so an OS upgrade
 # never regenerates the appliance's identity.
-if [ ! -f ${CONF_DIR}/easynas.cert ] || [ -L ${CONF_DIR}/easynas.cert ]; then
+if [[ ! -f ${CONF_DIR}/easynas.cert ]] || [[ -L ${CONF_DIR}/easynas.cert ]]; then
     t=$(mktemp -d "${CONF_DIR}/.seed.XXXXXX") && {
         openssl req -x509 -newkey rsa:2048 \
             -keyout "$t/easynas.key" \
@@ -76,7 +76,7 @@ if [ ! -f ${CONF_DIR}/easynas.cert ] || [ -L ${CONF_DIR}/easynas.cert ]; then
 fi
 
 # Listen port (conflict #1): seed the default if missing.
-if [ ! -f ${CONF_DIR}/easynas.conf ] || [ -L ${CONF_DIR}/easynas.conf ]; then
+if [[ ! -f ${CONF_DIR}/easynas.conf ]] || [[ -L ${CONF_DIR}/easynas.conf ]]; then
     t=$(mktemp -d "${CONF_DIR}/.seed.XXXXXX") && {
         echo "EASYNAS_PORT=1443" > "$t/easynas.conf" && seed_app_file "$t" easynas.conf
         rm -rf "$t"
@@ -89,7 +89,7 @@ fi
 # Snapshot entries are appended/removed at runtime by the application, which is
 # why the file must live on the writable config layer. (The filesystem checks
 # are not here: easynas-check.timer runs fs-check.pl.)
-if [ ! -f ${CRON} ]; then
+if [[ ! -f ${CRON} ]]; then
     echo '0 */6 * * *  root sleep ${RANDOM:0:2}m ;/easynas/startup/check_update.pl' > ${CRON}
 fi
 
@@ -103,8 +103,8 @@ fi
 # Idempotent: once /etc/snapper/configs/root exists we do nothing.
 setup_snapshots() {
     command -v snapper >/dev/null 2>&1 || return 0
-    [ "$(stat -f -c %T / 2>/dev/null)" = "btrfs" ] || return 0
-    [ -e /etc/snapper/configs/root ] && return 0
+    [[ "$(stat -f -c %T / 2>/dev/null)" = "btrfs" ]] || return 0
+    [[ -e /etc/snapper/configs/root ]] && return 0
 
     snapper -c root create-config / || return 0
     # Explicit, version-labeled upgrade snapshots are the model (see the design
@@ -113,7 +113,7 @@ setup_snapshots() {
     # A known-good baseline to roll back to.
     snapper -c root create --description "EasyNAS baseline" --cleanup number 2>/dev/null
     # Regenerate GRUB so the "boot from snapshot" submenu appears.
-    [ -e /boot/grub2/grub.cfg ] && grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null
+    [[ -e /boot/grub2/grub.cfg ]] && grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null
     return 0
 }
 setup_snapshots

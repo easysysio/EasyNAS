@@ -97,7 +97,7 @@ provision() {
     # "mitkdc: /usr/sbin/krb5kdc: Failed to exec child". (Appliance finding.)
     KDC_BIN=/usr/lib/mit/sbin/krb5kdc
     for p in /usr/lib/mit/sbin/krb5kdc /usr/sbin/krb5kdc /usr/lib/krb5/krb5kdc ; do
-        [ -x "$p" ] && KDC_BIN="$p" && break
+        [[ -x "$p" ]] && KDC_BIN="$p" && break
     done
     echo "[INFO] MIT KDC binary: $KDC_BIN"
 
@@ -111,10 +111,10 @@ provision() {
         || echo "127.0.0.2 $DC_HOSTNAME.$REALM_LC $DC_HOSTNAME" >> /etc/hosts
 
     step "Provision the domain ($REALM / $DOMAIN) with RFC2307"
-    if [ -f /var/lib/samba/private/sam.ldb ] ; then
+    if [[ -f /var/lib/samba/private/sam.ldb ]] ; then
         echo "[INFO] already provisioned -- reusing the existing domain"
         # ensure the reused smb.conf points at the right MIT KDC binary
-        if [ -f "$SMB_CONF" ] && ! grep -q 'mit kdc command' "$SMB_CONF" ; then
+        if [[ -f "$SMB_CONF" ]] && ! grep -q 'mit kdc command' "$SMB_CONF" ; then
             sed -i "/^\[global\]/a\\	mit kdc command = $KDC_BIN" "$SMB_CONF"
         fi
     else
@@ -149,7 +149,7 @@ EOF
     step "nsswitch: resolve users/groups through winbind"
     # openSUSE ships the vendor default under /usr/etc; /etc holds the override.
     # Seed /etc from /usr/etc if it isn't there yet, then wire winbind.
-    [ -f /etc/nsswitch.conf ] || cp /usr/etc/nsswitch.conf /etc/nsswitch.conf 2>/dev/null
+    [[ -f /etc/nsswitch.conf ]] || cp /usr/etc/nsswitch.conf /etc/nsswitch.conf 2>/dev/null
     sed -i -E 's/^(passwd:).*/\1 files winbind/' /etc/nsswitch.conf
     sed -i -E 's/^(group:).*/\1 files winbind/'  /etc/nsswitch.conf
     grep -E '^(passwd|group):' /etc/nsswitch.conf 2>/dev/null
@@ -213,7 +213,7 @@ validate() {
     check "getent group $TESTGROUP"            getent group "$TESTGROUP"
     # ownership stability: the uid must be the RFC2307 number we assigned
     local uid ; uid="$(getent passwd "$TESTUSER" | cut -d: -f3)"
-    if [ "$uid" = "$UID_BASE" ] ; then ok "uid is the RFC2307 number ($UID_BASE)"
+    if [[ "$uid" = "$UID_BASE" ]] ; then ok "uid is the RFC2307 number ($UID_BASE)"
     else bad "uid is '$uid', expected RFC2307 $UID_BASE (dynamic idmap => unstable ownership)" ; fi
 
     step "Authentication"
@@ -223,19 +223,19 @@ validate() {
 
     step "RESULT"
     echo "  passed: $PASS   failed: $FAIL"
-    if [ "$FAIL" -eq 0 ] ; then
+    if [[ "$FAIL" -eq 0 ]] ; then
         echo "  SPIKE PASSED. Now: 'reboot', then './realm-dc-spike.sh --validate-only'"
         echo "  to confirm DNS + winbind survive a reboot with NetworkManager."
     else
         echo "  SPIKE FAILED -- see [FAIL] lines above."
     fi
-    [ "$FAIL" -eq 0 ]
+    [[ "$FAIL" -eq 0 ]]
 }
 
 ### ===== MAIN =====
 case "${1:-}" in
-    --validate-only) [ "$(id -u)" -eq 0 ] || die "run as root" ; validate ;;
-    --yes)           [ "$(id -u)" -eq 0 ] || die "run as root" ; provision ; validate ;;
+    --validate-only) [[ "$(id -u)" -eq 0 ]] || die "run as root" ; validate ;;
+    --yes)           [[ "$(id -u)" -eq 0 ]] || die "run as root" ; provision ; validate ;;
     *)
         echo "Usage: $0 --yes | --validate-only"
         echo "  DESTRUCTIVE: rewrites Samba/DNS/NetworkManager config."

@@ -33,8 +33,8 @@ set_admin_password() {
     while true ; do
         read -r -s -p "New admin password: " p1 ; echo
         read -r -s -p "Confirm password:   " p2 ; echo
-        if [ -z "$p1" ] ; then echo "Password cannot be empty." ; continue ; fi
-        if [ "$p1" != "$p2" ] ; then echo "Passwords do not match, try again." ; continue ; fi
+        if [[ -z "$p1" ]] ; then echo "Password cannot be empty." ; continue ; fi
+        if [[ "$p1" != "$p2" ]] ; then echo "Passwords do not match, try again." ; continue ; fi
         break
     done
     # The console autologin user is 'easynas', whose files in /etc/easynas are its own
@@ -57,16 +57,16 @@ set_root_password() {
     local state old="" p1 p2
     state=$($ROOT root-password status 2>/dev/null)
     case "$state" in locked|set) ;; *) echo "Could not read the root account's state." ; return 1 ;; esac
-    if [ "$state" = set ] ; then read -r -s -p "Current root password: " old ; echo ; fi
+    if [[ "$state" = set ]] ; then read -r -s -p "Current root password: " old ; echo ; fi
     while true ; do
         read -r -s -p "New root password (8 or more characters): " p1 ; echo
         read -r -s -p "Confirm password:                         " p2 ; echo
-        if [ "${#p1}" -lt 8 ] ; then echo "At least 8 characters." ; continue ; fi
-        if [ "$p1" != "$p2" ] ; then echo "Passwords do not match, try again." ; continue ; fi
+        if [[ "${#p1}" -lt 8 ]] ; then echo "At least 8 characters." ; continue ; fi
+        if [[ "$p1" != "$p2" ]] ; then echo "Passwords do not match, try again." ; continue ; fi
         break
     done
     local rc
-    if [ "$state" = set ] ; then printf '%s\n%s\n' "$old" "$p1" | $ROOT root-password set
+    if [[ "$state" = set ]] ; then printf '%s\n%s\n' "$old" "$p1" | $ROOT root-password set
     else printf '%s\n' "$p1" | $ROOT root-password set ; fi
     rc=$?
     unset old p1 p2
@@ -82,7 +82,7 @@ set_root_password() {
 # operator to set one before the console menu (and thus before the web UI can
 # be used).
 first_time_setup() {
-    [ -f "$ADMIN_CONF" ] && return 0
+    [[ -f "$ADMIN_CONF" ]] && return 0
     clear
     echo "#########################################"
     echo " EasyNAS first-time setup"
@@ -92,7 +92,7 @@ first_time_setup() {
     echo
     until set_admin_password ; do echo ; done
     echo
-    if [ "$($ROOT root-password status 2>/dev/null)" = locked ] ; then
+    if [[ "$($ROOT root-password status 2>/dev/null)" = locked ]] ; then
         echo "The shell on this console (menu option 9) asks for the root account's"
         echo "password. Root has none yet."
         read -r -p "Set it now? [y/N] " ANSWER
@@ -139,7 +139,7 @@ while [[ true ]] ; do
     echo ""
     echo "Selection (1-10) :"
     read CHOOSE
-    if [ -x "$SELF" ] && [ "$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)" != "$SELF_ID" ] ; then
+    if [[ -x "$SELF" ]] && [[ "$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)" != "$SELF_ID" ]] ; then
         exec "$SELF"
     fi
 
@@ -193,7 +193,7 @@ while [[ true ]] ; do
 	    echo "the installed add-ons, the host name and the root password."
 	    echo
 	    read -r -p "Type RESET to continue: " ANSWER
-	    if [ "$ANSWER" = "RESET" ] ; then
+	    if [[ "$ANSWER" = "RESET" ]] ; then
 		if $ROOT reset factory ; then
 		    echo "EasyNAS was reset."
 		else
@@ -236,7 +236,7 @@ while [[ true ]] ; do
 	"9" )
 	    # A root shell, behind the root account's password (su asks for it).
 	    # Until one is set root cannot log in at all: it is locked.
-	    if [ "$($ROOT root-password status 2>/dev/null)" = set ] ; then
+	    if [[ "$($ROOT root-password status 2>/dev/null)" = set ]] ; then
 	        su -
 	    else
 	        echo "Root has no password yet, so there is no shell."
