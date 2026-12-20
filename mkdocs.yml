@@ -17,7 +17,8 @@ repo_name: easysysio/EasyNAS
 copyright: >
   GPL-3.0 licensed · part of the EasySYS suite · Contact <a href="mailto:support@easynas.org">support@easynas.org</a> ·
   <a href="#__consent">Cookie settings</a> ·
-  <a href="/privacy/">Privacy</a>
+  <a href="/privacy/">Privacy</a> ·
+  <a href="/legal/">Legal</a>
 
 nav:
   - Home: index.md
