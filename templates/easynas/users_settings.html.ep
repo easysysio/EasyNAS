@@ -38,10 +38,23 @@
           <label><%= ($TEXT->{'users_desc'}) %></label>
 	  <input class="form-control" value="<%= $users->{$username}[2] %>" disabled>
          </div>
+	 % my @all = split(' ', $users->{$username}[3] // '');
+	 % my %member = map { $_ => 1 } @all;
 	 <div class="form-group">
-          <label><%= ($TEXT->{'users_groups'}) %></label>
-	  <p class="form-control-static" id="users-domain-groups"><%= $users->{$username}[3] %></p>
+          <label><%= $TEXT->{'users_domain_groups'} %></label>
+	  <p class="form-control-static" id="users-domain-groups"><%= join(' ', grep { !exists $groups->{$_} } @all) %></p>
          </div>
+% if ($kind eq 'domain') {
+	 <div class="form-group" id="users-local-groups">
+          <label><%= $TEXT->{'users_local_groups'} %></label>
+	  <BR>
+	  % foreach my $group (sort keys (%$groups)) {
+          <input type="checkbox" name="groups" value="<%= $group %>"<%= $member{$group} ? ' checked' : '' %>>
+	  <label><%= $group %></label>
+	  <BR>
+          %}
+         </div>
+% }
 % }
 	 <div class="form-group">
 	  <div class="checkbox">

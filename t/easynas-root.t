@@ -1710,10 +1710,28 @@ like $calls, qr/^setpriv --reuid 1011448 --regid 1000513 --init-groups -- /m, '.
 is $rc, 2, '...a domain user not added: refused';
 is $calls, '', '...nothing run';
 
-# Removed: off EasyNAS, and no longer an administrator
+# Local NAS groups: a domain user in them by name (its domain groups are the domain's)
+put("$r/etc/group", "root:x:0:\nusers:x:100:\neasynas:x:1000:\nstaff:x:1003:carol\nsales:x:1004:alice,carol\neasynas-admins:x:480:\nwheel:x:10:\nbig:x:61000:\n");
+($rc, $calls) = run(qw(directory groups 1011448 staff,users));
+is $rc, 0, 'groups: a domain user in local groups';
+is $calls, "gpasswd -d alice sales\ngpasswd -a alice staff\ngpasswd -a alice users\n", '...in those named, out of the others';
+put("$r/etc/group", "root:x:0:\nusers:x:100:alice\neasynas:x:1000:\nstaff:x:1003:carol,alice\nsales:x:1004:carol\neasynas-admins:x:480:\nwheel:x:10:\n");
+($rc, $calls) = run(qw(directory groups 1011448 staff,users));
+is $calls, '', '...as they are: nothing to do';
+($rc, $calls) = run(qw(directory groups 1011448 -));
+is $calls, "gpasswd -d alice staff\ngpasswd -d alice users\n", '...none: out of every local group';
+for my $bad (['1011448', 'wheel'], ['1011448', 'easynas-admins'], ['1011448', 'easynas'], ['1011448', 'big'],
+             ['1011448', 'nosuch'], ['1011448', 'staff;id'], ['1011448', 'staff,'], ['1011448', ''], ['1011449', 'staff'], ['alice', 'staff']) {
+  ($rc, $calls) = run('directory', 'groups', @$bad);
+  is $rc, 2, "groups refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+put("$r/etc/group", "root:x:0:\nusers:x:100:\nstaff:x:1003:carol\nsales:x:1004:alice\neasynas-admins:x:480:\n");
+
+# Removed: off EasyNAS, no longer an administrator, out of the local groups
 ($rc, $calls) = run(qw(directory remove user 1011448));
 is $rc, 0, 'remove a domain user';
-is $calls, "gpasswd -d alice easynas-admins\n", '...out of the administrators';
+is $calls, "gpasswd -d alice easynas-admins\ngpasswd -d alice sales\n", '...out of the administrators and the local groups';
 unlike slurp($accts), qr/^user /m, '...no longer listed';
 like slurp($accts), qr/^group 1011447 staff$/m, '...the group stays';
 ($rc) = run(qw(directory remove user 1011448));
@@ -1721,6 +1739,7 @@ is $rc, 2, '...a second time: refused';
 ($rc) = run(qw(files 1011448 list /x));
 is $rc, 2, '...and it can no longer use the file manager';
 ($rc) = run(qw(directory add user alice));     # back, for leave below
+put("$r/etc/group", "root:x:0:\nusers:x:100:\nstaff:x:1003:carol\nsales:x:1004:alice\neasynas-admins:x:480:\n");
 
 # apply puts back what an update dropped
 put("$r/etc/samba/smb.conf", $smb_before);
@@ -1748,6 +1767,7 @@ $calls = slurp("$d/calls");
 is $rc, 0, 'leave' or diag $err;
 like $calls, qr/^net ads leave -U Administrator$/m, '...net ads leave';
 like $calls, qr/^gpasswd -d alice easynas-admins$/m, '...the domain\'s users are no longer administrators';
+like $calls, qr/^gpasswd -d alice sales$/m, '...nor in local groups';
 ok !-e $accts, '...the added domain accounts are gone';
 ok !-e $dirconf, '...settings gone';
 ok !-e $nm, '...DNS back to the network\'s';

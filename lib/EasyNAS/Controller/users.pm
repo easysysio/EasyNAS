@@ -107,10 +107,24 @@ sub good_name { my ($n)=@_; return (defined $n && $n =~ /^[A-Za-z_][A-Za-z0-9_.-
 # The supplementary groups to give an account: the ticked ones that exist,
 # plus the admin group when "Administrator" is ticked. As one -G list.
 sub group_list($self) {
- my %known=groups_info();
- my @groups=grep { exists $known{$_} } @{$self->every_param("groups")};
+ my @groups=local_groups($self);
  push @groups, get_admin_group() if $self->param("admin");
  return join(",", @groups);
+}
+
+# The ticked groups that are local ones (a domain group's members are the
+# domain's: no one is put in one here).
+sub local_groups($self) {
+ my %known=groups_info();
+ my %seen;
+ return grep { !$seen{$_}++ && exists $known{$_} && ($known{$_}[2] // 'local') eq 'local' } @{$self->every_param("groups")};
+}
+
+# An added domain user's local groups: the ticked ones, through the helper.
+sub set_domain_groups($self, $id) {
+ my @g=local_groups($self);
+ my ($ok)=root_do('directory','groups',$id,@g ? join(',',@g) : '-');
+ return $ok;
 }
 
 # The admin group is created the first time someone is made an administrator.
@@ -212,6 +226,13 @@ sub adddomainuser($self) {
  if ($admin && !(defined $id && (root_do('directory','admin',$id,'on'))[0]))
     {
      write_log("users","ERROR","domain user $real added, but not made an administrator");
+     $result="fail";
+     $msg=$TEXT{'users_settings_failed_to_save'};
+     return;
+    }
+ if (local_groups($self) && !(defined $id && set_domain_groups($self,$id)))
+    {
+     write_log("users","ERROR","domain user $real added, but not put in its local groups");
      $result="fail";
      $msg=$TEXT{'users_settings_failed_to_save'};
      return;
@@ -427,8 +448,8 @@ sub changesettings($self) {
      return;
     }
 
- # A domain user: its description and groups are the domain's; here, only
- # the Administrator flag.
+ # A domain user: its description and domain groups are the domain's; here,
+ # its Administrator flag and the local groups it is in.
  if (kind_of($users{$name}) ne 'local')
     {
      if (kind_of($users{$name}) eq 'missing' && $admin)
@@ -448,6 +469,13 @@ sub changesettings($self) {
              return;
             }
          write_log("users","INFO","domain user $name ".($admin ? "made an administrator" : "is no longer an administrator"));
+        }
+     if (kind_of($users{$name}) eq 'domain' && !set_domain_groups($self,$users{$name}[0]))
+        {
+         write_log("users","ERROR","domain user $name: local groups not changed");
+         $result="fail";
+         $msg=$TEXT{'users_settings_failed_to_save'};
+         return;
         }
      $result="success";
      $msg=$TEXT{'users_settings_saved'};

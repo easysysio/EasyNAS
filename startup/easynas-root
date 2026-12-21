@@ -163,6 +163,7 @@
 #   easynas-root directory add user|group <name>
 #   easynas-root directory remove user|group <id>
 #   easynas-root directory admin <id> on|off
+#   easynas-root directory groups <id> <group,...>|-
 #       The domain accounts EasyNAS may use: only the added ones sign in, use
 #       the file manager, own volumes or are shares' users and groups.
 #       Membership of an Active Directory domain, through winbind. check says
@@ -2335,6 +2336,29 @@ sub admin_members {
   chomp $f[3] if defined $f[3];
   return { map { $_ => 1 } grep { length } split /,/, $f[3] // '' };
 }
+# The local NAS groups a domain user may be in, from the local group file
+# (never winbind's): "users" and gid 1000-60000, but not easynas nor the
+# administrators' group (that is the Administrator flag). name => { members }
+sub dir_local_groups {
+  my %g;
+  for (lines_of("$PREFIX/etc/group")) {
+    chomp;
+    my ($n, undef, $gid, $m) = split /:/, $_, -1;
+    next unless defined $gid && $gid =~ /^\d+$/ && $n =~ /^$ACCT_RE$/;
+    next unless $n eq $USER_GROUP || ($gid >= 1000 && $gid <= 60000);
+    next if $n eq 'easynas' || $n eq $ADMIN_GROUP;
+    $g{$n} = { map { $_ => 1 } grep { length } split /,/, $m // '' };
+  }
+  return \%g;
+}
+sub dir_unlocal {   # the names, out of every local NAS group
+  my $g = dir_local_groups();
+  my %seen;
+  for my $n (grep { defined && !$seen{$_}++ } @_) {
+    $g->{$_}{$n} && run(bin('gpasswd'), '-d', $n, $_) for sort keys %$g;
+  }
+}
+
 sub dir_unadmin {   # the names, out of the administrators' group
   my $m = admin_members() or return;
   my %seen;
@@ -2424,7 +2448,9 @@ EOF
     }
     # The domain's accounts: no longer anyone here.
     my $acc = dir_accounts();
-    dir_unadmin(map { my $id = $_; ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) } keys %{$acc->{user}});
+    my @names = map { my $id = $_; ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) } keys %{$acc->{user}};
+    dir_unadmin(@names);
+    dir_unlocal(@names);
     unlink "$PREFIX$DIR_ACCTS" if -f "$PREFIX$DIR_ACCTS";
     replace_file($smb, dir_smb_include(read_config($smb), 0)) if -f $smb;
     unlink "$PREFIX$DIR_CONF";
@@ -2500,7 +2526,11 @@ EOF
     my $acc = dir_accounts();
     my $id = $a[1] + 0;
     refuse("$a[0] $id is not added") unless exists $acc->{$a[0]}{$id};
-    dir_unadmin($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) if $a[0] eq 'user';
+    if ($a[0] eq 'user') {
+      my @names = ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]);
+      dir_unadmin(@names);
+      dir_unlocal(@names);
+    }
     delete $acc->{$a[0]}{$id};
     dir_write_accounts($acc);
     exit 0;
@@ -2519,7 +2549,24 @@ EOF
     exit 0;
   }
 
-  refuse("usage: directory check|join|leave|status|apply|add|remove|admin ...");
+  # groups <id> <group,...>|-: the local NAS groups an added domain user is
+  # in (its domain groups are the domain's), by name, with gpasswd.
+  if ($op eq 'groups') {
+    refuse("usage: directory groups <id> <group,...>|-")
+      unless @a == 2 && $a[0] =~ /^\d{7,9}$/ && ($a[1] eq '-' || $a[1] =~ /^$ACCT_RE(?:,$ACCT_RE)*$/);
+    my ($n) = dir_person($a[0]);
+    refuse("$a[0] is not an added domain user") unless defined $n;
+    my $g = dir_local_groups();
+    my %want = map { $_ => 1 } ($a[1] eq '-' ? () : split /,/, $a[1]);
+    exists $g->{$_} or refuse("$_ is not a local NAS group") for sort keys %want;
+    for my $grp (sort keys %$g) {
+      if ($want{$grp} && !$g->{$grp}{$n})    { run(bin('gpasswd'), '-a', $n, $grp) }
+      elsif (!$want{$grp} && $g->{$grp}{$n}) { run(bin('gpasswd'), '-d', $n, $grp) }
+    }
+    exit 0;
+  }
+
+  refuse("usage: directory check|join|leave|status|apply|add|remove|admin|groups ...");
 }
 
 my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable disable);

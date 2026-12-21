@@ -771,7 +771,7 @@ $TEXT{'users_kind_missing'} = "Not found in the domain";
 $TEXT{'users_add_domain'} = "Add a Domain User";
 $TEXT{'users_add_local'} = "Create a Local User";
 $TEXT{'users_domain_name'} = "Domain user name";
-$TEXT{'users_domain_name_help'} = "An existing account in the domain, such as alice or LAB\\alice. Its password is checked by the domain; its groups are the domain's.";
+$TEXT{'users_domain_name_help'} = "An existing account in the domain, such as alice or LAB\\alice. Its password is checked by the domain; its domain groups are the domain's.";
 $TEXT{'users_domain_add'} = "Add Domain User";
 $TEXT{'users_domain_advice'} = "Use domain accounts for people, and local ones only for special cases.";
 $TEXT{'users_not_joined'} = "This NAS is not in a domain (the Directory page).";
@@ -781,7 +781,9 @@ $TEXT{'users_domain_added_already'} = "%s is added already.";
 $TEXT{'users_domain_added'} = "Domain user %s added.";
 $TEXT{'users_domain_removed'} = "Domain user removed from EasyNAS (the domain keeps it).";
 $TEXT{'users_domain_password'} = "A domain user's password is changed in the domain.";
-$TEXT{'users_domain_settings'} = "This is a domain account: its description, password and groups are the domain's. Here you can only make it an Administrator.";
+$TEXT{'users_domain_settings'} = "This is a domain account: its description, password and domain groups are the domain's. Here you can make it an Administrator and put it in local groups.";
+$TEXT{'users_domain_groups'} = "Domain groups";
+$TEXT{'users_local_groups'} = "Local groups";
 $TEXT{'users_domain_remove?'} = "Remove this domain user from EasyNAS? The domain keeps the account.";
 
 

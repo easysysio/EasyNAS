@@ -49,7 +49,7 @@ sub directory_joined { \$JOINED }
 sub domain_accounts { { user => {}, group => {} } }
 sub users_info  { (alice => [1000, 'alice', 'Alice', 'users staff', is_nas_admin('alice'), 'local'],
                    bob   => [1001, 'bob',   'Bob',   'users',       is_nas_admin('bob'), 'local'],
-                   (\$JOINED ? (dave => [1011448, 'dave', 'Dave Lab', 'domain_users lab_staff', is_nas_admin('dave'), 'domain'],
+                   (\$JOINED ? (dave => [1011448, 'dave', 'Dave Lab', 'domain_users lab_staff staff', is_nas_admin('dave'), 'domain'],
                                 gone => [1011450, 'gone', '', '', 0, 'missing']) : ())) }
 sub groups_info { (users => [100, 'users', 'local'], staff => [1000, 'staff', 'local'],
                    (\$JOINED ? (lab_staff => [1011447, 'lab_staff', 'domain']) : ())) }
@@ -545,7 +545,11 @@ my $L = 'EasyNAS::Controller::Login';
   is $local->(), 0, '...no local account made';
   @SYS = (); @DO_OUT = ("id=1011452\nname=erin");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'erin@lab.test' });
-  is_deeply $dir->(), ['directory add user erin'], 'erin@lab.test is erin; not an administrator: no flag';
+  is_deeply $dir->(), ['directory add user erin'], 'erin@lab.test is erin; not an administrator, no groups: nothing more';
+  @SYS = (); @DO_OUT = ("id=1011453\nname=fay");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'fay', groups => ['staff', 'lab_staff', 'nosuch', 'staff'] })
+     ->content_like(qr/Domain user fay added/);
+  is_deeply $dir->(), ['directory add user fay', 'directory groups 1011453 staff'], '...local groups ticked: put in them (domain and unknown ones dropped)';
   for my $bad ('a b', 'x;reboot', '', '-o') {
     @SYS = ();
     $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => $bad })->content_like(qr/domain user name uses only/);
@@ -566,25 +570,41 @@ my $L = 'EasyNAS::Controller::Login';
   ok !$row->('alice')->at('.users-kind'), 'a local account is not marked';
   ok $row->('alice')->at('a[href*="passwordmenu"]'), '...and has its password';
 
-  # Settings: only the Administrator flag
+  # Settings: the Administrator flag and the local groups
+  $tu->get_ok('/users?action=createusermenu')
+     ->element_exists('#users-add-domain input[name="groups"][value="staff"]', 'the add form offers the local groups')
+     ->element_exists_not('#users-add-domain input[name="groups"][value="lab_staff"]', '...not the domain\'s');
   $tu->get_ok('/users?action=settingsmenu&username=dave')
-     ->element_exists('#users-domain-settings')->element_exists_not('input[name="desc"]')->element_exists_not('input[name="groups"]')
-     ->text_like('#users-domain-groups', qr/lab_staff/);
+     ->element_exists('#users-domain-settings')->element_exists_not('input[name="desc"]')
+     ->text_is('#users-domain-groups', 'domain_users lab_staff', 'its domain groups, read-only')
+     ->element_exists('#users-local-groups input[name="groups"][value="staff"][checked]', 'its local groups, ticked')
+     ->element_exists_not('#users-local-groups input[name="groups"][value="users"][checked]')
+     ->element_exists_not('input[name="groups"][value="lab_staff"]', 'no box for a domain group');
+  $tu->get_ok('/users?action=settingsmenu&username=gone')
+     ->element_exists_not('#users-local-groups', 'one the domain no longer has: no groups to change');
   @SYS = (); @easynas::LOG = ();
-  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave', desc => 'x', groups => ['staff'], admin => 1 })
+  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave', desc => 'x', groups => ['staff', 'users', 'lab_staff'], admin => 1 })
      ->content_like(qr/Settings Saved/);
-  is_deeply $dir->(), ['directory admin 1011448 on'], 'the flag, by id';
+  is_deeply $dir->(), ['directory admin 1011448 on', 'directory groups 1011448 staff,users'], 'the flag by id, then the local groups (no domain group)';
   is $local->(), 0, '...nothing else changed';
   ok((grep { $_->[2] eq 'domain user dave made an administrator' } @easynas::LOG), 'logged');
   @SYS = ();
   $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave' });
-  is_deeply $dir->(), [], 'the flag as it was: nothing to do';
+  is_deeply $dir->(), ['directory groups 1011448 -'], 'the flag as it was, nothing ticked: out of every local group';
   {
     local %easynas::NAS_ADMIN = (dave => 1);
     @SYS = ();
-    $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave' })->content_like(qr/Settings Saved/);
-    is_deeply $dir->(), ['directory admin 1011448 off'], 'unticked: off';
+    $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave', groups => ['staff'] })->content_like(qr/Settings Saved/);
+    is_deeply $dir->(), ['directory admin 1011448 off', 'directory groups 1011448 staff'], 'unticked: off';
   }
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'gone', groups => ['staff'] });
+  is_deeply $dir->(), [], 'one the domain no longer has: no groups changed';
+  # A local account is never put in a domain group
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'bob', desc => 'Bob', groups => ['staff', 'lab_staff'] });
+  is_deeply [map { [@$_] } grep { $_->[0] eq 'easynas-root' && $_->[1] eq 'user' } @SYS], [['easynas-root', 'user', 'set', 'bob', 'Bob', 'staff']],
+    'a local account: domain groups dropped from its list';
 
   # Its password is the domain's
   @SYS = (); @pw = ();
