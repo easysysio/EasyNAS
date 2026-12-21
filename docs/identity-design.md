@@ -164,6 +164,18 @@ at the next change. Should adding people one by one prove too slow: "add
 the members of a domain group" as a one-time bulk add into a NAS group,
 which keeps one place for access.
 
+**2.4.0: access lists per volume (decided 2026-12-21).** As QNAP does it:
+each volume has a list of local users, local groups, domain users and domain
+groups, each read/write, read-only or denied, with domain accounts found by a
+search rather than added first. The list is kept on the volume as POSIX ACLs
+(with Samba inheriting them), so Samba, the file manager, SSH/SFTP and FTP
+all give the same answer; access only in smb.conf would leave the others on
+the old file modes. Domain groups come back there. To rework with it: the
+Users page (no adding of domain users), who is an administrator and who may
+use SSH (a chosen group), the owner and mode on the Volumes page. NFS stays
+per host (it trusts the client's uid either way); rsync and iSCSI keep their
+own credentials. 2.3.0 ships with added domain users in NAS groups.
+
 ---
 
 ## 1. Decision
