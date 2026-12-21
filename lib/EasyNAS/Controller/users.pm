@@ -79,10 +79,14 @@ sub view ($self) {
   if (defined $action && $action eq "settingsmenu") {
    my $user=$self->param("username");
    my %groups=groups_info();
+   # The added domain groups: shown, ticked where the user is a member, but
+   # their members are the domain's to change.
+   my @domain_groups=sort grep { ($groups{$_}[2] // '') eq 'domain' } keys %groups;
    delete $groups{$_} for grep { ($groups{$_}[2] // 'local') ne 'local' } keys %groups;
    my %users=users_info();
    $self->stash(username => $user,
    		groups => \%groups,
+		domain_groups => \@domain_groups,
 		users => \%users);
    $self->render(template => 'easynas/users_settings');
    return;

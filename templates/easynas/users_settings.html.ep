@@ -49,6 +49,18 @@
 	  <BR>
           %}
          </div>
+	 % if (@$domain_groups) {
+	 <div class="form-group" id="users-domain-groups">
+          <label><%= $TEXT->{'users_domain_groups'} %></label>
+	  <BR>
+	  % foreach my $group (@$domain_groups) {
+          <input type="checkbox" disabled<%= $member{$group} ? ' checked' : '' %>>
+	  <label><%= $group %></label>
+	  <BR>
+          %}
+          <p class="help-block"><%= $TEXT->{'users_domain_groups_help'} %></p>
+         </div>
+	 % }
 % }
 % }
 	 <div class="form-group">
