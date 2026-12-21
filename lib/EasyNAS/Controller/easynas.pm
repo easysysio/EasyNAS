@@ -1148,12 +1148,16 @@ sub users_info
         }
     }
   my $dom = domain_accounts();
+  # A domain user's groups, as EasyNAS sees them: its NAS groups (local ones
+  # and the added domain groups), not every group it has in the domain.
+  my %nas_group = %{$dom->{user}} ? groups_info() : ();
   foreach my $id (keys %{$dom->{user}})
     {
         my @pw = getpwuid($id);
         my $name = @pw && $pw[0] =~ /^$DOMAIN_NAME_RE$/ ? $pw[0] : $dom->{user}{$id};
         next if exists $users{$name};
-        $users{$name} = @pw ? [$id,$name,$pw[6] // '',groups_of($name),is_nas_admin($name),'domain']
+        my $groups = join(' ', grep { exists $nas_group{$_} } split(' ', groups_of($name)));
+        $users{$name} = @pw ? [$id,$name,$pw[6] // '',$groups,is_nas_admin($name),'domain']
                             : [$id,$name,'','',is_nas_admin($name),'missing'];
     }
    return(%users);

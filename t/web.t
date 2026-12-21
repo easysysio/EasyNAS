@@ -576,7 +576,7 @@ my $L = 'EasyNAS::Controller::Login';
      ->element_exists_not('#users-add-domain input[name="groups"][value="lab_staff"]', '...not the domain\'s');
   $tu->get_ok('/users?action=settingsmenu&username=dave')
      ->element_exists('#users-domain-settings')->element_exists_not('input[name="desc"]')
-     ->text_is('#users-domain-groups', 'domain_users lab_staff', 'its domain groups, read-only')
+     ->element_exists_not('#users-domain-groups', 'its groups in the domain are not shown')
      ->element_exists('#users-local-groups input[name="groups"][value="staff"][checked]', 'its local groups, ticked')
      ->element_exists_not('#users-local-groups input[name="groups"][value="users"][checked]')
      ->element_exists_not('input[name="groups"][value="lab_staff"]', 'no box for a domain group');

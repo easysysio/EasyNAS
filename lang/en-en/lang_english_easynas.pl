@@ -781,8 +781,7 @@ $TEXT{'users_domain_added_already'} = "%s is added already.";
 $TEXT{'users_domain_added'} = "Domain user %s added.";
 $TEXT{'users_domain_removed'} = "Domain user removed from EasyNAS (the domain keeps it).";
 $TEXT{'users_domain_password'} = "A domain user's password is changed in the domain.";
-$TEXT{'users_domain_settings'} = "This is a domain account: its description, password and domain groups are the domain's. Here you can make it an Administrator and put it in local groups.";
-$TEXT{'users_domain_groups'} = "Domain groups";
+$TEXT{'users_domain_settings'} = "This is a domain account: its description and password are the domain's. Here you can make it an Administrator and put it in local groups.";
 $TEXT{'users_local_groups'} = "Local groups";
 $TEXT{'users_domain_remove?'} = "Remove this domain user from EasyNAS? The domain keeps the account.";
 
