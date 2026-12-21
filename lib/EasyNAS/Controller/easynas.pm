@@ -1127,6 +1127,17 @@ sub groups_of
   return join(' ', grep { $_ ne $admin_group } split(' ', $l));
 }
 
+# While in a domain, winbind also answers an account's groups -- for a local
+# account too, when the domain has a user of the same name ("use default
+# domain"). EasyNAS shows only its own groups: the local ones and the added
+# domain groups (given as a hash of names), not the rest of the domain's.
+sub group_gid { my @g = getgrnam($_[0]); return @g ? $g[2] : undef }
+sub nas_groups_only
+{
+  my ($groups, $nas) = @_;
+  return join(' ', grep { exists $nas->{$_} || (group_gid($_) // 0) < 1000000 } split(' ', $groups));
+}
+
 ######## users_info ###########
 # name => [uid, name, description, groups, administrator, kind]; kind is
 # local, domain (an added domain user) or missing (added, but the domain no
@@ -1134,6 +1145,9 @@ sub groups_of
 sub users_info
 {
   my %users;
+  my $joined = directory_joined();
+  my %nas_group = $joined ? groups_info() : ();
+  my $groups_of = sub { $joined ? nas_groups_only(groups_of($_[0]), \%nas_group) : groups_of($_[0]) };
   # Human accounts are uid 1000-60000 (useradd's range); skip the service
   # and nobody accounts, and systemd's for a service's run (61184-65519,
   # such as the DLNA add-on's easynas-minidlna).
@@ -1144,20 +1158,16 @@ sub users_info
         next if ($username eq 'easynas' || $username eq 'nobody');
         if (($uid >= 1000) && ($uid <= 60000))
         {
-            $users{$username}=[$uid,$username,$desc,groups_of($username),is_nas_admin($username),'local'];
+            $users{$username}=[$uid,$username,$desc,$groups_of->($username),is_nas_admin($username),'local'];
         }
     }
   my $dom = domain_accounts();
-  # A domain user's groups, as EasyNAS sees them: its NAS groups (local ones
-  # and the added domain groups), not every group it has in the domain.
-  my %nas_group = %{$dom->{user}} ? groups_info() : ();
   foreach my $id (keys %{$dom->{user}})
     {
         my @pw = getpwuid($id);
         my $name = @pw && $pw[0] =~ /^$DOMAIN_NAME_RE$/ ? $pw[0] : $dom->{user}{$id};
         next if exists $users{$name};
-        my $groups = join(' ', grep { exists $nas_group{$_} } split(' ', groups_of($name)));
-        $users{$name} = @pw ? [$id,$name,$pw[6] // '',$groups,is_nas_admin($name),'domain']
+        $users{$name} = @pw ? [$id,$name,$pw[6] // '',$groups_of->($name),is_nas_admin($name),'domain']
                             : [$id,$name,'','',is_nas_admin($name),'missing'];
     }
    return(%users);

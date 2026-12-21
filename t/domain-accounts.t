@@ -24,6 +24,19 @@ $easynas::DIR_ACCTS = "$d/easynas-directory-accounts";
 
 put($easynas::DIR_ACCTS, "# EasyNAS\nuser 1011448 alice\ngroup 1011447 staff\nuser 1000 local\nuser 1011449 bad;name\nother 1011450 x\nuser 1011451 bob\n");
 
+# An account's groups while joined: the NAS's own only. winbind can give a
+# local account a domain user's groups when the names match.
+{
+  no warnings 'redefine';
+  my %gid = (users => 100, staff => 1000, wheel => 10, domain_users => 1000513, lab_staff => 1011447, nosuch => undef);
+  local *easynas::group_gid = sub { $gid{$_[0]} };
+  is easynas::nas_groups_only('users domain_users staff lab_staff wheel nosuch', { users => 1, staff => 1 }),
+     'users staff wheel nosuch', 'the domain\'s groups are left out';
+  is easynas::nas_groups_only('users domain_users lab_staff', { users => 1, lab_staff => 1 }),
+     'users lab_staff', '...but not one added as a NAS group';
+  is easynas::nas_groups_only('', {}), '', 'none: none';
+}
+
 # Not joined: no domain accounts, whatever the list says
 ok !directory_joined(), 'no settings: not joined';
 is_deeply domain_accounts(), { user => {}, group => {} }, '...so no domain accounts';
