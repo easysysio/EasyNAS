@@ -160,6 +160,7 @@ $TEXT{'disable'} = "Disable";
 #### User Profile ####
 $TEXT{'user_profile'} = "User Profile";
 $TEXT{'sign_out'} = "Sign out";
+$TEXT{'profile_domain'} = "This is a domain account: its password is the domain's, and is changed there (on Windows: Ctrl+Alt+Del, then Change a password). It is your password for the file shares too.";
 $TEXT{'profile_change_password'} = "Change password";
 $TEXT{'profile_current'} = "Current password";
 $TEXT{'profile_new'} = "New password";

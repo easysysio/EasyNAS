@@ -684,6 +684,25 @@ my $L = 'EasyNAS::Controller::Login';
   };
   my $change = sub ($t, %f) { $t->post_ok('/profile' => form => { action => 'changepassword', %f }) };
 
+  # A domain user: the password is the domain's, so no form, and a POST
+  # changes nothing (signed in for the file manager, or as an administrator).
+  {
+    local $easynas::JOINED = 1;
+    for my $who (['role=user&user=dave', 'user'], ['role=admin&user=dave&nas_admin=1', 'administrator']) {
+      my $td = Test::Mojo->new;
+      $td->get_ok("/signin_as?$who->[0]");
+      $td->get_ok('/profile')->status_is(200)
+         ->element_exists('#profile-domain', "a domain $who->[1]: the profile says the password is the domain's")
+         ->text_like('#profile-domain .panel-heading b', qr/^dave$/)
+         ->content_like(qr/changed there/)
+         ->element_exists_not('form[action="/profile"]', '...no form to change it');
+      @set = ();
+      $change->($td, current => 'old', password1 => 'new1', password2 => 'new1')
+         ->content_like(qr/This is a domain account/);
+      is scalar @set, 0, '...and a POST changes nothing';
+    }
+  }
+
   # A NAS user, signed in for the file manager
   my $tp = Test::Mojo->new;
   $tp->get_ok('/signin_as?role=user&user=bob');

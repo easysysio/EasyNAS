@@ -23,12 +23,16 @@ sub view ($self) {
   my $is_admin = ($self->session('role') // 'admin') eq 'admin';
   # The web administrator: an admin session that isn't a NAS account's.
   my $web_admin = ($is_admin && !$self->session('nas_admin')) ? 1 : 0;
+  # An added domain user: its password is the domain's, changed there (as
+  # on Windows, Ctrl+Alt+Del), never here.
+  my $uid = $web_admin ? undef : person_uid($user);
+  my $domain = (defined $uid && $uid >= 1000000) ? 1 : 0;
   my ($result, $msg) = ('', '');
 
   # Changes by POST only: the session cookie is SameSite=Lax, which another
   # site can't make a browser send with a POST.
   if ($self->req->method eq 'POST' && ($self->param('action') // '') eq 'changepassword') {
-    ($result, $msg) = change_password($self, $user, $web_admin);
+    ($result, $msg) = $domain ? ('fail', $TEXT{'profile_domain'}) : change_password($self, $user, $web_admin);
   }
 
   $self->stash(addon     => $addon,
@@ -36,6 +40,7 @@ sub view ($self) {
                username  => $user,
                is_admin  => $is_admin ? 1 : 0,
                web_admin => $web_admin,
+               domain    => $domain,
                home      => ($is_admin ? '/' : (EasyNAS::Controller::Login::user_home() || '/profile')),
                result    => $result,
                msg       => $msg);

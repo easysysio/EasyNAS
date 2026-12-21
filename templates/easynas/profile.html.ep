@@ -15,6 +15,20 @@
 </div>
 % }
 
+% if ($domain) {
+<div class="row">
+ <div class="col-lg-6 col-md-8">
+  <div class="panel panel-default" id="profile-domain">
+   <div class="panel-heading">
+    <i class="fa fa-user fa-fw"></i> <b><%= $username %></b>
+   </div>
+   <div class="panel-body">
+    <p><%= $TEXT->{'profile_domain'} %></p>
+   </div>
+  </div>
+ </div>
+</div>
+% } else {
 <div class="row">
  <div class="col-lg-6 col-md-8">
   <div class="panel panel-default">
@@ -52,3 +66,4 @@
   </div>
  </div>
 </div>
+% }
