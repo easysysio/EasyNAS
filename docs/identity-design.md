@@ -140,6 +140,15 @@ plain share -- no group of its own, not a guest share -- is `valid users =
 @users`; the Samba add-on's `samba upgrade` adds that to the shares made
 before. A share an added domain group owns lets in all its domain members.
 
+A domain user named like a local one would be counted in the local one's
+groups by Samba (they are listed by name): the VM let the domain's `yariv`
+(never added) into a `users` share. Such a domain user can't be added, so
+Samba turns it away: `invalid users = LAB\yariv` in the domain's settings,
+which names the domain account alone; the local one connects as
+`EASYNAS\yariv`. The list is brought up to date on joining the domain's
+accounts (add), at boot (apply) and on the Directory page (status), and
+kept as it is while winbind doesn't answer.
+
 ---
 
 ## 1. Decision

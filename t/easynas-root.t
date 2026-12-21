@@ -1746,7 +1746,9 @@ my $accts = "$r/etc/samba/easynas-directory-accounts";
 ($rc, $out) = out_of(qw(directory add user alice));
 is $rc, 0, 'add a domain user';
 is $out, "id=1011448\nname=alice\n", '...its id and name';
-is slurp("$d/calls"), "gpasswd -a alice users\n", '...and one of the NAS\'s users (the plain shares)';
+{ my $c = slurp("$d/calls");
+  like $c, qr/^gpasswd -a alice users$/m, '...and one of the NAS\'s users (the plain shares)';
+  like $c, qr/^try-reload-or-restart smb\.service$/m, '...Samba told which domain users to turn away (localguy, below)'; }
 unlink "$d/calls";
 like slurp($accts), qr/^user 1011448 alice$/m, '...listed by id and name';
 is +(stat $accts)[2] & 07777, 0644, '...readable by the web interface';
@@ -1767,6 +1769,25 @@ is $rc, 5, '...a domain group named like a local one too';
 like $out, qr/^clash_users=localguy$/m, 'status: the local users the domain has a namesake of';
 like $out, qr/^clash_groups=localgrp$/m, '...and the groups';
 unlike $out, qr/quiet/, '...not the others';
+like slurp($dirconf), qr/^invalid users = LAB\\localguy$/m,
+     'Samba turns the domain\'s localguy away (it would be in the local one\'s groups); the local one still connects';
+($rc, $out, $calls) = out_of(qw(directory status));
+is scalar(() = slurp($dirconf) =~ /^invalid users/mg), 1, '...once, however often the clashes are looked at';
+unlike $calls // '', qr/smb\.service/, '...and Samba left alone when nothing changed';
+{
+  my $keep = slurp("$r/etc/passwd");
+  (my $gone = $keep) =~ s/^localguy:.*\n//m;
+  put("$r/etc/passwd", $gone);
+  put("$d/fail-wbinfo", '');
+  run(qw(directory status));
+  like slurp($dirconf), qr/^invalid users = LAB\\localguy$/m, 'winbind not answering: the list kept as it was';
+  unlink "$d/fail-wbinfo";
+  run(qw(directory status));
+  unlike slurp($dirconf), qr/^invalid users/m, 'the local localguy gone: its domain namesake let in again';
+  put("$r/etc/passwd", $keep);
+  run(qw(directory apply));
+  like slurp($dirconf), qr/^invalid users = LAB\\localguy$/m, '...and turned away again, at boot too';
+}
 ($rc) = run(qw(directory add group staff));
 is $rc, 0, 'add a domain group';
 like slurp($accts), qr/^group 1011447 staff$/m, '...listed';

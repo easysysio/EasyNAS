@@ -2416,6 +2416,31 @@ sub dir_clashes {
   }
   return \%c;
 }
+# Samba finds a domain user named like a local one in the local one's groups
+# (they are listed by name). Such a domain user is never added (directory add
+# refuses it), so Samba turns it away: "invalid users = DOMAIN\name" in the
+# domain's settings names the domain account alone, and the local one still
+# connects (as HOST\name). Kept up to date whenever the clashes are looked
+# at; 1 when it changed (and a running Samba was told).
+sub dir_shut_clashes {
+  my ($domain, $names) = @_;
+  my $f = "$PREFIX$DIR_CONF";
+  my $t = read_config($f);
+  return 0 if $t eq '';
+  # With winbind not answering (early at boot, say) no domain account is
+  # found: keep the list as it is rather than open the door.
+  my $pid = fork() // return 0;
+  if (!$pid) { open(STDOUT, '>', '/dev/null'); open(STDERR, '>', '/dev/null'); exec { bin('wbinfo') } bin('wbinfo'), '-p'; exit 127 }
+  waitpid($pid, 0);
+  return 0 if $?;
+  (my $n = $t) =~ s/^invalid users = .*\n//mg;
+  $n .= "invalid users = " . join(' ', map { "$domain\\$_" } @$names) . "\n" if @$names;
+  return 0 if $n eq $t;
+  replace_file($f, $n);
+  system { $SYSTEMCTL } $SYSTEMCTL, 'try-reload-or-restart', 'smb.service';
+  return 1;
+}
+
 # A local NAS account (from the local files, never winbind's) of that name.
 sub local_named {
   my ($kind, $n) = @_;   # passwd|group
@@ -2562,6 +2587,7 @@ EOF
     print "trust=", ($quiet->(bin('wbinfo'), '-t') ? 'ok' : 'failed'), "\n";
     print "controller_answers=", ($quiet->(bin('wbinfo'), '--ping-dc') ? 'yes' : 'no'), "\n";
     my $c = dir_clashes($domain);
+    dir_shut_clashes($domain, $c->{passwd});
     print "clash_users=@{$c->{passwd}}\n" if @{$c->{passwd}};
     print "clash_groups=@{$c->{group}}\n" if @{$c->{group}};
     exit 0;
@@ -2582,6 +2608,7 @@ EOF
     my $nss = read_config("$PREFIX/etc/nsswitch.conf");
     unless ($nss =~ /^passwd:.*\bwinbind\b/m && $nss =~ /^group:.*\bwinbind\b/m) { dir_nss(1); push @fixed, 'nsswitch.conf' }
     if (defined $dc && !-f "$PREFIX$DIR_NM") { dir_nm($dc, $realm); push @fixed, 'DNS' }
+    push @fixed, 'domain users named like local ones' if dir_shut_clashes($domain, dir_clashes($domain)->{passwd});
     if (@fixed) {
       system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
       print "put back: @fixed\n";
@@ -2603,6 +2630,7 @@ EOF
     if (exists $acc->{$a[0]}{$id}) { print STDERR "easynas-root: $n is added already\n"; exit 4 }
     $acc->{$a[0]}{$id} = $n;
     dir_write_accounts($acc);
+    dir_shut_clashes($in[1], dir_clashes($in[1])->{passwd});   # (a local one of its name may have gone)
     # A user is one of the NAS's users: in "users", for the plain shares.
     if ($a[0] eq 'user') {
       my $g = dir_local_groups();
