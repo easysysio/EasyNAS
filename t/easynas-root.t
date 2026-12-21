@@ -1630,6 +1630,98 @@ put("$d/fail-wbinfo", '');
 like $out, qr/^trust=failed$/m, 'status: the trust broken';
 unlink "$d/fail-wbinfo";
 
+# The domain accounts EasyNAS uses: added on the Users and Groups pages.
+put("$d/bin/getent", <<"SH");
+#!/bin/sh
+f=$d/getent-\$1
+[ -f "\$f" ] || exit 2
+awk -F: -v k="\$2" '\$1==k || \$3==k { print; found=1; exit } END { exit !found }' "\$f"
+SH
+put("$d/bin/gpasswd", "#!/bin/sh\necho \"gpasswd \$*\" >> $d/calls\n");
+put("$d/bin/ntlm_auth", <<"SH");
+#!/bin/sh
+read -r line
+echo "ntlm_auth \$*" >> $d/calls
+echo "ntlm_auth got: \$line" >> $d/calls
+[ "\$line" = "alice P%40ss%20w0rd%25" ] && echo OK || echo ERR
+SH
+chmod 0755, map { "$d/bin/$_" } qw(getent gpasswd ntlm_auth);
+put("$d/getent-passwd", "alice:*:1011448:1000513:Alice Lab:/mnt:/bin/bash\nbob:*:1011449:1000513::/mnt:/bin/bash\nlocalguy:x:1001:100::/mnt:/bin/bash\n");
+put("$d/getent-group", "staff:x:1011447:alice\ndomain_users:x:1000513:\neasynas-admins:x:480:carol\n");
+my $accts = "$r/etc/samba/easynas-directory-accounts";
+
+($rc, $out) = out_of(qw(directory add user alice));
+is $rc, 0, 'add a domain user';
+is $out, "id=1011448\nname=alice\n", '...its id and name';
+like slurp($accts), qr/^user 1011448 alice$/m, '...listed by id and name';
+is +(stat $accts)[2] & 07777, 0644, '...readable by the web interface';
+($rc) = run(qw(directory add user alice));
+is $rc, 4, '...a second time: added already';
+($rc) = run(qw(directory add user nosuch));
+is $rc, 3, 'a user the domain has not: not found';
+($rc) = run(qw(directory add user localguy));
+is $rc, 3, 'a local account is no domain user';
+($rc) = run(qw(directory add group staff));
+is $rc, 0, 'add a domain group';
+like slurp($accts), qr/^group 1011447 staff$/m, '...listed';
+($rc) = run(qw(directory add group alice));
+is $rc, 3, 'a user is no group';
+for my $bad ([qw(directory add user)], [qw(directory add admin alice)], [qw(directory add user -x)],
+             ['directory', 'add', 'user', 'a b'], [qw(directory add user a:b)], [qw(directory remove user alice)],
+             [qw(directory remove user 1000)], [qw(directory admin 1011448)], [qw(directory admin 1011448 yes)],
+             [qw(directory admin alice on)]) {
+  ($rc, $calls) = run(@$bad);
+  is $rc, 2, "refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+
+# The Administrator flag: by name, in the local administrators' group
+($rc, $calls) = run(qw(directory admin 1011448 on));
+is $rc, 0, 'admin on';
+is $calls, "gpasswd -a alice easynas-admins\n", '...a member by name';
+put("$d/getent-group", "staff:x:1011447:alice\neasynas-admins:x:480:carol,alice\n");
+($rc, $calls) = run(qw(directory admin 1011448 on));
+is $calls, '', '...a member already: nothing to do';
+($rc, $calls) = run(qw(directory admin 1011448 off));
+is $calls, "gpasswd -d alice easynas-admins\n", 'admin off';
+($rc, $calls) = run(qw(directory admin 1011449 on));
+is $rc, 2, 'a domain user not added: refused';
+is $calls, '', '...nothing run';
+
+# Web sign-in: the domain controller checks the password
+($rc, $err) = feed("P\@ss w0rd%\n", qw(auth alice));
+is $rc, 0, 'auth: an added domain user, the right password';
+$calls = slurp("$d/calls");
+like $calls, qr/^ntlm_auth --helper-protocol=squid-2\.5-basic$/m, '...through ntlm_auth';
+like $calls, qr/^ntlm_auth got: alice P%40ss%20w0rd%25$/m, '...name and password on stdin, %-encoded';
+unlink "$d/calls";
+($rc) = feed("wrong\n", qw(auth alice));
+is $rc, 1, '...the wrong password: refused';
+unlink "$d/calls";
+($rc) = feed("P\@ss w0rd%\n", qw(auth bob));
+is $rc, 2, 'auth: a domain user not added is no NAS user';
+unlike slurp("$d/calls"), qr/ntlm_auth/, '...the domain not asked';
+
+# The file manager, as an added domain user
+($rc, $calls) = run(qw(files 1011448 list /pool/data));
+is $rc, 0, 'files, for an added domain user';
+like $calls, qr/^setpriv --reuid 1011448 --regid 1000513 --init-groups -- /m, '...as its uid and primary group';
+($rc, $calls) = run(qw(files 1011449 list /x));
+is $rc, 2, '...a domain user not added: refused';
+is $calls, '', '...nothing run';
+
+# Removed: off EasyNAS, and no longer an administrator
+($rc, $calls) = run(qw(directory remove user 1011448));
+is $rc, 0, 'remove a domain user';
+is $calls, "gpasswd -d alice easynas-admins\n", '...out of the administrators';
+unlike slurp($accts), qr/^user /m, '...no longer listed';
+like slurp($accts), qr/^group 1011447 staff$/m, '...the group stays';
+($rc) = run(qw(directory remove user 1011448));
+is $rc, 2, '...a second time: refused';
+($rc) = run(qw(files 1011448 list /x));
+is $rc, 2, '...and it can no longer use the file manager';
+($rc) = run(qw(directory add user alice));     # back, for leave below
+
 # apply puts back what an update dropped
 put("$r/etc/samba/smb.conf", $smb_before);
 put("$r/etc/nsswitch.conf", "passwd:  compat systemd\ngroup:   compat systemd\n");
@@ -1655,6 +1747,8 @@ unlink "$d/calls";
 $calls = slurp("$d/calls");
 is $rc, 0, 'leave' or diag $err;
 like $calls, qr/^net ads leave -U Administrator$/m, '...net ads leave';
+like $calls, qr/^gpasswd -d alice easynas-admins$/m, '...the domain\'s users are no longer administrators';
+ok !-e $accts, '...the added domain accounts are gone';
 ok !-e $dirconf, '...settings gone';
 ok !-e $nm, '...DNS back to the network\'s';
 unlike slurp("$r/etc/samba/smb.conf"), qr/include/, '...no include';
@@ -1665,6 +1759,8 @@ ok !-e $pool, '...the clock back to openSUSE\'s pool';
 is $out, "joined=no\n", 'status: not joined';
 ($rc) = run(qw(directory leave -));
 is $rc, 2, 'leave when not joined: refused';
+($rc) = run(qw(directory add user alice));
+is $rc, 2, 'add when not joined: refused';
 
 # leave - : the controller is gone
 ($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));

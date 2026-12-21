@@ -69,7 +69,8 @@ Provides:       easynas(cloudbackup-helper) = 1
 # limit and query qgroups (volume size limits); sizes, and smb.conf's dfree
 # command (a share's size is its volume's limit); snap rollback; Time
 # Machine shares (vfs fruit) in smb.conf; 19: directory (membership of an
-# Active Directory domain), and system ntp (the clock set automatically)
+# Active Directory domain, and the domain accounts added to EasyNAS), and
+# system ntp (the clock set automatically)
 Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
