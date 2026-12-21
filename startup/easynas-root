@@ -2284,6 +2284,9 @@ sub dir_net {
 # when added. Readable by all: the web interface lists them.
 %BIN = (%BIN, getent => '/usr/bin/getent', gpasswd => '/usr/bin/gpasswd', ntlm_auth => '/usr/bin/ntlm_auth');
 my $DIR_ACCTS = '/etc/samba/easynas-directory-accounts';
+# The added domain users' names alone, one a line: SSH's PAM service
+# (easynas-sshd, pam_listfile) lets in only these of the domain's users.
+my $DIR_USERS = '/etc/samba/easynas-directory-users';
 my $DIR_HIGH  = 999999999;
 my $DNAME_RE  = qr/[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}/;   # a domain account, as winbind names it
 
@@ -2299,6 +2302,7 @@ sub dir_write_accounts {
   my $t = "# EasyNAS: the domain accounts added on the Users and Groups pages (easynas-root directory)\n";
   for my $k (qw(user group)) { $t .= "$k $_ $acc->{$k}{$_}\n" for sort { $a <=> $b } keys %{$acc->{$k}} }
   replace_file("$PREFIX$DIR_ACCTS", $t);
+  replace_file("$PREFIX$DIR_USERS", join('', map { "$acc->{user}{$_}\n" } sort { $a <=> $b } keys %{$acc->{user}}));
 }
 
 # A domain account as winbind gives it -- (name, id) and, for a user, its
@@ -2467,7 +2471,7 @@ EOF
     my @names = map { my $id = $_; ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) } keys %{$acc->{user}};
     dir_unadmin(@names);
     dir_unlocal(@names);
-    unlink "$PREFIX$DIR_ACCTS" if -f "$PREFIX$DIR_ACCTS";
+    -f "$PREFIX$_" and unlink "$PREFIX$_" for $DIR_ACCTS, $DIR_USERS;
     replace_file($smb, dir_smb_include(read_config($smb), 0)) if -f $smb;
     unlink "$PREFIX$DIR_CONF";
     dir_nss(0);

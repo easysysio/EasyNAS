@@ -69,8 +69,8 @@ Provides:       easynas(cloudbackup-helper) = 1
 # limit and query qgroups (volume size limits); sizes, and smb.conf's dfree
 # command (a share's size is its volume's limit); snap rollback; Time
 # Machine shares (vfs fruit) in smb.conf; 19: directory (membership of an
-# Active Directory domain, and the domain accounts added to EasyNAS), and
-# system ntp (the clock set automatically)
+# Active Directory domain, and the domain accounts added to EasyNAS, with
+# the list of added users SSH lets in), and system ntp (the clock set automatically)
 Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
@@ -427,11 +427,41 @@ AuthorizedKeysFile	.ssh/authorized_keys
 # that is for the console, never for logging in over the network.
 PermitRootLogin no
 UsePAM yes
+# Its own PAM service (below): local accounts, and the domain users added
+# on the Users page while the NAS is in a domain.
+PAMServiceName easynas-sshd
 X11Forwarding yes
 Subsystem	sftp	/usr/lib/ssh/sftp-server
 AcceptEnv LANG LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES
 AcceptEnv LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT
 AcceptEnv LC_IDENTIFICATION LC_ALL
+EOF
+
+# SSH's PAM service. A local account signs in with its own password; an
+# added domain user (uid 1000000 and up, named in the list the root helper
+# keeps) with the domain's, through winbind. A local account's password is
+# never checked by the domain, so a domain user of the same name can't sign
+# in as it; with no winbind (not in a domain) only local accounts sign in.
+mkdir -p %{buildroot}/usr/lib/pam.d
+cat > %{buildroot}/usr/lib/pam.d/easynas-sshd << 'EOF'
+#%PAM-1.0
+# EasyNAS SSH (sshd_config: PAMServiceName easynas-sshd)
+auth     requisite                      pam_nologin.so
+auth     [success=done default=ignore]  pam_unix.so
+auth     [success=ok default=die]       pam_succeed_if.so quiet uid >= 1000000
+-auth    [success=done default=die]     pam_winbind.so try_first_pass
+auth     requisite                      pam_deny.so
+
+account  requisite                      pam_nologin.so
+account  [success=ok default=1]         pam_succeed_if.so quiet uid >= 1000000
+account  requisite                      pam_listfile.so item=user sense=allow file=/etc/samba/easynas-directory-users onerr=fail
+account  required                       pam_unix.so
+
+password include                        common-password
+
+session  required                       pam_loginuid.so
+session  include                        common-session
+session  optional                       pam_keyinit.so force revoke
 EOF
 
 cat > %{buildroot}/usr/lib/systemd/system/easynas-sshd.service << 'EOF'
@@ -1093,11 +1123,12 @@ SAMBA addon for EasyNAS
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        6
+Release:        7
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 1
+Requires:       easynas(root-helper) >= 19
+Requires:       pam
 Requires:       openssh
 
 %description fs-ssh
@@ -1109,6 +1140,7 @@ SSH addon for EasyNAS
 /easynas/templates/easynas/ssh*
 /easynas/lang/en-en/lang_english_ssh.pl
 /easynas/conf/sshd_config
+/usr/lib/pam.d/easynas-sshd
 /usr/lib/systemd/system/easynas-sshd.service
 
 

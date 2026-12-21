@@ -105,6 +105,16 @@ domain clears the list and the domain users' Administrator flags. Not yet:
 the factory reset does not leave the domain; local accounts are not yet shown
 as `HOST\name` while joined (step 4, with Samba's `valid users`).
 
+**Step 4, SSH (2026-12-21):** sshd uses its own PAM service,
+`easynas-sshd` (`PAMServiceName`, OpenSSH 9.8+). A local account is checked
+by pam_unix only; an account with a uid of 1000000 and up by pam_winbind, and
+lets in only the names in `/etc/samba/easynas-directory-users`, which the root
+helper writes next to the accounts list (pam_listfile). So the domain's other
+users stay out, and a domain user named like a local account can't sign in as
+it. Left: a local account's SSH session still gets a same-named domain user's
+groups from initgroups (the file manager no longer does: it takes a local
+account's groups from `/etc/group`).
+
 ---
 
 ## 1. Decision
