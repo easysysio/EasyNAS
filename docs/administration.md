@@ -82,6 +82,11 @@ It sets back to their defaults:
 - the update channel: stable;
 - how often the file systems are checked (from EasyNAS 2.1): every month.
 
+It leaves a Windows domain the NAS joined (from EasyNAS 2.3), on the NAS's
+side only: the console has no domain administrator to ask, so the NAS's
+computer account stays in the domain. A domain administrator can delete it,
+or joining the domain again takes it over.
+
 It keeps the file systems, the volumes and everything in them (including
 MariaDB databases, LXC containers and Jellyfin's library, and the volume chosen
 for them), the

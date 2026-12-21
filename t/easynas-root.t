@@ -1919,6 +1919,29 @@ is $rc, 0, 'leave - (no domain to ask)';
 unlike $calls, qr/^net /m, '...the domain not asked';
 ok !-e $dirconf, '...settings gone';
 
+# The factory reset leaves the domain too: on this NAS (the console has no
+# domain administrator to ask)
+($rc, $err) = feed("Dom-P4ss!\n", qw(directory join 192.168.7.11 lab.test Administrator));
+is $rc, 0, 'joined again';
+run(qw(directory add user alice));
+unlink "$d/calls";
+seed_conf();
+seed_shares();
+($rc, $out, $calls) = do { open(my $in, '<&', \*STDIN); open(STDIN, '<', '/dev/null'); my @o = out_of(qw(reset factory)); open(STDIN, '<&', $in); @o };
+like $out, qr/^Left the domain LAB\.TEST on this NAS\. Its computer account is still in the domain/m, 'factory reset: the domain left, saying so';
+unlike $calls, qr/^net /m, '...the domain not asked';
+ok !-e $dirconf, '...its settings gone';
+ok !-e $accts, '...its accounts no longer listed';
+ok !-e $names, '...nor let in by SSH';
+unlike slurp("$r/etc/samba/smb.conf"), qr/include/, '...Samba no longer reads them';
+unlike slurp("$r/etc/nsswitch.conf"), qr/winbind/, '...no winbind';
+like $calls, qr/^disable --now winbind\.service$/m, '...winbind stopped';
+ok !-e $nm, '...DNS back to the network\'s';
+($rc, $out) = out_of(qw(directory status));
+is $out, "joined=no\n", '...not joined';
+($rc, $out) = do { open(my $in, '<&', \*STDIN); open(STDIN, '<', '/dev/null'); my @o = out_of(qw(reset factory)); open(STDIN, '<&', $in); @o };
+unlike $out, qr/domain/, 'a reset when not joined says nothing about a domain';
+
 # Only from the console
 for my $web ('/system.slice/easynas.service', '/system.slice/easynas.service/child') {
   cgroup($web);

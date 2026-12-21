@@ -188,6 +188,7 @@ while [[ true ]] ; do
 	    echo "  - the network (every interface uses DHCP)"
 	    echo "  - the update channel (stable)"
 	    echo "  - how often the file systems are checked (every month)"
+	    echo "and leaves a Windows domain (its computer account stays in the domain)"
 	    echo
 	    echo "Kept: the file systems, volumes and files (with databases and containers),"
 	    echo "the installed add-ons, the host name and the root password."

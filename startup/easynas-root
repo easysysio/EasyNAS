@@ -1986,7 +1986,8 @@ sub root_password_cmd {
 #   - the volumes' snapshot schedules are removed (their snapshots stay);
 #   - the cloud backups and their accounts are removed (the copies in the
 #     cloud stay);
-#   - every network interface goes back to DHCP, the update channel to stable.
+#   - every network interface goes back to DHCP, the update channel to stable;
+#   - a domain is left (on this NAS: its computer account stays there).
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
 # add-ons, the root password and the host name.
@@ -2093,6 +2094,15 @@ sub reset_cmd {
   $units{'nmb.service'} = 1 if $units{'smb.service'};
   $units{'easynas-tftp.socket'} = 1 if $units{'easynas-tftp.service'};
   $try->("service $_", $SYSTEMCTL, 'disable', '--now', $_) for sort keys %units;
+
+  # The domain: this NAS leaves it, on its side (the console has no domain
+  # administrator to ask): its computer account stays in the domain, for a
+  # domain administrator to delete, or to be taken over by the next join.
+  if (my ($realm) = dir_settings()) {
+    $step->('the domain', sub { dir_leave_here() });
+    print "Left the domain $realm on this NAS. Its computer account is still in the domain:\n"
+        . "a domain administrator can delete it (or joining again uses it).\n";
+  }
 
   # The shares: EasyNAS's sections and lines only.
   $step->('Samba shares', sub {
@@ -2441,6 +2451,29 @@ sub dir_shut_clashes {
   return 1;
 }
 
+# This NAS's side of leaving the domain (directory leave, the factory reset):
+# the domain's accounts no longer anyone here, its settings gone, winbind off,
+# DNS and the clock back to their own.
+sub dir_leave_here {
+  my $smb = "$PREFIX/etc/samba/smb.conf";
+  my $acc = dir_accounts();
+  my @names = map { my $id = $_; ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) } keys %{$acc->{user}};
+  dir_unadmin(@names);
+  dir_unlocal(@names);
+  -f "$PREFIX$_" and unlink "$PREFIX$_" for $DIR_ACCTS, $DIR_USERS;
+  replace_file($smb, dir_smb_include(read_config($smb), 0)) if -f $smb;
+  unlink "$PREFIX$DIR_CONF";
+  dir_nss(0);
+  dir_nm(undef);
+  my ($why) = ntp_servers();
+  if (defined $why && $why =~ /domain controller/) {   # the clock: back to openSUSE's pool
+    ntp_write('');
+    system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', $NTP_UNIT;
+  }
+  system { $SYSTEMCTL } $SYSTEMCTL, 'disable', '--now', 'winbind.service';
+  system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', 'smb.service';
+}
+
 # A local NAS account (from the local files, never winbind's) of that name.
 sub local_named {
   my ($kind, $n) = @_;   # passwd|group
@@ -2554,23 +2587,7 @@ EOF
       dir_net($a[0], $pass, 'ads', 'leave')
         or do { print STDERR "easynas-root: the domain did not remove this NAS (nothing was changed)\n"; exit 1 };
     }
-    # The domain's accounts: no longer anyone here.
-    my $acc = dir_accounts();
-    my @names = map { my $id = $_; ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]) } keys %{$acc->{user}};
-    dir_unadmin(@names);
-    dir_unlocal(@names);
-    -f "$PREFIX$_" and unlink "$PREFIX$_" for $DIR_ACCTS, $DIR_USERS;
-    replace_file($smb, dir_smb_include(read_config($smb), 0)) if -f $smb;
-    unlink "$PREFIX$DIR_CONF";
-    dir_nss(0);
-    dir_nm(undef);
-    my ($why) = ntp_servers();
-    if (defined $why && $why =~ /domain controller/) {   # the clock: back to openSUSE's pool
-      ntp_write('');
-      system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', $NTP_UNIT;
-    }
-    system { $SYSTEMCTL } $SYSTEMCTL, 'disable', '--now', 'winbind.service';
-    system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', 'smb.service';
+    dir_leave_here();
     print "left $realm\n";
     exit 0;
   }

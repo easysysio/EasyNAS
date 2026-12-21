@@ -101,9 +101,9 @@ and `directory admin <id> on|off` (a domain user in the local
 groups <id> <groups>`, by name, with gpasswd), so the NAS admin can make
 share groups without the domain admin; its domain groups stay read-only. Its
 profile page has no password form (the password is the domain's). Leaving the
-domain clears the list and the domain users' Administrator flags. Not yet:
-the factory reset does not leave the domain; local accounts are not yet shown
-as `HOST\name` while joined (step 4, with Samba's `valid users`).
+domain clears the list and the domain users' Administrator flags. The factory
+reset (console, no domain administrator) leaves the domain on the NAS's side,
+as `directory leave -` does; the computer account stays in the domain.
 
 **Step 4, SSH (2026-12-21):** sshd uses its own PAM service,
 `easynas-sshd` (`PAMServiceName`, OpenSSH 9.8+). A local account is checked
