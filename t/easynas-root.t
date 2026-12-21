@@ -1194,6 +1194,74 @@ SKIP: {
   is $rc, 2, 'a system uid is refused';
 }
 
+# ===================== Samba: openSUSE's stock shares go =====================
+{
+  my $stock = <<'SMB';
+# smb.conf is the main Samba configuration file.
+[global]
+	workgroup = WORKGROUP
+	passdb backend = tdbsam
+	map to guest = Bad User
+	include = /etc/samba/easynas-directory.conf
+[homes]
+	comment = Home Directories
+	valid users = %S, %D%w%S
+	browseable = No
+	read only = No
+[profiles]
+	comment = Network Profiles Service
+	path = %H
+	read only = No
+[users]
+	comment = All users
+	path = /home
+	read only = No
+[groups]
+	comment = All groups
+	path = /home/groups
+[printers]
+	comment = All Printers
+	path = /var/tmp
+	printable = Yes
+[print$]
+	comment = Printer Drivers
+	path = /var/lib/samba/drivers
+	write list = @ntadmin root
+#### Media ####
+[Media]
+path = /mnt/pool/Media
+comment = Media
+#### users ####
+[users]
+path = /mnt/pool/users
+valid users = @staff
+comment = users
+SMB
+  my $had = -e $smb ? slurp($smb) : undef;
+  put($smb, $stock);
+  ($rc, $calls) = run(qw(samba drop-defaults));
+  is $rc, 0, 'samba drop-defaults';
+  my $now = slurp("$r/etc/samba/smb.conf");
+  unlike $now, qr/^\s*\[(homes|profiles|groups|printers|print\$)\]/m, '...openSUSE\'s shares are gone';
+  unlike $now, qr{/home|/var/tmp|drivers}, '...with their lines';
+  like $now, qr/\[global\]\n\tworkgroup = WORKGROUP\n\tpassdb backend = tdbsam\n\tmap to guest = Bad User\n\tinclude = \S+\n#### Media ####/,
+     '...[global] stays as it was';
+  like $now, qr/^#### Media ####\n\[Media\]\npath = \/mnt\/pool\/Media\ncomment = Media\n/m, '...an EasyNAS share stays';
+  like $now, qr/^#### users ####\n\[users\]\npath = \/mnt\/pool\/users\nvalid users = \@staff\ncomment = users\n\z/m,
+     '...even one named like a stock share';
+  ($rc) = run(qw(samba drop-defaults));
+  is slurp("$r/etc/samba/smb.conf"), $now, 'again: nothing more to drop';
+  for my $bad ([qw(samba)], [qw(samba drop-defaults now)], [qw(samba restart)]) {
+    ($rc) = run(@$bad);
+    is $rc, 2, "refused: @$bad";
+  }
+  unlink "$r/etc/samba/smb.conf";
+  ($rc) = run(qw(samba drop-defaults));
+  is $rc, 0, 'no smb.conf (Samba not installed): nothing to do';
+  ok !-e "$r/etc/samba/smb.conf", '...none made';
+  put($smb, $had) if defined $had;
+}
+
 # ===================== the console menu: power, update, reinstall =====================
 ($rc, $calls) = run(qw(service stop easynas.socket));
 is $calls, "stop easynas.socket\n", 'the console stops the web interface\'s socket...';

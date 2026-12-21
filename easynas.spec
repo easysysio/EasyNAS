@@ -70,7 +70,9 @@ Provides:       easynas(cloudbackup-helper) = 1
 # command (a share's size is its volume's limit); snap rollback; Time
 # Machine shares (vfs fruit) in smb.conf; 19: directory (membership of an
 # Active Directory domain, and the domain accounts added to EasyNAS, with
-# the list of added users SSH lets in), and system ntp (the clock set automatically)
+# the list of added users SSH lets in), system ntp (the clock set
+# automatically), and samba drop-defaults (openSUSE's stock shares out of
+# smb.conf)
 Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
@@ -1098,20 +1100,27 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 # 18: smb.conf may carry Previous Versions (shadow_copy2), a share's size
 # (dfree command) and Time Machine (catia fruit streams_xattr), and the core
-# has samba_shadow_lines
-Requires:       easynas(root-helper) >= 18
+# has samba_shadow_lines; 19: samba drop-defaults
+Requires:       easynas(root-helper) >= 19
 Requires:       samba
 Requires:       samba-winbind
 Requires:       rpcbind
 
 %description fs-samba
 SAMBA addon for EasyNAS
+
+# openSUSE's stock shares ([homes] -- a local account's home is /mnt, every
+# volume -- [users], [profiles], the printers ...) are not EasyNAS's: take
+# them out of smb.conf, then have a running Samba read it again.
+%post fs-samba
+/easynas/startup/easynas-root samba drop-defaults || :
+systemctl try-reload-or-restart smb.service >/dev/null 2>&1 || :
 
 %files fs-samba
 /easynas/addons/samba.easynas
