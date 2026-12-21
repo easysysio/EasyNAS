@@ -19,14 +19,14 @@ domain controller, plain LDAP servers (Samba can't check a password against
 one), several domains. Planned for 2.1, moved to 2.3.
 
 **Added accounts only (decided 2026-12-17).** Joining makes the domain's accounts
-*available*; EasyNAS uses only the ones added on the Users and Groups pages.
+*available*; EasyNAS uses only the users added on the Users page.
 
 - Users page: **Add user** offers a new local account or an existing domain
   account (typed name, looked up in the domain; no password, the DC checks it).
-  Domain groups are added the same way on the Groups page.
+  Domain groups are not used (decided 2026-12-21, below).
 - The list of added accounts is EasyNAS's own file. Only those accounts sign in
   to the web page and file manager, connect to Samba (`valid users` /
-  `invalid users`, not just file modes) and use SSH/SFTP. Only added groups own
+  `invalid users`, not just file modes) and use SSH/SFTP. Only NAS groups own
   volumes and shares or appear in the pickers, so no picker lists thousands of
   domain accounts and `winbind enum users/groups` stays off.
 - The **Administrator** flag works for added domain users as for local ones.
@@ -36,7 +36,7 @@ one), several domains. Planned for 2.1, moved to 2.3.
 - One shared check decides who is a person: local 1000-60000, or an added
   domain account in 1000000-999999999.
 
-**What it gives.** Domain users and groups next to the local ones, read-only, for
+**What it gives.** Domain users next to the local ones, read-only, for
 Samba, SSH/SFTP, web sign-in and the file manager, volume owners, NFS ownership
 and RADIUS; FTP once it has TLS. rsync only over SSH. MariaDB and iSCSI keep
 accounts of their own; DLNA, TFTP and LXC have no user sign-in. The web `admin`
@@ -99,7 +99,7 @@ and `directory admin <id> on|off` (a domain user in the local
 `easynas.pm`'s `person_uid` is the one check of who is a person. **Decided
 2026-12-21:** a domain user may also be put in local NAS groups (`directory
 groups <id> <groups>`, by name, with gpasswd), so the NAS admin can make
-share groups without the domain admin; its domain groups stay read-only. Its
+share groups without the domain admin. Its
 profile page has no password form (the password is the domain's). Leaving the
 domain clears the list and the domain users' Administrator flags. The factory
 reset (console, no domain administrator) leaves the domain on the NAS's side,
@@ -124,8 +124,9 @@ the local account can get the domain one's groups. So EasyNAS keeps them
 apart where it can: a domain user or group named like a local one can't be
 added (`directory add` exit 5), a local one can't be made with a domain
 account's name (the "exists" check asks winbind too), and the Directory page
-lists the local users and groups the domain has a namesake of (`directory
-status`: `clash_users=`, `clash_groups=`), to rename or delete. A domain
+lists the local users the domain has a namesake of (`directory status`:
+`clash_users=`; groups too, until domain groups were dropped), to rename or
+delete. A domain
 account created later with a local name shows up there; it can't be
 prevented.
 
@@ -138,7 +139,7 @@ account (its primary group) and each added domain user (the root helper's
 `directory add user` puts it there; the Users page ticks it by default). A
 plain share -- no group of its own, not a guest share -- is `valid users =
 @users`; the Samba add-on's `samba upgrade` adds that to the shares made
-before. A share an added domain group owns lets in all its domain members.
+before.
 
 A domain user named like a local one would be counted in the local one's
 groups by Samba (they are listed by name): the VM let the domain's `yariv`
@@ -148,6 +149,20 @@ which names the domain account alone; the local one connects as
 `EASYNAS\yariv`. The list is brought up to date on joining the domain's
 accounts (add), at boot (apply) and on the Directory page (status), and
 kept as it is while winbind doesn't answer.
+
+**No domain groups (decided 2026-12-21).** The domain is where a person's
+password lives; who may open what is the NAS's groups' to say, on one Groups
+page. A domain user is added once, then ticked into NAS groups like a local
+one. Domain groups gave central membership, but brought most of step 4's
+tricky cases: winbind's BUILTIN groups, read-only memberships, a local
+account picking up a domain namesake's groups over SSH, shares for a domain
+group and a local group together. Without them the domain groups winbind
+still gives (SSH, `id`) own nothing on the NAS. The file manager runs with
+the NAS groups alone (`setpriv --groups`, from /etc/group) for everyone. A
+`group` line left in the list by 2.2.99 test builds is ignored and dropped
+at the next change. Should adding people one by one prove too slow: "add
+the members of a domain group" as a one-time bulk add into a NAS group,
+which keeps one place for access.
 
 ---
 

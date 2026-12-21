@@ -1093,10 +1093,10 @@ sub directory_joined
 # { user => { id => name }, group => { id => name } }: empty when not joined.
 sub domain_accounts
 {
-  my %acc = (user => {}, group => {});
+  my %acc = (user => {});
   return \%acc unless directory_joined();
   open(my $fh, '<', $DIR_ACCTS) or return \%acc;
-  while (<$fh>) { $acc{$1}{$2 + 0} = $3 if /^(user|group) (\d{7,9}) ($DOMAIN_NAME_RE)$/ }
+  while (<$fh>) { $acc{user}{$1 + 0} = $2 if /^user (\d{7,9}) ($DOMAIN_NAME_RE)$/ }
   close $fh;
   return \%acc;
 }
@@ -1130,13 +1130,13 @@ sub groups_of
 # While in a domain, winbind also answers an account's groups -- for a local
 # account too, when the domain has a user of the same name ("use default
 # domain"), and adds BUILTIN\users and the like from its own range
-# (900000-999999). EasyNAS shows only its own groups: the local ones (gid up
-# to 60000) and the added domain groups (given as a hash of names).
+# (900000-999999). EasyNAS shows only its own groups, the local ones (gid up
+# to 60000): domain groups are not used.
 sub group_gid { my @g = getgrnam($_[0]); return @g ? $g[2] : undef }
 sub nas_groups_only
 {
-  my ($groups, $nas) = @_;
-  return join(' ', grep { exists $nas->{$_} || (group_gid($_) // 0) <= 60000 } split(' ', $groups));
+  my ($groups) = @_;
+  return join(' ', grep { (group_gid($_) // 0) <= 60000 } split(' ', $groups));
 }
 
 ######## users_info ###########
@@ -1147,8 +1147,7 @@ sub users_info
 {
   my %users;
   my $joined = directory_joined();
-  my %nas_group = $joined ? groups_info() : ();
-  my $groups_of = sub { $joined ? nas_groups_only(groups_of($_[0]), \%nas_group) : groups_of($_[0]) };
+  my $groups_of = sub { $joined ? nas_groups_only(groups_of($_[0])) : groups_of($_[0]) };
   # Human accounts are uid 1000-60000 (useradd's range); skip the service
   # and nobody accounts, and systemd's for a service's run (61184-65519,
   # such as the DLNA add-on's easynas-minidlna).
@@ -1191,15 +1190,8 @@ sub groups_info
            $groups{$groupname}=[$gid,$groupname,'local'];
         }
     }
-  # [gid, name, kind]: the added domain groups too (kind domain, or missing
-  # when the domain no longer has one).
-  my $dom = domain_accounts();
-  foreach my $id (keys %{$dom->{group}})
-    {
-        my @gr = getgrgid($id);
-        my $name = @gr && $gr[0] =~ /^$DOMAIN_NAME_RE$/ ? $gr[0] : $dom->{group}{$id};
-        $groups{$name} = [$id,$name,(@gr ? 'domain' : 'missing')] unless exists $groups{$name};
-    }
+  # [gid, name, kind]: kind is local (domain groups are not used: who may
+  # open what is the NAS's groups' to say).
   return(%groups);
 }
 

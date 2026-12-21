@@ -160,8 +160,8 @@
 #   easynas-root directory join <controller address> <domain> <admin>   (password on stdin)
 #   easynas-root directory leave <admin>|-        (password on stdin, unless -)
 #   easynas-root directory status|apply
-#   easynas-root directory add user|group <name>
-#   easynas-root directory remove user|group <id>
+#   easynas-root directory add user <name>
+#   easynas-root directory remove user <id>
 #   easynas-root directory admin <id> on|off
 #   easynas-root directory groups <id> <group,...>|-
 #       The domain accounts EasyNAS may use: only the added ones sign in, use
@@ -1919,12 +1919,12 @@ sub files_cmd {
     refuse("uid $uid is not a NAS account")
       unless @pw && $pw[2] >= 1000 && ($pw[2] <= 60000 || $pw[2] >= 1000000) && ($pw[0] // '') ne 'easynas' && ($pw[0] // '') ne 'nobody';
     # real and effective uid and gid, and the account's own groups (what makes
-    # membership of a share's group count). A local account's come from the
-    # local group file only: in a domain, winbind would also give it the
-    # groups of a domain user of the same name ("use default domain"). A
-    # domain user's are its domain groups and the local ones it was put in.
+    # membership of a share's group count): the NAS's groups, from the local
+    # group file alone, for a domain user too. (Winbind would add the domain
+    # groups -- the NAS doesn't use them -- and give a local account those
+    # of a domain user of the same name, "use default domain".)
     @drop = (bin('setpriv'), '--reuid', $uid, '--regid', $pw[3] + 0,
-             ($uid <= 60000 ? ('--groups', join(',', local_gids($pw[0], $pw[3]))) : '--init-groups'), '--');
+             '--groups', join(',', local_gids($pw[0], $pw[3])), '--');
   }
   run_exec(@drop, bin('perl'), bin('files-helper'), "$PREFIX$MNT", $op, @a);
 }
@@ -2333,8 +2333,8 @@ sub dir_net {
   return $rc == 0;
 }
 
-# The domain accounts added on the Users and Groups pages: EasyNAS uses only
-# these (docs/identity-design.md section 0). "user|group <id> <name>", the id
+# The domain users added on the Users page: EasyNAS uses only these
+# (docs/identity-design.md section 0). "user <id> <name>", the id
 # being what counts (a name can change in the domain), the name what it was
 # when added. Readable by all: the web interface lists them.
 %BIN = (%BIN, getent => '/usr/bin/getent', gpasswd => '/usr/bin/gpasswd', ntlm_auth => '/usr/bin/ntlm_auth');
@@ -2346,16 +2346,16 @@ my $DIR_HIGH  = 999999999;
 my $DNAME_RE  = qr/[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}/;   # a domain account, as winbind names it
 
 sub dir_accounts {
-  my %acc = (user => {}, group => {});
+  my %acc = (user => {});
   for (split /\n/, read_config("$PREFIX$DIR_ACCTS")) {
-    $acc{$1}{$2 + 0} = $3 if /^(user|group) (\d{7,9}) ($DNAME_RE)$/;
+    $acc{user}{$1 + 0} = $2 if /^user (\d{7,9}) ($DNAME_RE)$/;   # (EasyNAS 2.2.99 also listed groups: dropped)
   }
   return \%acc;
 }
 sub dir_write_accounts {
   my ($acc) = @_;
-  my $t = "# EasyNAS: the domain accounts added on the Users and Groups pages (easynas-root directory)\n";
-  for my $k (qw(user group)) { $t .= "$k $_ $acc->{$k}{$_}\n" for sort { $a <=> $b } keys %{$acc->{$k}} }
+  my $t = "# EasyNAS: the domain users added on the Users page (easynas-root directory)\n";
+  $t .= "user $_ $acc->{user}{$_}\n" for sort { $a <=> $b } keys %{$acc->{user}};
   replace_file("$PREFIX$DIR_ACCTS", $t);
   replace_file("$PREFIX$DIR_USERS", join('', map { "$acc->{user}{$_}\n" } sort { $a <=> $b } keys %{$acc->{user}}));
 }
@@ -2417,14 +2417,10 @@ sub admin_members {
 # Local NAS users and groups that share a name with a domain account. A
 # plain name is looked up locally first ("use default domain"), so such a
 # domain account can't be added, and the local one can get the domain
-# account's groups. (passwd|group) => [names]
+# account's groups. [names]
 sub dir_clashes {
   my ($domain) = @_;
-  my %c;
-  for my $k (['passwd', '/etc/passwd'], ['group', '/etc/group']) {
-    $c{$k->[0]} = [grep { my (undef, $id) = dir_entry($k->[0], "$domain\\$_"); defined $id } sort(nas_ids($k->[1]))];
-  }
-  return \%c;
+  return [grep { my (undef, $id) = dir_entry('passwd', "$domain\\$_"); defined $id } sort(nas_ids('/etc/passwd'))];
 }
 # Samba finds a domain user named like a local one in the local one's groups
 # (they are listed by name). Such a domain user is never added (directory add
@@ -2604,9 +2600,8 @@ EOF
     print "trust=", ($quiet->(bin('wbinfo'), '-t') ? 'ok' : 'failed'), "\n";
     print "controller_answers=", ($quiet->(bin('wbinfo'), '--ping-dc') ? 'yes' : 'no'), "\n";
     my $c = dir_clashes($domain);
-    dir_shut_clashes($domain, $c->{passwd});
-    print "clash_users=@{$c->{passwd}}\n" if @{$c->{passwd}};
-    print "clash_groups=@{$c->{group}}\n" if @{$c->{group}};
+    dir_shut_clashes($domain, $c);
+    print "clash_users=@$c\n" if @$c;
     exit 0;
   }
 
@@ -2625,7 +2620,7 @@ EOF
     my $nss = read_config("$PREFIX/etc/nsswitch.conf");
     unless ($nss =~ /^passwd:.*\bwinbind\b/m && $nss =~ /^group:.*\bwinbind\b/m) { dir_nss(1); push @fixed, 'nsswitch.conf' }
     if (defined $dc && !-f "$PREFIX$DIR_NM") { dir_nm($dc, $realm); push @fixed, 'DNS' }
-    push @fixed, 'domain users named like local ones' if dir_shut_clashes($domain, dir_clashes($domain)->{passwd});
+    push @fixed, 'domain users named like local ones' if dir_shut_clashes($domain, dir_clashes($domain));
     if (@fixed) {
       system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
       print "put back: @fixed\n";
@@ -2633,43 +2628,40 @@ EOF
     exit 0;
   }
 
-  # add user|group <name>: a domain account EasyNAS may use. 3: the domain
-  # has none of that name; 4: it is added already.
+  # add user <name>: a domain user who may use EasyNAS. 3: the domain has
+  # none of that name; 4: it is added already. (Domain groups are not used:
+  # who may open what is the NAS's groups' to say.)
   if ($op eq 'add') {
-    refuse("usage: directory add user|group <name>") unless @a == 2 && $a[0] =~ /^(?:user|group)$/ && $a[1] =~ /^$DNAME_RE$/;
+    refuse("usage: directory add user <name>") unless @a == 2 && $a[0] eq 'user' && $a[1] =~ /^$DNAME_RE$/;
     my @in = dir_settings();
     refuse("this NAS is not in a domain") unless @in;
     # 5: a local account has the name (it would be found first)
-    if (local_named($a[0] eq 'user' ? 'passwd' : 'group', $a[1])) { print STDERR "easynas-root: a local $a[0] is named $a[1]\n"; exit 5 }
-    my ($n, $id) = dir_entry($a[0] eq 'user' ? 'passwd' : 'group', $a[1]);
-    unless (defined $id) { print STDERR "easynas-root: the domain has no $a[0] $a[1]\n"; exit 3 }
+    if (local_named('passwd', $a[1])) { print STDERR "easynas-root: a local user is named $a[1]\n"; exit 5 }
+    my ($n, $id) = dir_entry('passwd', $a[1]);
+    unless (defined $id) { print STDERR "easynas-root: the domain has no user $a[1]\n"; exit 3 }
     my $acc = dir_accounts();
-    if (exists $acc->{$a[0]}{$id}) { print STDERR "easynas-root: $n is added already\n"; exit 4 }
-    $acc->{$a[0]}{$id} = $n;
+    if (exists $acc->{user}{$id}) { print STDERR "easynas-root: $n is added already\n"; exit 4 }
+    $acc->{user}{$id} = $n;
     dir_write_accounts($acc);
-    dir_shut_clashes($in[1], dir_clashes($in[1])->{passwd});   # (a local one of its name may have gone)
-    # A user is one of the NAS's users: in "users", for the plain shares.
-    if ($a[0] eq 'user') {
-      my $g = dir_local_groups();
-      run(bin('gpasswd'), '-a', $n, $USER_GROUP) if $g->{$USER_GROUP} && !$g->{$USER_GROUP}{$n};
-    }
+    dir_shut_clashes($in[1], dir_clashes($in[1]));   # (a local one of its name may have gone)
+    # One of the NAS's users: in "users", for the plain shares.
+    my $g = dir_local_groups();
+    run(bin('gpasswd'), '-a', $n, $USER_GROUP) if $g->{$USER_GROUP} && !$g->{$USER_GROUP}{$n};
     print "id=$id\nname=$n\n";
     exit 0;
   }
 
-  # remove user|group <id>: off EasyNAS only (the domain keeps it). A user
-  # loses its Administrator flag too.
+  # remove user <id>: off EasyNAS only (the domain keeps it), with its
+  # Administrator flag and its NAS groups.
   if ($op eq 'remove') {
-    refuse("usage: directory remove user|group <id>") unless @a == 2 && $a[0] =~ /^(?:user|group)$/ && $a[1] =~ /^\d{7,9}$/;
+    refuse("usage: directory remove user <id>") unless @a == 2 && $a[0] eq 'user' && $a[1] =~ /^\d{7,9}$/;
     my $acc = dir_accounts();
     my $id = $a[1] + 0;
-    refuse("$a[0] $id is not added") unless exists $acc->{$a[0]}{$id};
-    if ($a[0] eq 'user') {
-      my @names = ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]);
-      dir_unadmin(@names);
-      dir_unlocal(@names);
-    }
-    delete $acc->{$a[0]}{$id};
+    refuse("user $id is not added") unless exists $acc->{user}{$id};
+    my @names = ($acc->{user}{$id}, (dir_entry('passwd', $id))[0]);
+    dir_unadmin(@names);
+    dir_unlocal(@names);
+    delete $acc->{user}{$id};
     dir_write_accounts($acc);
     exit 0;
   }
@@ -2687,8 +2679,8 @@ EOF
     exit 0;
   }
 
-  # groups <id> <group,...>|-: the local NAS groups an added domain user is
-  # in (its domain groups are the domain's), by name, with gpasswd.
+  # groups <id> <group,...>|-: the NAS groups an added domain user is in, by
+  # name, with gpasswd.
   if ($op eq 'groups') {
     refuse("usage: directory groups <id> <group,...>|-")
       unless @a == 2 && $a[0] =~ /^\d{7,9}$/ && ($a[1] eq '-' || $a[1] =~ /^$ACCT_RE(?:,$ACCT_RE)*$/);

@@ -42,7 +42,7 @@
      </td></tr>
     </table>
     <p class="text-muted"><%= $TEXT->{'dir_add_accounts'} %></p>
-    % my @clash = map { split ' ', ($dir_status->{$_} // '') } qw(clash_users clash_groups);
+    % my @clash = split ' ', ($dir_status->{clash_users} // '');
     % if (@clash) {
     <div class="alert alert-warning" id="dir-clashes">
      <%= $TEXT->{'dir_clashes'} %>

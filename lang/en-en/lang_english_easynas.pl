@@ -771,7 +771,7 @@ $TEXT{'users_kind_missing'} = "Not found in the domain";
 $TEXT{'users_add_domain'} = "Add a Domain User";
 $TEXT{'users_add_local'} = "Create a Local User";
 $TEXT{'users_domain_name'} = "Domain user name";
-$TEXT{'users_domain_name_help'} = "An existing account in the domain, such as alice or LAB\\alice. Its password is checked by the domain; its domain groups are the domain's.";
+$TEXT{'users_domain_name_help'} = "An existing account in the domain, such as alice or LAB\\alice. Its password is checked by the domain; what it may open is set by the NAS groups ticked here.";
 $TEXT{'users_domain_add'} = "Add Domain User";
 $TEXT{'users_domain_advice'} = "Use domain accounts for people, and local ones only for special cases.";
 $TEXT{'users_not_joined'} = "This NAS is not in a domain (the Directory page).";
@@ -784,8 +784,6 @@ $TEXT{'users_domain_removed'} = "Domain user removed from EasyNAS (the domain ke
 $TEXT{'users_domain_password'} = "A domain user's password is changed in the domain.";
 $TEXT{'users_domain_settings'} = "This is a domain account: its description and password are the domain's. Here you can make it an Administrator and put it in local groups.";
 $TEXT{'users_domain_users_help'} = "In \"users\" it can open the plain shares (the ones without a group of their own). A domain user left out of it can't.";
-$TEXT{'users_domain_groups'} = "Domain groups";
-$TEXT{'users_domain_groups_help'} = "The domain groups added on the Groups page. Who is in them is set in the domain.";
 $TEXT{'users_local_groups'} = "Local groups";
 $TEXT{'users_domain_remove?'} = "Remove this domain user from EasyNAS? The domain keeps the account.";
 
@@ -810,16 +808,6 @@ $TEXT{'groups_add'} = "Add Group";
 $TEXT{'groups_reset'} = "Reset";
 $TEXT{'groups_deleted'} = "Group Deleted Successfully";
 $TEXT{'groups_added'} = "Group Added Successfully";
-$TEXT{'groups_add_domain'} = "Add a Domain Group";
-$TEXT{'groups_domain_name'} = "Domain group name";
-$TEXT{'groups_domain_name_help'} = "An existing group in the domain, such as staff or LAB\\staff. Its members are the domain's. Once added, it can own volumes and shares.";
-$TEXT{'groups_domain_add'} = "Add Domain Group";
-$TEXT{'groups_bad_domain_name'} = "A domain group name uses only letters, digits, '.', '_' and '-' (a space is '_', as in domain_users).";
-$TEXT{'groups_domain_not_found'} = "The domain has no group %s.";
-$TEXT{'groups_domain_local_clash'} = "This NAS has its own group named %s. Rename or delete it first: a domain group can't have the same name as a local one.";
-$TEXT{'groups_domain_added'} = "Domain group %s added.";
-$TEXT{'groups_domain_removed'} = "Domain group removed from EasyNAS (the domain keeps it).";
-$TEXT{'groups_domain_remove?'} = "Remove this domain group from EasyNAS? The domain keeps it.";
 
 
 
@@ -1041,7 +1029,7 @@ $TEXT{'dir_connection'} = "Connection";
 $TEXT{'dir_trust_ok'} = "Working";
 $TEXT{'dir_trust_failed'} = "Not working: the domain controller does not answer, or no longer trusts this NAS";
 $TEXT{'dir_add_accounts'} = "Add the domain's users and groups on the Users and Groups pages. Only the ones you add can sign in or use the shares.";
-$TEXT{'dir_clashes'} = "The domain has accounts with the same names as these users and groups of this NAS. Rename or delete the NAS's own: while they share a name, the domain's can't be added, and the NAS's can pick up the domain account's groups.";
+$TEXT{'dir_clashes'} = "The domain has users with the same names as these users of this NAS. The domain's can't be added or open shares while they share a name: to add them, delete the NAS's own first.";
 $TEXT{'dir_leave'} = "Leave the domain";
 $TEXT{'dir_local_only'} = "Only remove the settings from this NAS (the domain controller is gone). No password is needed.";
 $TEXT{'dir_needs_samba'} = "Joining a domain needs the Samba add-on. Install it on the Add-ons page first.";

@@ -30,16 +30,14 @@ put($easynas::DIR_ACCTS, "# EasyNAS\nuser 1011448 alice\ngroup 1011447 staff\nus
   no warnings 'redefine';
   my %gid = (users => 100, staff => 1000, wheel => 10, domain_users => 1000513, lab_staff => 1011447, 'BUILTIN\\users' => 900001, nosuch => undef);
   local *easynas::group_gid = sub { $gid{$_[0]} };
-  is easynas::nas_groups_only('users domain_users staff lab_staff BUILTIN\\users wheel nosuch', { users => 1, staff => 1 }),
-     'users staff wheel nosuch', 'the domain\'s groups and winbind\'s BUILTIN ones are left out';
-  is easynas::nas_groups_only('users domain_users lab_staff', { users => 1, lab_staff => 1 }),
-     'users lab_staff', '...but not one added as a NAS group';
-  is easynas::nas_groups_only('', {}), '', 'none: none';
+  is easynas::nas_groups_only('users domain_users staff lab_staff BUILTIN\\users wheel nosuch'),
+     'users staff wheel nosuch', 'the domain\'s groups and winbind\'s BUILTIN ones are left out (domain groups are not used)';
+  is easynas::nas_groups_only(''), '', 'none: none';
 }
 
 # Not joined: no domain accounts, whatever the list says
 ok !directory_joined(), 'no settings: not joined';
-is_deeply domain_accounts(), { user => {}, group => {} }, '...so no domain accounts';
+is_deeply domain_accounts(), { user => {} }, '...so no domain accounts';
 my %users = users_info();
 ok !(grep { ($_->[5] // '') ne 'local' } values %users), '...and the Users page lists local accounts only';
 
@@ -48,8 +46,8 @@ ok !directory_joined(), 'settings without "security = ads": not joined';
 
 put($easynas::DIR_CONF, "# dc = 192.168.7.11\nsecurity = ads\nrealm = LAB.TEST\nworkgroup = LAB\n");
 ok directory_joined(), 'joined';
-is_deeply domain_accounts(), { user => { 1011448 => 'alice', 1011451 => 'bob' }, group => { 1011447 => 'staff' } },
-  '...the added accounts: only well-formed lines in the domain range';
+is_deeply domain_accounts(), { user => { 1011448 => 'alice', 1011451 => 'bob' } },
+  '...the added users: only well-formed lines in the domain range (a group line from EasyNAS 2.2.99 left out)';
 
 # This machine has no such accounts: they show as missing, and are no person
 %users = users_info();
@@ -59,7 +57,7 @@ SKIP: {
   ok $users{bob} && $users{bob}[5] eq 'missing', '...each of them';
   is person_uid('alice'), undef, '...and no person: no sign-in, no file manager';
   my %groups = groups_info();
-  is_deeply $groups{staff}, [1011447, 'staff', 'missing'], 'an added group the domain no longer has: missing';
+  ok !(grep { $_->[0] >= 1000000 } values %groups), 'no domain group among the groups (a group line in the list is no NAS group)';
 }
 ok !(grep { $_->[0] =~ /^\d+$/ && $_->[0] > 60000 && $_->[0] < 1000000 } values %users), 'no service account (systemd\'s range) is listed';
 is +(grep { ($_->[5] // '') eq 'local' } values %users) + 0, scalar(grep { $_->[0] >= 1000 && $_->[0] <= 60000 } values %users),

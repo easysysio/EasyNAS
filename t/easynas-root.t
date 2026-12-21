@@ -1763,11 +1763,14 @@ is $rc, 3, 'a user the domain has not: not found';
 is $rc, 5, 'a domain user named like a local account: refused (the local one is found first)';
 ($rc, $err) = feed('', qw(directory add user localguy));
 like $err, qr/a local user is named localguy/, '...saying so';
-($rc) = run(qw(directory add group localgrp));
-is $rc, 5, '...a domain group named like a local one too';
+for my $g (qw(localgrp staff)) {
+  ($rc, $calls) = run('directory', 'add', 'group', $g);
+  is $rc, 2, "domain groups are not used: add group $g refused";
+  is $calls, '', '...nothing run';
+}
 ($rc, $out) = out_of(qw(directory status));
 like $out, qr/^clash_users=localguy$/m, 'status: the local users the domain has a namesake of';
-like $out, qr/^clash_groups=localgrp$/m, '...and the groups';
+unlike $out, qr/clash_groups|localgrp/, '...users only: domain groups are not used';
 unlike $out, qr/quiet/, '...not the others';
 like slurp($dirconf), qr/^invalid users = LAB\\localguy$/m,
      'Samba turns the domain\'s localguy away (it would be in the local one\'s groups); the local one still connects';
@@ -1788,11 +1791,12 @@ unlike $calls // '', qr/smb\.service/, '...and Samba left alone when nothing cha
   run(qw(directory apply));
   like slurp($dirconf), qr/^invalid users = LAB\\localguy$/m, '...and turned away again, at boot too';
 }
-($rc) = run(qw(directory add group staff));
-is $rc, 0, 'add a domain group';
-like slurp($accts), qr/^group 1011447 staff$/m, '...listed';
-($rc) = run(qw(directory add group alice));
-is $rc, 3, 'a user is no group';
+{ my $keep = slurp($accts);
+  put($accts, $keep . "group 1011447 staff\n");
+  run(qw(directory add user bob));
+  unlike slurp($accts), qr/^group /m, 'a domain group listed by EasyNAS 2.2.99: dropped at the next change';
+  run(qw(directory remove user 1011449));
+  put($accts, $keep); }
 for my $bad ([qw(directory add user)], [qw(directory add admin alice)], [qw(directory add user -x)],
              ['directory', 'add', 'user', 'a b'], [qw(directory add user a:b)], [qw(directory remove user alice)],
              [qw(directory remove user 1000)], [qw(directory admin 1011448)], [qw(directory admin 1011448 yes)],
@@ -1832,7 +1836,7 @@ unlike slurp("$d/calls"), qr/ntlm_auth/, '...the domain not asked';
 # The file manager, as an added domain user
 ($rc, $calls) = run(qw(files 1011448 list /pool/data));
 is $rc, 0, 'files, for an added domain user';
-like $calls, qr/^setpriv --reuid 1011448 --regid 1000513 --init-groups -- /m, '...as its uid and primary group';
+like $calls, qr/^setpriv --reuid 1011448 --regid 1000513 --groups 1000513(?:,\d+)* -- /m, '...as its uid and primary group, with its NAS groups only';
 ($rc, $calls) = run(qw(files 1011449 list /x));
 is $rc, 2, '...a domain user not added: refused';
 is $calls, '', '...nothing run';
@@ -1861,7 +1865,6 @@ is $rc, 0, 'remove a domain user';
 is $calls, "gpasswd -d alice easynas-admins\ngpasswd -d alice sales\n", '...out of the administrators and the local groups';
 unlike slurp($accts), qr/^user /m, '...no longer listed';
 is slurp($names), '', '...nor let in over SSH';
-like slurp($accts), qr/^group 1011447 staff$/m, '...the group stays';
 ($rc) = run(qw(directory remove user 1011448));
 is $rc, 2, '...a second time: refused';
 ($rc) = run(qw(files 1011448 list /x));
