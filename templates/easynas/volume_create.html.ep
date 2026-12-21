@@ -38,7 +38,7 @@
            <label><%= ($TEXT->{'vol_user_owner'}) %></label>
            <select name="user" class="form-control">
            % foreach my $user (@$users) {
-            <option><%= $user %></option>
+            <option<%= $user eq 'root' ? ' selected' : '' %>><%= $user %></option>
            %}
            </select>
           </div> 
@@ -46,7 +46,7 @@
            <label><%= ($TEXT->{'vol_group_owner'}) %></label>
            <select name="group" class="form-control">
            % foreach my $group (@$groups) {
-            <option><%= $group %></option>
+            <option<%= $group eq (stash('group_default') // '') ? ' selected' : '' %>><%= $group %></option>
            %}
            </select>
 	 </div>
@@ -69,8 +69,8 @@
 	      <td><input type="radio" name="user_perm" value="read"></td>
 	      <td><input type="radio" name="user_perm" value="deny"></td></tr>
 	      <tr><th><%= ($TEXT->{'vol_group'}) %></th>
-	      <td><input type="radio" name="group_perm" value="read&write"></td>
-              <td><input type="radio" name="group_perm" value="read" checked></td>
+	      <td><input type="radio" name="group_perm" value="read&write" checked></td>
+              <td><input type="radio" name="group_perm" value="read"></td>
               <td><input type="radio" name="group_perm" value="deny"></td></tr>
 	      <tr><th><%= ($TEXT->{'vol_others'}) %></th>
 	      <td><input type="radio" name="others_perm" value="read&write"></td>

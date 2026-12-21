@@ -146,8 +146,11 @@ sub view ($self) {
     for my $f (keys %fs) {
      $quotas{$f}=1 if $f ne "ROOT" && $f =~ /^$FS_RE$/ && (mounted($f) // "") eq "Mounted" && fs_quotas("$mount_dir/$f");
     }
+    # A new volume starts as the setup wizard makes one: root's, shared
+    # (read and write) by "users", everyone on this NAS.
     $self->stash(users => owners(%users),
 	        groups => owners(%groups),
+	        group_default => get_group_default(),
 		quota_fs => \%quotas,
 		keep_max => \%KEEP_MAX,
 		filesystems => \%fs);

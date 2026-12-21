@@ -31,6 +31,7 @@ sub get_lang_text  { our %TEXT; if (!%TEXT) { do '$root/lang/en-en/lang_english_
 sub get_mount_dir  { '$stub/mnt' }
 sub users_info  { (zoe => [1001, 'zoe', '', 'users', 0], alice => [1000, 'alice', '', 'users', 0]) }
 sub groups_info { (users => [100, 'users']) }
+sub get_group_default { 'users' }
 sub fs_info     { (ROOT => [], pool => []) }
 sub vol_info    { () }
 sub root_do     { push \@DID, [\@_]; return (1, '') }
@@ -98,6 +99,15 @@ for (['nobody-here', 'users'], ['alice', 'no-such']) {
     ->text_like('.alert-danger', qr/existing user and group/);
   is_deeply \@easynas::DID, [], "$_->[0]:$_->[1]: no such account, nothing made";
 }
+
+# A new volume starts as the setup wizard makes one: root's, shared (read and
+# write) by users -- so a share of it opens for everyone on the NAS.
+$t->get_ok('/volume?action=createvolmenu')
+  ->element_exists('select[name=user] option[selected]', 'new volume: an owner picked')
+  ->text_is('select[name=user] option[selected]', 'root', '...root')
+  ->text_is('select[name=group] option[selected]', 'users', '...its group users')
+  ->element_exists('input[name=group_perm][value="read&write"][checked]', '...who may read and write')
+  ->element_exists('input[name=others_perm][value=deny][checked]', '...and no one else');
 
 # ...with a snapshot schedule, set when it is made.
 $t->get_ok('/volume?action=createvolmenu')
