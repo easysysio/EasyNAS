@@ -348,6 +348,32 @@ SyslogLevel=warning
 LogLevelMax=warning
 EOF
 
+# The administrator's alerts and messages (startup/notify.pl): every 5 minutes
+# it looks at what the other jobs left (checks, missing disks, disk errors and
+# health, free space, cloud backups, updates), posts what changed to the bell
+# and emails the alerts.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-notify.timer << 'EOF'
+[Unit]
+Description=EasyNAS alerts and messages, every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-notify.service << 'EOF'
+[Unit]
+Description=EasyNAS alerts and messages
+After=local-fs.target network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/notify.pl watch
+EOF
+
 cat > %{buildroot}/usr/lib/systemd/system/easynas-check.timer << 'EOF'
 [Unit]
 Description=EasyNAS regular check of the file systems, at night
@@ -676,6 +702,8 @@ EOF
 /usr/lib/systemd/system/easynas-snapshot.timer
 /usr/lib/systemd/system/easynas-sizes.service
 /usr/lib/systemd/system/easynas-sizes.timer
+/usr/lib/systemd/system/easynas-notify.service
+/usr/lib/systemd/system/easynas-notify.timer
 /usr/lib/systemd/system/getty@tty1.service.d/easynas-firstboot.conf
 /easynas/easy_n_a_s.yml
 /easynas/script
@@ -714,6 +742,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/power.pm
 /easynas/lib/EasyNAS/Controller/language.pm
 /easynas/lib/EasyNAS/Controller/notice.pm
+/easynas/lib/EasyNAS/Controller/notifications.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
 /easynas/templates/layouts
 /easynas/templates/easynas/disk*
@@ -745,7 +774,7 @@ EOF
 
 
 %post
-systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer
+systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer easynas-notify.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which
 # systemd doesn't know, so at boot the bind could run before its volume was
@@ -760,7 +789,7 @@ sed -i '/# easynas-mariadb-storage/s/x-systemd\.requires-mount-for=/x-systemd.re
 if [ -d /run/systemd/system ]; then
     /easynas/startup/firstboot.sh
     systemctl daemon-reload
-    systemctl start easynas-check.timer easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer
+    systemctl start easynas-check.timer easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer easynas-notify.timer
     if systemctl -q is-active easynas.socket; then
         # The socket stays open: connections wait for the new app instead of
         # being refused.

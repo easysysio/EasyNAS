@@ -54,6 +54,25 @@ that has an update. The console menu (option 5) does the same from the terminal.
 **Admin → Network** configures interfaces: DHCP or static IPv4, gateway, and DNS.
 Console menu option 3 restarts networking if you lock yourself out.
 
+## Alerts and messages
+
+The bell at the top of every page lists the alerts and messages for the
+administrator. A red number means there is at least one alert. Clear them one
+by one, or all at once.
+
+- **Alerts** need you: a check found errors it could not repair, a file
+  system is missing a disk, a disk gives errors or says it is failing or
+  wearing, a file system is more than 90% full, or a cloud backup failed.
+- **Messages** are for your information: a check or a cloud backup finished,
+  a missing disk is back, or updates are available.
+
+EasyNAS looks every 5 minutes. To get alerts by email, open Settings >
+Notifications and give an address and the mail server that sends it (for
+Gmail: `smtp.gmail.com`, STARTTLS, your Gmail address and an
+[app password](https://support.google.com/accounts/answer/185833)). Tick
+*Email messages too* to get the messages as well. *Save and send a test
+email* checks the settings straight away.
+
 ## Logs
 
 EasyNAS writes an application log to `/var/log/easynas/easynas.log` (readable from the
@@ -72,6 +91,7 @@ It deletes:
 - the add-ons' settings (DLNA, TFTP, iSCSI targets, RADIUS clients). Their
   services are stopped and no longer start at boot;
 - the scheduled jobs, such as snapshots;
+- the alerts and messages on the bell, and the email settings for alerts;
 - the web administrator's password: the console asks for a new one straight
   away (this is also the way back in if you forget it).
 

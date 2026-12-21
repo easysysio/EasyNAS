@@ -58,6 +58,15 @@ sub view ($self) {
    setchannel($self);
   }
 
+######### setmail / mailtest #########
+  # The Notifications tab's form: saved by both buttons; the second also
+  # sends a test email with it. POST only.
+  my $open_tab='';
+  if (defined $action && ($action eq "setmail" || $action eq "mailtest") && $self->req->method eq "POST") {
+   $open_tab='tabs-mail';
+   setmail($self) and $action eq "mailtest" and mailtest($self);
+  }
+
 ##### menu ######
   my $hostname=`/bin/hostname`;
   # Current date/time to seed the Date/Time tab inputs.
@@ -86,6 +95,8 @@ sub view ($self) {
 	       today => $today,
 	       now => $now,
 	       cert_info => $cert_info,
+	       mail => (notify_settings() // {}),
+	       open_tab => $open_tab,
 	       result => $result,
 	       msg => $msg);
   $self->render(template => 'easynas/settings');
@@ -281,6 +292,52 @@ sub setdate($self) {
  write_log("settings","INFO","date/time was changed");
  $result="success";
  $msg=$TEXT{'settings_date_set'} || "Date and time updated.";
+ return;
+}
+
+######## setmail #######
+# Where alerts (and, if asked for, messages) are emailed: no address, no
+# email. The password field left empty keeps the one saved; without a user
+# name there is none.
+my $EMAIL_RE = qr/\A[^\s<>,;"\\@]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+\z/;
+sub setmail($self) {
+ my %c=map { my $v=$self->param($_) // ''; $v =~ s/\A\s+|\s+\z//g; ($_ => $v) } qw(to from server port security user password);
+ $c{messages}=$self->param("messages") ? 1 : 0;
+ $c{security}='starttls' unless $c{security} =~ /\A(?:starttls|ssl|none)\z/;
+ my $bad=sub { ($result,$msg)=("fail",$_[0]); return 0 };
+ return $bad->($TEXT{'settings_mail_bad_to'} || 'The address to send to is not an email address.')
+  if $c{to} ne '' && $c{to} !~ $EMAIL_RE;
+ return $bad->($TEXT{'settings_mail_bad_from'} || 'The sender is not an email address.')
+  if $c{from} ne '' && $c{from} !~ $EMAIL_RE;
+ return $bad->($TEXT{'settings_mail_no_server'} || 'Give the mail server that sends the email (such as smtp.gmail.com).')
+  if $c{to} ne '' && $c{server} eq '';
+ return $bad->($TEXT{'settings_mail_bad_server'} || 'The mail server is a name such as smtp.gmail.com, or an address.')
+  if $c{server} ne '' && $c{server} !~ /\A(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\])\z/;
+ return $bad->($TEXT{'settings_mail_bad_port'} || 'The port is a number from 1 to 65535, or empty for the usual one.')
+  if $c{port} ne '' && !($c{port} =~ /\A\d{1,5}\z/ && $c{port} >= 1 && $c{port} <= 65535);
+ return $bad->($TEXT{'settings_mail_bad_user'} || 'The user name and password are one line each, of at most 254 characters.')
+  if grep { length($_) > 254 || /[\x00-\x1f\x7f]/ } @c{qw(user password)};
+ my $old=notify_settings();
+ $c{password}=$old->{password} // '' if $c{password} eq '' && $c{user} ne '';
+ $c{password}='' if $c{user} eq '';
+ if (!notify_save(\%c)) {
+  write_log("settings","ERROR","the email settings could not be saved");
+  return $bad->($TEXT{'settings_mail_not_saved'} || 'The email settings could not be saved.');
+ }
+ write_log("settings","INFO",$c{to} ne '' ? "alerts are emailed to $c{to} through $c{server}".($c{messages} ? ", messages too" : "") : "alerts are not emailed");
+ ($result,$msg)=("success",$c{to} ne '' ? ($TEXT{'settings_mail_saved'} || 'Saved: alerts will be emailed.') : ($TEXT{'settings_mail_off'} || 'Saved: no email (alerts are on the bell only).'));
+ return 1;
+}
+
+sub mailtest($self) {
+ if ((notify_settings()->{to} // '') eq '') {
+  ($result,$msg)=("fail",$TEXT{'settings_mail_test_no_to'} || 'Give an address to send to first.');
+  return;
+ }
+ my ($ok,$why)=notify_mail_test();
+ write_log("settings",$ok ? "INFO" : "ERROR","test email".($ok ? " sent" : " not sent: $why"));
+ ($result,$msg)=$ok ? ("success",$TEXT{'settings_mail_test_sent'} || 'A test email was sent. Look for it in the inbox (or the spam folder).')
+                    : ("fail",($TEXT{'settings_mail_test_failed'} || 'The test email was not sent:')." $why");
  return;
 }
 

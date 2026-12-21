@@ -182,6 +182,7 @@ while [[ true ]] ; do
 	    echo "  - every user and group"
 	    echo "  - every share and the add-ons' settings (their services are turned off)"
 	    echo "  - the scheduled jobs (snapshots)"
+	    echo "  - the alerts and messages, and where alerts are emailed"
 	    echo "  - the web administrator's password (you set a new one now)"
 	    echo "and sets back to their defaults:"
 	    echo "  - the web interface's port, language and certificate"

@@ -113,6 +113,7 @@ sub startup ($self) {
   $admin->get('/firmware' => sub ($c) { $c->redirect_to('/addons') });
   $admin->get('/language')->to('language#view');
   $admin->post('/notice')->to('notice#agree');
+  $admin->post('/notifications')->to('notifications#clear');
   foreach my $item (sort keys %addons) {
     my $program = $addons{$item}{'program'};
     my $access = $addons{$item}{'access'} // '';

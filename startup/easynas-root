@@ -1870,11 +1870,12 @@ sub root_password_cmd {
 #   - the volumes' snapshot schedules are removed (their snapshots stay);
 #   - the cloud backups and their accounts are removed (the copies in the
 #     cloud stay);
+#   - the alerts and messages on the bell, and where they are emailed, go;
 #   - every network interface goes back to DHCP, the update channel to stable.
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
 # add-ons, the root password and the host name.
-my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images);
+my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf);
 
 # The settings files as the add-ons' %post first writes them (easynas.spec).
 my %FACTORY = (
@@ -1992,6 +1993,9 @@ sub reset_cmd {
     my $path = "$PREFIX$f";
     push @failed, $f if (-e $path || -l $path) && !unlink($path);
   }
+  # The bell's alerts and messages, and what notify.pl last saw (it starts
+  # afresh: nothing old is posted as new).
+  unlink grep { -f $_ && !-l $_ } glob("$PREFIX/var/lib/easynas/notices/*"), "$PREFIX/var/lib/easynas/notify.state";
   # How often the file systems are checked: monthly again. What the last
   # check found stays: it is about the data, which stays too.
   unlink glob("$PREFIX/etc/easynas/checks/*.every");

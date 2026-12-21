@@ -28,7 +28,7 @@ our \@EXPORT = qw(get_addon_info get_lang_text write_log get_update_state
                  users_info groups_info get_group_default get_mount_dir setup_needed
                  zypper_run zypper_reason service_ctl
                  root_read root_lines root_write root_append drop_block get_block
-                 root_query root_do root_feed refresh_text);
+                 root_query root_do root_feed refresh_text notify_settings notify_save notify_mail_test);
 our \@LOG;
 our \$UPDATE_STATE = '';
 sub get_addon_info { return { name => \$_[0], program => \$_[0] } }
@@ -46,6 +46,10 @@ sub users_info  { (alice => [1000, 'alice', 'Alice', 'users staff', is_nas_admin
                    bob   => [1001, 'bob',   'Bob',   'users',       is_nas_admin('bob')]) }
 sub groups_info { (users => [100, 'users'], staff => [1000, 'staff']) }
 sub get_group_default { 'users' }
+our (\%MAIL, \@MAILTEST, \$MAIL_SAVED);
+sub notify_settings { return +{ \%MAIL } }
+sub notify_save { \$MAIL_SAVED = { \%{\$_[0]} }; \%MAIL = \%{\$_[0]}; 1 }
+sub notify_mail_test { push \@main::SYS, ['mail-test']; \@MAILTEST ? \@MAILTEST : (1, '') }
 sub get_mount_dir { '/mnt' }
 our \$SETUP = 0;
 sub setup_needed { \$SETUP }
@@ -113,7 +117,8 @@ get '/settings_page' => sub {
   our %TEXT;
   $c->stash(addon => {}, TEXT => \%TEXT, hostname => 'nas', port => 1443, snapshots => '',
             today => '2026-11-22', now => '10:00', cert_info => '', result => '', msg => '',
-            repos => [@repos], channel => $c->param('ch'), channels => {});
+            repos => [@repos], channel => $c->param('ch'), channels => {},
+            mail => {}, open_tab => '');
   $c->render(template => 'easynas/settings');
 };
 
@@ -164,6 +169,64 @@ is_deeply $zyp->(), [], 'unknown channel: nothing run';
 
 $switch->(POST => 'testing')->content_like(qr/already on this channel/);
 is_deeply $zyp->(), [], 'same channel: nothing run';
+
+# ===================== Settings > Notifications: where alerts are emailed =====================
+{
+  my $mail = sub (%f) { @SYS = (); $easynas::MAIL_SAVED = undef; $ts->post_ok('/settings' => form => { action => 'setmail', %f }); return $ts };
+  my %good = (to => 'admin@example.com', server => 'smtp.example.com', security => 'starttls', port => '', user => 'nas@example.com', password => 'app-pw');
+  $mail->(%good)->content_like(qr/Saved: alerts will be emailed/)
+    ->element_exists('script', '...the Notifications tab shown again');
+  like $ts->tx->res->body, qr/tab\('show'\)/, '...by a script that opens it';
+  is_deeply $easynas::MAIL_SAVED, { %good, from => '', messages => 0 }, 'saved as given (messages not ticked: 0)';
+  $mail->(%good, password => '', messages => 1);
+  is $easynas::MAIL_SAVED->{password}, 'app-pw', 'the password left empty: the saved one kept';
+  is $easynas::MAIL_SAVED->{messages}, 1, '...messages ticked';
+  $mail->(%good, user => '', password => 'x');
+  is $easynas::MAIL_SAVED->{password}, '', 'no user name: no password';
+  $mail->(to => '')->content_like(qr/no email \(alerts are on the bell only\)/);
+  is $easynas::MAIL_SAVED->{to}, '', 'no address: email off';
+  for my $bad ([{ %good, to => 'not an address' }, qr/send to is not an email address/],
+               [{ %good, to => 'a@b' }, qr/send to is not an email address/],
+               [{ %good, from => 'x' }, qr/sender is not an email address/],
+               [{ %good, server => '' }, qr/Give the mail server/],
+               [{ %good, server => 'smtp;id' }, qr/mail server is a name/],
+               [{ %good, port => '70000' }, qr/port is a number/],
+               [{ %good, port => '0' }, qr/port is a number/],
+               [{ %good, user => "a\x01b" }, qr/one line each/]) {
+    $mail->(%{$bad->[0]})->content_like($bad->[1]);
+    is $easynas::MAIL_SAVED, undef, "...not saved ($bad->[1])";
+  }
+  $mail->(%good, security => 'bogus');
+  is $easynas::MAIL_SAVED->{security}, 'starttls', 'an unknown security: STARTTLS';
+  @SYS = ();
+  $ts->get_ok('/settings?action=setmail&to=evil@example.com&server=x');
+  is $easynas::MAIL{to}, 'admin@example.com', 'a GET saves nothing';
+
+  # The test email: saved, then sent with what was saved
+  @SYS = ();
+  $ts->post_ok('/settings' => form => { action => 'mailtest', %good })->content_like(qr/A test email was sent/);
+  is_deeply [grep { $_->[0] eq 'mail-test' } @SYS], [['mail-test']], '...sent once';
+  @easynas::MAILTEST = (0, 'the server refused the user name or password: 535 bad credentials');
+  $ts->post_ok('/settings' => form => { action => 'mailtest', %good })
+    ->content_like(qr/The test email was not sent: the server refused the user name or password: 535 bad credentials/);
+  @easynas::MAILTEST = ();
+  @SYS = ();
+  $ts->post_ok('/settings' => form => { action => 'mailtest', %good, port => 'x' })->content_like(qr/port is a number/);
+  is_deeply [grep { $_->[0] eq 'mail-test' } @SYS], [], 'settings that are wrong: no test sent';
+  $mail->(to => '');
+  @SYS = ();
+  $ts->post_ok('/settings' => form => { action => 'mailtest', to => '' })->content_like(qr/Give an address to send to first/);
+  is_deeply [grep { $_->[0] eq 'mail-test' } @SYS], [], '...nor with no address';
+  $ts->get_ok('/settings')->element_exists('#tabs-mail #mail-form input[name=to]', 'the tab: where to send')
+    ->element_exists('#tabs-mail button[name=action][value=mailtest]', '...and a test button');
+  %easynas::MAIL = (%good, messages => 1);
+  $ts->get_ok('/settings')->element_exists('#tabs-mail input[name=to][value="admin@example.com"]', 'the settings shown')
+    ->element_exists('#tabs-mail input[name=messages][checked]')
+    ->element_exists('#tabs-mail input[name=password][placeholder*="leave empty"]', '...the password not shown, only that one is saved')
+    ->element_exists_not('#tabs-mail input[name=password][value]');
+  unlike $ts->tx->res->body, qr/app-pw/, '...nowhere in the page';
+  %easynas::MAIL = ();
+}
 
 $easynas::UPDATE_STATE = 'updating';
 $switch->(POST => 'stable')->content_like(qr/An update is running/);

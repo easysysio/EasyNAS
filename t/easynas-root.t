@@ -1397,7 +1397,9 @@ unlink "$r/etc/shadow";
 # firstboot makes the files again; the fake records that it ran and what was gone by then.
 put("$d/bin/firstboot", "#!/bin/sh\necho \"firstboot\" >> $d/calls\nfor f in admin.conf easynas.cert easynas.conf; do [ -e $r/etc/easynas/\$f ] && echo \"still-there \$f\" >> $d/calls; done\n[ -e $d/fail-firstboot ] && exit 4\nexit 0\n");
 chmod 0755, "$d/bin/firstboot";
-sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret easynas.other) }
+sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret notify.conf easynas.other);
+  mkdir $_ for "$r/var", "$r/var/lib", "$r/var/lib/easynas", "$r/var/lib/easynas/notices";
+  put("$r/var/lib/easynas/notices/1800000000-a.notice", "time=1\n"); put("$r/var/lib/easynas/notify.state", "updates=1\n") }
 sub left_in_conf { opendir(my $dh, "$r/etc/easynas") or return ''; join ' ', sort grep { !/^\./ } readdir $dh }
 mkdir $_ for "$r/sys/class/net/eth1", "$r/sys/class/net/eth1/device";
 put("$d/nm-up-eth1", "$U1\n");
@@ -1429,7 +1431,10 @@ seed_conf();
 seed_shares();
 ($rc, $calls) = run(qw(reset factory));
 is $rc, 0, 'reset factory: from the console';
-unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|notice\.agreed|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key|session\.secret|tftp)\b/, '...the web interface\'s own files are gone';
+unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|notice\.agreed|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key|session\.secret|notify\.conf|tftp)\b/, '...the web interface\'s own files are gone';
+ok !-e "$r/var/lib/easynas/notices/1800000000-a.notice", '...the bell\'s alerts and messages';
+ok !-e "$r/var/lib/easynas/notify.state", '...and what notify.pl last saw';
+ok -d "$r/var/lib/easynas/notices", '...its directory kept';
 like left_in_conf(), qr/\beasynas\.other\b/, '...others stay';
 like $calls, qr/^firstboot$/m, '...first-boot setup makes them again';
 unlike $calls, qr/still-there/, '...after they were removed';
