@@ -1881,6 +1881,18 @@ sub ntp_cmd {
   refuse("usage: system ntp on [<server>...]|off|status");
 }
 
+# An account's group ids from the local group file alone: its primary group,
+# then each group that lists it as a member (as initgroups does with "files").
+sub local_gids {
+  my ($name, $primary) = @_;
+  my %seen;
+  my @g = grep { !$seen{$_}++ } $primary + 0, map {
+    my ($n, undef, $gid, $m) = split /:/, $_, -1;
+    defined $m && $gid =~ /^\d+$/ && grep({ $_ eq $name } split /,/, $m) ? $gid + 0 : ();
+  } map { chomp(my $l = $_); $l } lines_of("$PREFIX/etc/group");
+  return @g;
+}
+
 # files <uid> <op> <args>...: files-helper.pl on the volumes, as <uid>. It exec's
 # in place, so the output and stdin pass straight through and the process is
 # the file manager's own (sudo, then setpriv, then perl) as it was.
@@ -1901,8 +1913,12 @@ sub files_cmd {
     refuse("uid $uid is not a NAS account")
       unless @pw && $pw[2] >= 1000 && ($pw[2] <= 60000 || $pw[2] >= 1000000) && ($pw[0] // '') ne 'easynas' && ($pw[0] // '') ne 'nobody';
     # real and effective uid and gid, and the account's own groups (what makes
-    # membership of a share's group count)
-    @drop = (bin('setpriv'), '--reuid', $uid, '--regid', $pw[3] + 0, '--init-groups', '--');
+    # membership of a share's group count). A local account's come from the
+    # local group file only: in a domain, winbind would also give it the
+    # groups of a domain user of the same name ("use default domain"). A
+    # domain user's are its domain groups and the local ones it was put in.
+    @drop = (bin('setpriv'), '--reuid', $uid, '--regid', $pw[3] + 0,
+             ($uid <= 60000 ? ('--groups', join(',', local_gids($pw[0], $pw[3]))) : '--init-groups'), '--');
   }
   run_exec(@drop, bin('perl'), bin('files-helper'), "$PREFIX$MNT", $op, @a);
 }

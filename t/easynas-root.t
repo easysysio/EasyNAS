@@ -1171,14 +1171,20 @@ for my $uid (qw(1 99 999 60001 63120 65000 65534 4294967296 -1 abc 1e3), '', ' 0
   is $calls, '', '...nothing run';
 }
 SKIP: {
-  skip 'no NAS-range account here', 5 unless $nas_user && defined $nas_uid;
+  skip 'no NAS-range account here', 6 unless $nas_user && defined $nas_uid;
   my $gid = (getpwuid($nas_uid))[3];
+  # Its groups come from the local group file only (never winbind's)
+  put("$r/etc/group", "root:x:0:\nusers:x:100:\nstaff:x:1003:x$nas_user,$nas_user\nsales:x:1004:x$nas_user\nwheel:x:10:$nas_user\nbad:x:zz:$nas_user\n");
   ($rc, $calls) = run('files', $nas_uid, 'list', '/pool/data');
   is $rc, 0, 'files, for a NAS account';
+  my %seen; my $want = join ',', grep { !$seen{$_}++ } $gid, 1003, 10;
   # (the fake setpriv runs what follows `--`, and the fake perl logs its own line)
-  is $calls, "setpriv --reuid $nas_uid --regid $gid --init-groups -- $d/bin/perl $d/bin/files-helper $root_mnt list /pool/data\n"
+  is $calls, "setpriv --reuid $nas_uid --regid $gid --groups $want -- $d/bin/perl $d/bin/files-helper $root_mnt list /pool/data\n"
            . "perl $d/bin/files-helper $root_mnt list /pool/data\n",
-     '...dropped to its uid, gid and groups first, then files-helper';
+     '...dropped to its uid, gid and its groups in the local group file, then files-helper';
+  unlink "$r/etc/group";
+  ($rc, $calls) = run('files', $nas_uid, 'list', '/pool/data');
+  like $calls, qr/^setpriv --reuid $nas_uid --regid $gid --groups $gid --/, 'no group file: its primary group only';
   ($rc, $calls) = run('files', "0$nas_uid", 'list', '/x');
   like $calls, qr/--reuid $nas_uid /, 'a uid with leading zeros is the same account';
   ($rc, $calls) = run('files', $nas_uid + 1000000 > 60000 ? 60000 : $nas_uid + 1, 'list', '/x');
