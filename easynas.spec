@@ -95,6 +95,7 @@ mkdir -p %{buildroot}/etc/easynas/addons
 mkdir -p %{buildroot}/etc/cron.d
 mkdir -p %{buildroot}/etc/sudoers.d
 mkdir -p %{buildroot}/var/log/easynas
+mkdir -p %{buildroot}/var/lib/easynas
 mkdir -p %{buildroot}/usr/lib/systemd/system
 
 cp -a addons lib templates public script startup lang phpmyadmin t %{buildroot}/easynas/
@@ -688,6 +689,9 @@ EOF
 %config(noreplace) /etc/easynas/easynas.conf
 %config(noreplace) /etc/easynas/addons/easynas.addons
 %config(noreplace) /var/log/easynas/easynas.log
+# What root's jobs leave for the web interface to read (the bell's notices,
+# Cloud Backup's status): open to pass through, whatever made it first.
+%dir %attr(0755,root,root) /var/lib/easynas
 /etc/sudoers.d/easynas
 /etc/ImageVersion
 /usr/lib/systemd/system/easynas.service
@@ -774,6 +778,9 @@ EOF
 
 
 %post
+# Made 0700 by Cloud Backup before 2.2.2: the web interface could not read
+# what root's jobs leave there.
+chmod 0755 /var/lib/easynas 2>/dev/null || :
 systemctl enable easynas.socket easynas.service easynas-firstboot.service easynas-check.timer easynas-restore.service easynas-smart.timer easynas-snapshot.timer easynas-sizes.timer easynas-notify.timer
 
 # MariaDB's storage bind line used to say x-systemd.requires-mount-for, which

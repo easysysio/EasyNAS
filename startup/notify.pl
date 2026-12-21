@@ -88,6 +88,12 @@ sub host { my $h = one_line(read_file("$PREFIX/etc/hostname")); $h = (POSIX::una
 ########## the notices ##########
 
 sub notices_dir {
+  # The web interface (easynas) reads in there: /var/lib/easynas has to let
+  # it pass (Cloud Backup made it 0700 before 2.2.2).
+  (my $parent = $NOTICES) =~ s{/[^/]+$}{};
+  mkdir $parent, 0755 unless -d $parent;
+  my $mode = (stat $parent)[2] // 0;
+  chmod(($mode & 07777) | 0755, $parent) if $> == 0 && ($mode & 0005) != 0005 && !-l $parent;
   return 1 if -d $NOTICES;
   mkdir $NOTICES or return 0;
   my $gid = getgrnam('easynas');

@@ -109,6 +109,9 @@ own_dir() {
 setup() {
     own_dir "$CONF"; own_dir "$CONF/accounts"; own_dir "$CONF/jobs"
     chmod 700 "$CONF"
+    # Its parent too must let the Dashboard (easynas) through: mkdir -p would
+    # make it with this umask (077).
+    [ -d "${STATE%/*}" ] || mkdir -p -m 755 "${STATE%/*}" || die "cannot make ${STATE%/*}"
     [ -d "$STATE" ] && [ ! -L "$STATE" ] || mkdir -p -m 755 "$STATE" || die "cannot make $STATE"
     safe_dir "$STATE" || die "$STATE must be root's, and not writable by others"
     chmod 755 "$STATE"
