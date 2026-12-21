@@ -28,10 +28,10 @@ put($easynas::DIR_ACCTS, "# EasyNAS\nuser 1011448 alice\ngroup 1011447 staff\nus
 # local account a domain user's groups when the names match.
 {
   no warnings 'redefine';
-  my %gid = (users => 100, staff => 1000, wheel => 10, domain_users => 1000513, lab_staff => 1011447, nosuch => undef);
+  my %gid = (users => 100, staff => 1000, wheel => 10, domain_users => 1000513, lab_staff => 1011447, 'BUILTIN\\users' => 900001, nosuch => undef);
   local *easynas::group_gid = sub { $gid{$_[0]} };
-  is easynas::nas_groups_only('users domain_users staff lab_staff wheel nosuch', { users => 1, staff => 1 }),
-     'users staff wheel nosuch', 'the domain\'s groups are left out';
+  is easynas::nas_groups_only('users domain_users staff lab_staff BUILTIN\\users wheel nosuch', { users => 1, staff => 1 }),
+     'users staff wheel nosuch', 'the domain\'s groups and winbind\'s BUILTIN ones are left out';
   is easynas::nas_groups_only('users domain_users lab_staff', { users => 1, lab_staff => 1 }),
      'users lab_staff', '...but not one added as a NAS group';
   is easynas::nas_groups_only('', {}), '', 'none: none';

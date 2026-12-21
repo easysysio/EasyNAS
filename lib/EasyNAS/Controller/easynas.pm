@@ -1129,13 +1129,14 @@ sub groups_of
 
 # While in a domain, winbind also answers an account's groups -- for a local
 # account too, when the domain has a user of the same name ("use default
-# domain"). EasyNAS shows only its own groups: the local ones and the added
-# domain groups (given as a hash of names), not the rest of the domain's.
+# domain"), and adds BUILTIN\users and the like from its own range
+# (900000-999999). EasyNAS shows only its own groups: the local ones (gid up
+# to 60000) and the added domain groups (given as a hash of names).
 sub group_gid { my @g = getgrnam($_[0]); return @g ? $g[2] : undef }
 sub nas_groups_only
 {
   my ($groups, $nas) = @_;
-  return join(' ', grep { exists $nas->{$_} || (group_gid($_) // 0) < 1000000 } split(' ', $groups));
+  return join(' ', grep { exists $nas->{$_} || (group_gid($_) // 0) <= 60000 } split(' ', $groups));
 }
 
 ######## users_info ###########
