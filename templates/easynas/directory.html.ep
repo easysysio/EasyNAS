@@ -42,6 +42,13 @@
      </td></tr>
     </table>
     <p class="text-muted"><%= $TEXT->{'dir_add_accounts'} %></p>
+    % my @clash = map { split ' ', ($dir_status->{$_} // '') } qw(clash_users clash_groups);
+    % if (@clash) {
+    <div class="alert alert-warning" id="dir-clashes">
+     <%= $TEXT->{'dir_clashes'} %>
+     <strong translate="no"><%= join(', ', @clash) %></strong>
+    </div>
+    % }
 
     <h4><%= $TEXT->{'dir_leave'} %></h4>
     <form method="post" id="dir-leave" autocomplete="off">

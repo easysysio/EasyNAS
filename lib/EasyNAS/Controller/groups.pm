@@ -97,6 +97,7 @@ sub adddomaingroup($self) {
    write_log("groups","ERROR","domain group $name not added: $out");
    $result="fail";
    $msg=$out =~ /the domain has no group/ ? sprintf($TEXT{'groups_domain_not_found'},$name)
+      : $out =~ /a local group is named/ ? sprintf($TEXT{'groups_domain_local_clash'},$name)
       : $out =~ /added already/ ? sprintf($TEXT{'users_domain_added_already'},$name)
       : $TEXT{'groups_failed_to_add'};
    return;

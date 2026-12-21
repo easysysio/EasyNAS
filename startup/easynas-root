@@ -2342,7 +2342,7 @@ sub dir_write_accounts {
 # else (). A local account of that name is no domain account.
 sub dir_entry {
   my ($kind, $key) = @_;   # passwd|group
-  return () unless defined $key && $key =~ /^$DNAME_RE$/;
+  return () unless defined $key && $key =~ /^(?:$NETBIOS_RE\\)?$DNAME_RE$/;
   my ($out, $rc) = capture(bin('getent'), $kind, $key);
   return () if $rc != 0;
   my ($line) = split /\n/, $out;
@@ -2391,6 +2391,24 @@ sub admin_members {
 # The local NAS groups a domain user may be in, from the local group file
 # (never winbind's): "users" and gid 1000-60000, but not easynas nor the
 # administrators' group (that is the Administrator flag). name => { members }
+# Local NAS users and groups that share a name with a domain account. A
+# plain name is looked up locally first ("use default domain"), so such a
+# domain account can't be added, and the local one can get the domain
+# account's groups. (passwd|group) => [names]
+sub dir_clashes {
+  my ($domain) = @_;
+  my %c;
+  for my $k (['passwd', '/etc/passwd'], ['group', '/etc/group']) {
+    $c{$k->[0]} = [grep { my (undef, $id) = dir_entry($k->[0], "$domain\\$_"); defined $id } sort(nas_ids($k->[1]))];
+  }
+  return \%c;
+}
+# A local NAS account (from the local files, never winbind's) of that name.
+sub local_named {
+  my ($kind, $n) = @_;   # passwd|group
+  return scalar grep { $_ eq $n } nas_ids("/etc/$kind");
+}
+
 sub dir_local_groups {
   my %g;
   for (lines_of("$PREFIX/etc/group")) {
@@ -2530,6 +2548,9 @@ EOF
                       waitpid($pid, 0); return $? == 0 };
     print "trust=", ($quiet->(bin('wbinfo'), '-t') ? 'ok' : 'failed'), "\n";
     print "controller_answers=", ($quiet->(bin('wbinfo'), '--ping-dc') ? 'yes' : 'no'), "\n";
+    my $c = dir_clashes($domain);
+    print "clash_users=@{$c->{passwd}}\n" if @{$c->{passwd}};
+    print "clash_groups=@{$c->{group}}\n" if @{$c->{group}};
     exit 0;
   }
 
@@ -2561,6 +2582,8 @@ EOF
     refuse("usage: directory add user|group <name>") unless @a == 2 && $a[0] =~ /^(?:user|group)$/ && $a[1] =~ /^$DNAME_RE$/;
     my @in = dir_settings();
     refuse("this NAS is not in a domain") unless @in;
+    # 5: a local account has the name (it would be found first)
+    if (local_named($a[0] eq 'user' ? 'passwd' : 'group', $a[1])) { print STDERR "easynas-root: a local $a[0] is named $a[1]\n"; exit 5 }
     my ($n, $id) = dir_entry($a[0] eq 'user' ? 'passwd' : 'group', $a[1]);
     unless (defined $id) { print STDERR "easynas-root: the domain has no $a[0] $a[1]\n"; exit 3 }
     my $acc = dir_accounts();

@@ -557,6 +557,8 @@ my $L = 'EasyNAS::Controller::Login';
   }
   @SYS = (); @RC = (3 << 8); @DO_OUT = ("easynas-root: the domain has no user zed");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'zed' })->content_like(qr/The domain has no user zed/);
+  @SYS = (); @RC = (5 << 8); @DO_OUT = ("easynas-root: a local user is named bob");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'bob' })->content_like(qr/This NAS has its own user named bob/);
   @SYS = (); @RC = (4 << 8); @DO_OUT = ("easynas-root: carol is added already");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'carol' })->content_like(qr/carol is added already/);
   @RC = (); @DO_OUT = ();
@@ -651,6 +653,9 @@ my $L = 'EasyNAS::Controller::Login';
   $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => 'LAB\accounting' })
      ->content_like(qr/Domain group accounting added/);
   is_deeply $dir->(), ['directory add group accounting'], 'added through the helper';
+  @SYS = (); @RC = (5 << 8); @DO_OUT = ("easynas-root: a local group is named staff");
+  $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => 'staff' })->content_like(qr/This NAS has its own group named staff/);
+  @RC = (); @DO_OUT = ();
   for my $bad ('Domain Users', 'x;id', '') {
     @SYS = ();
     $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => $bad })->content_like(qr/domain group name uses only/);

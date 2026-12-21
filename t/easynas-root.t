@@ -1705,11 +1705,15 @@ like $out, qr/^trust=failed$/m, 'status: the trust broken';
 unlink "$d/fail-wbinfo";
 
 # The domain accounts EasyNAS uses: added on the Users and Groups pages.
+# (A plain name is found locally first, then in the domain -- "use default
+# domain" -- so getent-passwd holds both; LAB\\name asks the domain alone,
+# getent-passwd-lab, and gets the plain name back, as winbind does.)
 put("$d/bin/getent", <<"SH");
 #!/bin/sh
-f=$d/getent-\$1
+f=$d/getent-\$1; k=\$2
+case "\$k" in LAB\\\\*) f=$d/getent-\$1-lab; k=\${k#LAB\\\\} ;; esac
 [ -f "\$f" ] || exit 2
-awk -F: -v k="\$2" '\$1==k || \$3==k { print; found=1; exit } END { exit !found }' "\$f"
+k="\$k" awk -F: '\$1==ENVIRON["k"] || \$3==ENVIRON["k"] { print; found=1; exit } END { exit !found }' "\$f"
 SH
 put("$d/bin/gpasswd", "#!/bin/sh\necho \"gpasswd \$*\" >> $d/calls\n");
 put("$d/bin/ntlm_auth", <<"SH");
@@ -1722,6 +1726,11 @@ SH
 chmod 0755, map { "$d/bin/$_" } qw(getent gpasswd ntlm_auth);
 put("$d/getent-passwd", "alice:*:1011448:1000513:Alice Lab:/mnt:/bin/bash\nbob:*:1011449:1000513::/mnt:/bin/bash\nlocalguy:x:1001:100::/mnt:/bin/bash\n");
 put("$d/getent-group", "staff:x:1011447:alice\ndomain_users:x:1000513:\neasynas-admins:x:480:carol\n");
+# The domain also has a localguy and a localgrp, the names of a local user and group
+put("$d/getent-passwd-lab", "alice:*:1011448:1000513:Alice Lab:/mnt:/bin/bash\nbob:*:1011449:1000513::/mnt:/bin/bash\nlocalguy:*:1011460:1000513::/mnt:/bin/bash\n");
+put("$d/getent-group-lab", "staff:x:1011447:alice\nlocalgrp:x:1011461:\n");
+put("$r/etc/passwd", "root:x:0:0::/root:/bin/bash\neasynas:x:1000:1000::/easynas:/x\nlocalguy:x:1001:100::/mnt:/bin/bash\nquiet:x:1002:100::/mnt:/bin/bash\n");
+put("$r/etc/group", "root:x:0:\nusers:x:100:\nlocalgrp:x:1005:\n");
 my $accts = "$r/etc/samba/easynas-directory-accounts";
 
 ($rc, $out) = out_of(qw(directory add user alice));
@@ -1736,8 +1745,16 @@ is +(stat $names)[2] & 07777, 0644, '...root\'s, not writable by others (pam_lis
 is $rc, 4, '...a second time: added already';
 ($rc) = run(qw(directory add user nosuch));
 is $rc, 3, 'a user the domain has not: not found';
-($rc) = run(qw(directory add user localguy));
-is $rc, 3, 'a local account is no domain user';
+($rc, $out, $calls) = out_of(qw(directory add user localguy));
+is $rc, 5, 'a domain user named like a local account: refused (the local one is found first)';
+($rc, $err) = feed('', qw(directory add user localguy));
+like $err, qr/a local user is named localguy/, '...saying so';
+($rc) = run(qw(directory add group localgrp));
+is $rc, 5, '...a domain group named like a local one too';
+($rc, $out) = out_of(qw(directory status));
+like $out, qr/^clash_users=localguy$/m, 'status: the local users the domain has a namesake of';
+like $out, qr/^clash_groups=localgrp$/m, '...and the groups';
+unlike $out, qr/quiet/, '...not the others';
 ($rc) = run(qw(directory add group staff));
 is $rc, 0, 'add a domain group';
 like slurp($accts), qr/^group 1011447 staff$/m, '...listed';

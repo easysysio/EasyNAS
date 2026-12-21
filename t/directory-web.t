@@ -109,6 +109,11 @@ is scalar(@easynas::FED), 0, 'a GET does not join';
 %easynas::ANSWER = (status => [1, "joined=yes\nrealm=LAB.TEST\ndomain=LAB\ncontroller=192.168.7.11\ntrust=ok\ncontroller_answers=yes\n"]);
 $t->get_ok('/directory')->element_exists_not('form#dir-join')->element_exists('form#dir-leave')
   ->text_like('#dir-status td', qr/LAB\.TEST \(LAB\)/)->text_is('#dir-trust', 'Working');
+$t->get_ok('/directory')->element_exists_not('#dir-clashes', 'no clashes: no warning');
+$easynas::ANSWER{status}[1] .= "clash_users=yariv zoe\nclash_groups=staff\n";
+$t->get_ok('/directory')->text_like('#dir-clashes', qr/same names/)
+  ->text_is('#dir-clashes strong', 'yariv, zoe, staff', 'the local users and groups the domain has namesakes of');
+$easynas::ANSWER{status}[1] =~ s/clash_\w+=.*\n//g;
 $easynas::ANSWER{status}[1] =~ s/trust=ok/trust=failed/;
 $t->get_ok('/directory')->text_like('#dir-trust', qr/^Not working/);
 

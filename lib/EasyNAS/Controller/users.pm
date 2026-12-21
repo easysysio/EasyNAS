@@ -216,6 +216,7 @@ sub adddomainuser($self) {
      write_log("users","ERROR","domain user $name not added: $out");
      $result="fail";
      $msg=$out =~ /the domain has no user/ ? sprintf($TEXT{'users_domain_not_found'},$name)
+        : $out =~ /a local user is named/ ? sprintf($TEXT{'users_domain_local_clash'},$name)
         : $out =~ /added already/ ? sprintf($TEXT{'users_domain_added_already'},$name)
         : $TEXT{'users_failed_to_add_user'};
      return;

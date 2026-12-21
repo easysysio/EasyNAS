@@ -115,6 +115,20 @@ it. Left: a local account's SSH session still gets a same-named domain user's
 groups from initgroups (the file manager no longer does: it takes a local
 account's groups from `/etc/group`).
 
+**Decided 2026-12-21: short names stay.** Domain accounts keep plain names
+(`winbind use default domain = yes`), as with SSSD's short names: `alice`
+everywhere, SSH included. (`DOMAIN\name` everywhere was tried and dropped:
+safer, but SSH would need `LAB\alice`.) The cost is a name both a local
+account and a domain account have: a plain name is found locally first, and
+the local account can get the domain one's groups. So EasyNAS keeps them
+apart where it can: a domain user or group named like a local one can't be
+added (`directory add` exit 5), a local one can't be made with a domain
+account's name (the "exists" check asks winbind too), and the Directory page
+lists the local users and groups the domain has a namesake of (`directory
+status`: `clash_users=`, `clash_groups=`), to rename or delete. A domain
+account created later with a local name shows up there; it can't be
+prevented.
+
 ---
 
 ## 1. Decision
