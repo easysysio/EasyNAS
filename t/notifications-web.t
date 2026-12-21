@@ -24,6 +24,11 @@ my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT'
 my ($funcs) = $real =~ /^(########### notifications ###########\n.*?)^#{5,} /ms or die 'no notification functions';
 my $dir = $stub->child('notices')->make_path;
 $funcs =~ s{^my \$notices_dir = .*$}{my \$notices_dir = '$dir';}m or die 'no $notices_dir';
+# notify.pl: a fake that keeps what it was given.
+my $fake = $stub->child('notify.pl');
+put_file($fake, "#!/bin/sh\nfor a; do printf '%s|' \"\$a\"; done >> $stub/notify-args\necho >> $stub/notify-args\n");
+chmod 0755, $fake;
+$funcs =~ s{^my \$notify_script = .*$}{my \$notify_script = '$fake';}m or die 'no $notify_script';
 put_file($stub->child('easynas.pm'), <<"EOF2" . $funcs . <<'EOF3');
 package easynas;
 use Exporter 'import';
@@ -112,6 +117,17 @@ $t->post_ok('/notifications' => form => { id => 'all', back => '/filesystem' })-
 is scalar(() = glob("$dir/*.notice")), 1, '...every notice gone (the one of no known level stays)';
 ok -e "$dir/notes.txt", '...and no other file';
 $t->get_ok('/filesystem')->element_exists_not('#bell-count', 'nothing left');
+
+# ---- notify(): an add-on's page posts one through notify.pl
+my $args = sub { for (1 .. 50) { last if -s "$stub/notify-args"; select(undef, undef, undef, 0.1) } my $a = -e "$stub/notify-args" ? slurp("$stub/notify-args") : ''; unlink "$stub/notify-args"; $a };
+is easynas::notify('message', 'jellyfin.scan', 'The library scan finished', '1,204 films'), 1, 'notify: started';
+is $args->(), "add|message|jellyfin.scan|The library scan finished|1,204 films|\n", '...notify.pl add, with what it was given';
+is easynas::notify('alert', 'mariadb.backup', 'The backup failed'), 1, 'no text: fine';
+is $args->(), "add|alert|mariadb.backup|The backup failed||\n", '...an empty one';
+for my $bad (['note', 'k', 't'], ['alert', 'a b', 't'], ['alert', '', 't'], ['alert', 'k', ' '], ['alert', 'k' x 81, 't'], []) {
+  is easynas::notify(@$bad), 0, "refused: (@$bad)";
+}
+is $args->(), '', '...nothing run';
 
 # ---- a NAS user: no bell
 %as = (is_auth => 1, user => 'carol', role => 'user');
