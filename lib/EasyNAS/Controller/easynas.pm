@@ -36,7 +36,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
-                     notifications notification_clear notify_settings notify_save notify_mail_test
+                     notifications notification_clear notify notify_settings notify_save notify_mail_test
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -429,6 +429,31 @@ sub notification_clear
          : ($id // '') =~ /\A($NOTICE_RE)\z/ ? ($1) : ();
  unlink "$notices_dir/$_" for @ids;
  return scalar @ids;
+}
+# Post an alert or a message on the bell, and email it when that is set up:
+# for an add-on's page (its root side runs notify.pl add itself). $key is
+# "<add-on>.<what>": a newer one with the same key replaces one not yet
+# cleared. notify.pl goes on by itself -- an email may take a while to send --
+# so this doesn't hold up the page: 1 when it was started.
+#   notify('message', 'jellyfin.scan', 'The library scan finished', '1,204 films');
+sub notify
+{
+ my ($level, $key, $title, $text) = @_;
+ return 0 unless ($level // '') =~ /\A(?:alert|message)\z/ && ($key // '') =~ /\A[A-Za-z0-9._:-]{1,80}\z/
+              && ($title // '') =~ /\S/;
+ require POSIX;
+ my $pid = fork() // return 0;
+ if (!$pid)
+  {
+   POSIX::setsid();
+   my $again = fork() // POSIX::_exit(1);
+   POSIX::_exit(0) if $again;
+   open(STDIN, '<', '/dev/null'); open(STDOUT, '>', '/dev/null'); open(STDERR, '>', '/dev/null');
+   { no warnings 'exec'; exec { $notify_script } $notify_script, 'add', $level, $key, $title, $text // ''; }
+   POSIX::_exit(127);
+  }
+ waitpid($pid, 0);
+ return $? == 0 ? 1 : 0;
 }
 # The email settings: to, from, server, port, security, user, password, messages.
 my @NOTIFY_KEYS = qw(to from server port security user password messages);
