@@ -25,6 +25,7 @@ package easynas;
 use Exporter 'import';
 our \@EXPORT = qw(get_addon_info get_lang_text write_log get_update_state
                  get_conf_hosts get_addons is_nas_admin get_admin_group
+                 directory_joined domain_accounts person_uid
                  users_info groups_info get_group_default get_mount_dir setup_needed
                  zypper_run zypper_reason service_ctl
                  root_read root_lines root_write root_append drop_block get_block
@@ -41,9 +42,18 @@ sub get_addons     { %ADDONS }
 our %NAS_ADMIN;
 sub is_nas_admin    { \$NAS_ADMIN{\$_[0] // ''} ? 1 : 0 }
 sub get_admin_group { 'easynas-admins' }
-sub users_info  { (alice => [1000, 'alice', 'Alice', 'users staff', is_nas_admin('alice')],
-                   bob   => [1001, 'bob',   'Bob',   'users',       is_nas_admin('bob')]) }
-sub groups_info { (users => [100, 'users'], staff => [1000, 'staff']) }
+# While \$JOINED: dave, an added domain user, and gone, one the domain no
+# longer has; lab_staff, an added domain group.
+our \$JOINED = 0;
+sub directory_joined { \$JOINED }
+sub domain_accounts { { user => {}, group => {} } }
+sub users_info  { (alice => [1000, 'alice', 'Alice', 'users staff', is_nas_admin('alice'), 'local'],
+                   bob   => [1001, 'bob',   'Bob',   'users',       is_nas_admin('bob'), 'local'],
+                   (\$JOINED ? (dave => [1011448, 'dave', 'Dave Lab', 'domain_users lab_staff', is_nas_admin('dave'), 'domain'],
+                                gone => [1011450, 'gone', '', '', 0, 'missing']) : ())) }
+sub groups_info { (users => [100, 'users', 'local'], staff => [1000, 'staff', 'local'],
+                   (\$JOINED ? (lab_staff => [1011447, 'lab_staff', 'domain']) : ())) }
+sub person_uid  { my %u = users_info(); my \$u = \$u{\$_[0] // ''}; return \$u && \$u->[5] ne 'missing' ? \$u->[0] : undef }
 sub get_group_default { 'users' }
 sub get_mount_dir { '/mnt' }
 our \$SETUP = 0;
@@ -55,7 +65,7 @@ sub root_read   { '' }
 sub root_lines  { () }
 sub root_write  { push \@main::SYS, ['root_write', \@_]; 1 }
 sub root_append { push \@main::SYS, ['root_append', \@_]; 1 }
-sub root_do     { push \@main::SYS, ['easynas-root', \@_]; my \$rc = shift(\@main::RC) // 0; return (\$rc == 0 ? 1 : 0, '') }
+sub root_do     { push \@main::SYS, ['easynas-root', \@_]; my \$rc = shift(\@main::RC) // 0; return (\$rc == 0 ? 1 : 0, shift(\@main::DO_OUT) // '') }
 sub root_feed   { shift; push \@main::SYS, ['easynas-root', \@_]; 1 }
 sub root_query  { () }
 sub drop_block  { \$_[0] }
@@ -74,6 +84,7 @@ BEGIN {
 require "$root/lib/EasyNAS/Controller/settings.pm";
 require "$root/lib/EasyNAS/Controller/login.pm";
 require "$root/lib/EasyNAS/Controller/users.pm";
+require "$root/lib/EasyNAS/Controller/groups.pm";
 require "$root/lib/EasyNAS/Controller/profile.pm";
 
 app->renderer->paths(["$stub", "$root/templates"]);
@@ -151,7 +162,7 @@ $t->get_ok('/settings_page?ch=stable&ntp=on=no,servers=default')
 # --- switching channels, through the page, with zypper mocked -------------
 # Every system() the controller makes is recorded, and answered from @RC
 # (exit status, shifted like system() returns it; 0 when @RC runs out).
-our (@SYS, @RC, @OUT);
+our (@SYS, @RC, @OUT, @DO_OUT);
 my $on = 'testing';                      # what repo_list reports
 {
   no warnings qw(redefine once);
@@ -496,6 +507,162 @@ my $L = 'EasyNAS::Controller::Login';
   is $cmd->('user')->[0][4], 'Alice A', '...the rest of your own settings can change';
   $ta->get_ok('/users?action=settingsmenu&username=bob')
      ->element_exists('input[type="checkbox"][name="admin"]:not([disabled])', 'another account\'s flag can change');
+}
+
+# ===================== Domain users on the Users page =====================
+{
+  no warnings qw(redefine once);
+  my @pw;
+  local *EasyNAS::Controller::Users::set_passwords = sub { push @pw, [@_]; '' };
+  my $tu = Test::Mojo->new;
+  $tu->get_ok('/signin');
+  my $dir = sub { [map { join ' ', @$_[1 .. $#$_] } grep { $_->[0] eq 'easynas-root' && ($_->[1] // '') eq 'directory' } @SYS] };
+  my $local = sub { scalar grep { $_->[0] eq 'easynas-root' && ($_->[1] // '') eq 'user' } @SYS };
+  # (the admin group is made first where this system has none: its answer comes first)
+  my @admins_made = getgrnam('easynas-admins') ? () : ('');
+
+  # Not in a domain: only local accounts
+  local $easynas::JOINED = 0;
+  $tu->get_ok('/users?action=createusermenu')->status_is(200)->element_exists_not('#users-add-domain');
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'carol' })
+     ->content_like(qr/not in a domain/);
+  is scalar @SYS, 0, 'not joined: no domain user added';
+
+  $easynas::JOINED = 1;
+  $tu->get_ok('/users?action=createusermenu')->status_is(200)
+     ->element_exists('#users-add-domain form[method="post"][action="/users"] input[name="action"][value="adddomainuser"]', 'joined: a domain user can be added')
+     ->element_exists('#users-add-domain input[name="domain_name"][required]')
+     ->element_exists('#users-add-domain input[name="admin"][type="checkbox"]', '...as an administrator too')
+     ->element_exists_not('input[name="groups"][value="lab_staff"]', '...a local account picks local groups only')
+     ->content_like(qr/Create a Local User/);
+
+  # Added: by name ("LAB\carol" is carol), then made an administrator by id
+  @SYS = (); @DO_OUT = (@admins_made, "id=1011451\nname=carol");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => ' LAB\carol ', admin => 1 })
+     ->content_like(qr/Domain user carol added/);
+  is_deeply $dir->(), ['directory add user carol', 'directory admin 1011451 on'], 'added through the helper, then the flag';
+  is $local->(), 0, '...no local account made';
+  @SYS = (); @DO_OUT = ("id=1011452\nname=erin");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'erin@lab.test' });
+  is_deeply $dir->(), ['directory add user erin'], 'erin@lab.test is erin; not an administrator: no flag';
+  for my $bad ('a b', 'x;reboot', '', '-o') {
+    @SYS = ();
+    $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => $bad })->content_like(qr/domain user name uses only/);
+    is scalar @SYS, 0, "a bad name runs nothing: '$bad'";
+  }
+  @SYS = (); @RC = (3 << 8); @DO_OUT = ("easynas-root: the domain has no user zed");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'zed' })->content_like(qr/The domain has no user zed/);
+  @SYS = (); @RC = (4 << 8); @DO_OUT = ("easynas-root: carol is added already");
+  $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'carol' })->content_like(qr/carol is added already/);
+  @RC = (); @DO_OUT = ();
+
+  # The list: marked, and no password to change here
+  $tu->get_ok('/users')->status_is(200);
+  my $row = sub ($who) { $tu->tx->res->dom->find('tbody tr')->first(sub { $_->find('td')->[2]->all_text =~ /^\s*\Q$who\E\b/ }) };
+  ok $row->('dave')->at('.users-kind') && $row->('dave')->at('.users-kind')->text eq 'Domain', 'a domain user is marked';
+  ok !$row->('dave')->at('a[href*="passwordmenu"]'), '...no password to change';
+  is $row->('gone')->at('.users-kind')->text, 'Not found in the domain', 'one the domain no longer has is marked so';
+  ok !$row->('alice')->at('.users-kind'), 'a local account is not marked';
+  ok $row->('alice')->at('a[href*="passwordmenu"]'), '...and has its password';
+
+  # Settings: only the Administrator flag
+  $tu->get_ok('/users?action=settingsmenu&username=dave')
+     ->element_exists('#users-domain-settings')->element_exists_not('input[name="desc"]')->element_exists_not('input[name="groups"]')
+     ->text_like('#users-domain-groups', qr/lab_staff/);
+  @SYS = (); @easynas::LOG = ();
+  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave', desc => 'x', groups => ['staff'], admin => 1 })
+     ->content_like(qr/Settings Saved/);
+  is_deeply $dir->(), ['directory admin 1011448 on'], 'the flag, by id';
+  is $local->(), 0, '...nothing else changed';
+  ok((grep { $_->[2] eq 'domain user dave made an administrator' } @easynas::LOG), 'logged');
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave' });
+  is_deeply $dir->(), [], 'the flag as it was: nothing to do';
+  {
+    local %easynas::NAS_ADMIN = (dave => 1);
+    @SYS = ();
+    $tu->post_ok('/users' => form => { action => 'changesettings', username => 'dave' })->content_like(qr/Settings Saved/);
+    is_deeply $dir->(), ['directory admin 1011448 off'], 'unticked: off';
+  }
+
+  # Its password is the domain's
+  @SYS = (); @pw = ();
+  $tu->post_ok('/users' => form => { action => 'changepassword', username => 'dave', password1 => 'a', password2 => 'a' })
+     ->content_like(qr/password is changed in the domain/);
+  is scalar(@pw) + scalar(@SYS), 0, '...nothing changed';
+
+  # Removed: off EasyNAS only
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'deleteuser', username => 'dave' })->content_like(qr/the domain keeps it/);
+  is_deeply $dir->(), ['directory remove user 1011448'], 'removed by id';
+  is $local->(), 0, '...not userdel';
+  @SYS = ();
+  $tu->post_ok('/users' => form => { action => 'deleteuser', username => 'gone' });
+  is_deeply $dir->(), ['directory remove user 1011450'], 'one the domain no longer has can be removed too';
+
+  # Signed in as dave: his own account stays
+  any '/signin-as-dave' => sub ($c) { $c->session(is_auth => 1, user => 'dave'); $c->render(text => 'ok') };
+  my $td = Test::Mojo->new;
+  $td->get_ok('/signin-as-dave');
+  @SYS = ();
+  $td->post_ok('/users' => form => { action => 'deleteuser', username => 'dave' })->content_like(qr/signed in with/);
+  is scalar @SYS, 0, 'a domain user can\'t remove himself';
+  $easynas::JOINED = 0;
+}
+
+# ===================== Domain groups on the Groups page =====================
+{
+  any '/groups' => sub ($c) { EasyNAS::Controller::Groups::view($c) };
+  my $tg = Test::Mojo->new;
+  $tg->get_ok('/signin');
+  my $dir = sub { [map { join ' ', @$_[1 .. $#$_] } grep { $_->[0] eq 'easynas-root' && ($_->[1] // '') eq 'directory' } @SYS] };
+  local $easynas::JOINED = 0;
+  $tg->get_ok('/groups?action=creategroupmenu')->status_is(200)->element_exists_not('#groups-add-domain');
+  @SYS = ();
+  $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => 'staff' })->content_like(qr/not in a domain/);
+  is scalar @SYS, 0, 'not joined: no domain group added';
+
+  $easynas::JOINED = 1;
+  $tg->get_ok('/groups?action=creategroupmenu')
+     ->element_exists('#groups-add-domain form[method="post"][action="/groups"] input[name="action"][value="adddomaingroup"]', 'joined: a domain group can be added')
+     ->element_exists('#groups-add-domain input[name="domain_group"][required]');
+  @SYS = (); @DO_OUT = ("id=1011460\nname=accounting");
+  $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => 'LAB\accounting' })
+     ->content_like(qr/Domain group accounting added/);
+  is_deeply $dir->(), ['directory add group accounting'], 'added through the helper';
+  for my $bad ('Domain Users', 'x;id', '') {
+    @SYS = ();
+    $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => $bad })->content_like(qr/domain group name uses only/);
+    is scalar @SYS, 0, "a bad name runs nothing: '$bad'";
+  }
+  @SYS = (); @RC = (3 << 8); @DO_OUT = ("easynas-root: the domain has no group nope");
+  $tg->post_ok('/groups' => form => { action => 'adddomaingroup', domain_group => 'nope' })->content_like(qr/The domain has no group nope/);
+  @RC = (); @DO_OUT = ();
+
+  $tg->get_ok('/groups')->status_is(200);
+  my $row = sub ($who) { $tg->tx->res->dom->find('tbody tr')->first(sub { $_->find('td')->[2]->all_text =~ /^\s*\Q$who\E\b/ }) };
+  is $row->('lab_staff')->at('.groups-kind')->text, 'Domain', 'a domain group is marked';
+  ok !$row->('staff')->at('.groups-kind'), '...a local one is not';
+
+  @SYS = ();
+  $tg->post_ok('/groups' => form => { action => 'deletegroup', group => 'lab_staff' })->content_like(qr/the domain keeps it/);
+  is_deeply $dir->(), ['directory remove group 1011447'], 'removed by id, off EasyNAS only';
+  ok !(grep { $_->[0] eq 'easynas-root' && ($_->[1] // '') eq 'group' } @SYS), '...not groupdel';
+  @SYS = ();
+  $tg->post_ok('/groups' => form => { action => 'deletegroup', group => 'staff' });
+  is_deeply [map { join ' ', @$_[1 .. $#$_] } grep { $_->[0] eq 'easynas-root' } @SYS], ['group delete staff'], 'a local group: groupdel, as before';
+  $easynas::JOINED = 0;
+}
+
+# Sign-in: only a person (a local NAS account or an added domain user) gets
+# as far as the password check.
+{
+  local $easynas::JOINED = 1;
+  is EasyNAS::Controller::Login::nas_user_ok('root', 'pw'), 0, 'sign-in: root is no person';
+  is EasyNAS::Controller::Login::nas_user_ok('gone', 'pw'), 0, '...nor a domain user the domain no longer has';
+  is EasyNAS::Controller::Login::nas_user_ok('mallory', 'pw'), 0, '...nor a domain account not added';
+  is EasyNAS::Controller::Login::nas_user_ok('dave', ''), 0, '...no password, no sign-in';
 }
 
 # ===================== profile: change your own password =====================

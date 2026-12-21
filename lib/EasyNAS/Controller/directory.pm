@@ -48,7 +48,8 @@ sub view ($self) {
   my ($result, $msg, @problems) = ('', '');
   my %form = (dc => trim($self->param('dc')), realm => trim($self->param('realm')),
               admin => trim($self->param('admin')) || 'Administrator');
-  my @local = sort keys %{{ users_info() }};
+  my %u = users_info();
+  my @local = sort grep { ($u{$_}[5] // 'local') eq 'local' } keys %u;
 
 ##### join #####
   if ($post && $action eq 'join') {

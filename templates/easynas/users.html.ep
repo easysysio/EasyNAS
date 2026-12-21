@@ -32,23 +32,31 @@
                                             </thead>
                                             <tbody>
 						% foreach my $user (keys (%$users)) {
-                                                <tr>
+						% my $kind = $users->{$user}[5] // 'local';
+                                                <tr class="users-<%= $kind %>">
 						    <td><a href=?action=settingsmenu&username=<%= $users->{$user}[1] %>><i class="fa fa-user fa-2x" title="<%= ($TEXT->{'users_settings'}) %>"></i></a></td>
 						    <td><%= $users->{$user}[0] %></td>
 						    <td><%= $users->{$user}[1] %>
 						     % if ($users->{$user}[4]) {
 						     <span class="label label-primary" style="margin-left:6px"><%= ($TEXT->{'users_admin'} || 'Administrator') %></span>
 						     % }
+						     % if ($kind eq 'domain') {
+						     <span class="label label-info users-kind" style="margin-left:6px"><%= $TEXT->{'users_kind_domain'} %></span>
+						     % } elsif ($kind eq 'missing') {
+						     <span class="label label-warning users-kind" style="margin-left:6px"><%= $TEXT->{'users_kind_missing'} %></span>
+						     % }
 						    </td>
 						    <td><%= $users->{$user}[2] %></td>
 						    <td><%= $users->{$user}[3] %></td>
 						    <td>
+						     % if ($kind eq 'local') {
 						     <a href=?action=passwordmenu&username=<%= $users->{$user}[1] %>><i class="fa fa-key fa-2x" title="<%= ($TEXT->{'users_change_password'}) %>"></i>&nbsp;</a>
+						     % }
 						     <a href=?action=settingsmenu&username=<%= $users->{$user}[1] %>><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'users_settings'}) %>"></i>&nbsp;</a>
 						     % if ($users->{$user}[1] eq $me) {
 						     <i class="fa fa-trash fa-2x text-muted" style="opacity:.35" title="<%= ($TEXT->{'users_delete_self'} || "You can't delete the account you are signed in with.") %>"></i>
 						     % } else {
-						     <form method="post" action="/users" style="display:inline" onsubmit="return confirm('<%= ($TEXT->{'users_delete?'}) %>')">
+						     <form method="post" action="/users" style="display:inline" onsubmit="return confirm('<%= ($kind eq 'local' ? $TEXT->{'users_delete?'} : $TEXT->{'users_domain_remove?'}) %>')">
 						      <input type="hidden" name="action" value="deleteuser">
 						      <input type="hidden" name="username" value="<%= $users->{$user}[1] %>">
 						      <button type="submit" class="btn btn-link" style="padding:0;vertical-align:baseline"><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'users_delete'}) %>"></i></button>

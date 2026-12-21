@@ -765,6 +765,23 @@ $TEXT{'users_admin_help'} = "Can sign in to this web interface with this account
 $TEXT{'users_bad_name'} = "A user name starts with a letter or '_' and uses only letters, digits, '.', '_' and '-' (32 at most).";
 $TEXT{'users_failed_to_change_password'} = "Failed to change the password";
 $TEXT{'users_failed_to_delete_samba_user'} = "Failed to delete the Samba user";
+$TEXT{'users_kind_domain'} = "Domain";
+$TEXT{'users_kind_missing'} = "Not found in the domain";
+$TEXT{'users_add_domain'} = "Add a Domain User";
+$TEXT{'users_add_local'} = "Create a Local User";
+$TEXT{'users_domain_name'} = "Domain user name";
+$TEXT{'users_domain_name_help'} = "An existing account in the domain, such as alice or LAB\\alice. Its password is checked by the domain; its groups are the domain's.";
+$TEXT{'users_domain_add'} = "Add Domain User";
+$TEXT{'users_domain_advice'} = "Use domain accounts for people, and local ones only for special cases.";
+$TEXT{'users_not_joined'} = "This NAS is not in a domain (the Directory page).";
+$TEXT{'users_bad_domain_name'} = "A domain user name uses only letters, digits, '.', '_' and '-'.";
+$TEXT{'users_domain_not_found'} = "The domain has no user %s.";
+$TEXT{'users_domain_added_already'} = "%s is added already.";
+$TEXT{'users_domain_added'} = "Domain user %s added.";
+$TEXT{'users_domain_removed'} = "Domain user removed from EasyNAS (the domain keeps it).";
+$TEXT{'users_domain_password'} = "A domain user's password is changed in the domain.";
+$TEXT{'users_domain_settings'} = "This is a domain account: its description, password and groups are the domain's. Here you can only make it an Administrator.";
+$TEXT{'users_domain_remove?'} = "Remove this domain user from EasyNAS? The domain keeps the account.";
 
 
 #### Groups ####
@@ -787,6 +804,15 @@ $TEXT{'groups_add'} = "Add Group";
 $TEXT{'groups_reset'} = "Reset";
 $TEXT{'groups_deleted'} = "Group Deleted Successfully";
 $TEXT{'groups_added'} = "Group Added Successfully";
+$TEXT{'groups_add_domain'} = "Add a Domain Group";
+$TEXT{'groups_domain_name'} = "Domain group name";
+$TEXT{'groups_domain_name_help'} = "An existing group in the domain, such as staff or LAB\\staff. Its members are the domain's. Once added, it can own volumes and shares.";
+$TEXT{'groups_domain_add'} = "Add Domain Group";
+$TEXT{'groups_bad_domain_name'} = "A domain group name uses only letters, digits, '.', '_' and '-' (a space is '_', as in domain_users).";
+$TEXT{'groups_domain_not_found'} = "The domain has no group %s.";
+$TEXT{'groups_domain_added'} = "Domain group %s added.";
+$TEXT{'groups_domain_removed'} = "Domain group removed from EasyNAS (the domain keeps it).";
+$TEXT{'groups_domain_remove?'} = "Remove this domain group from EasyNAS? The domain keeps it.";
 
 
 

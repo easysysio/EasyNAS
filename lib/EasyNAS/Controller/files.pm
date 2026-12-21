@@ -64,11 +64,13 @@ sub helper_cmd ($runas) {
 sub runas ($self) {
   return { name => 'root', uid => 0, gid => 0 } if ($self->session('role') // 'admin') eq 'admin';
   my $user = $self->session('user') // '';
-  return undef unless $user =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
+  # A local NAS account or an added domain user (person_uid, easynas.pm).
+  my $uid = person_uid($user);
+  return undef unless defined $uid;
   # Checked on every request: an account removed (or turned into a system
   # account) after sign-in stops working at once.
   my @pw = getpwnam($user);
-  return undef unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000;
+  return undef unless @pw && $pw[2] == $uid;
   return { name => $user, uid => $pw[2] + 0, gid => $pw[3] + 0 };
 }
 

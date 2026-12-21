@@ -1,5 +1,30 @@
 % layout 'default';
 
+% if ($joined) {
+<div class="row">
+ <div class="col-lg-6">
+  <div class="panel panel-default" id="groups-add-domain">
+   <div class="panel-heading">
+    <label><%= $TEXT->{'groups_add_domain'} %></label>
+   </div>
+   <form role="form" method="post" action="/groups">
+   <div class="panel-body">
+         <input type=hidden name="action" value="adddomaingroup">
+         <div class="form-group">
+          <label><%= $TEXT->{'groups_domain_name'} %></label>
+          <input class="form-control" name="domain_group" required>
+          <p class="help-block"><%= $TEXT->{'groups_domain_name_help'} %></p>
+         </div>
+   </div>
+   <div class="panel-footer">
+    <center><button type="submit" class="btn btn-default"><%= $TEXT->{'groups_domain_add'} %></button></center>
+   </div>
+   </form>
+  </div>
+ </div>
+</div>
+% }
+
 <div class="row">
  <div class="col-lg-6">
   <div class="panel panel-default">

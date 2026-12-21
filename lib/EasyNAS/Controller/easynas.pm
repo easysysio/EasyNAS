@@ -36,7 +36,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
-                     get_admin_group is_nas_admin
+                     get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
                      root_query root_do root_feed root_feed_do);
@@ -1073,7 +1073,64 @@ sub update_progress
   return \%p;
 }
 
+######## domain accounts ###########
+# While this NAS is in an Active Directory domain (the Directory page), the
+# domain accounts added on the Users and Groups pages: the only ones EasyNAS
+# uses (docs/identity-design.md section 0). The root helper keeps the list,
+# by id (1000000 + the account's RID) and the name it had when added.
+our $DIR_CONF  = '/etc/samba/easynas-directory.conf';        # (tests point these elsewhere)
+our $DIR_ACCTS = '/etc/samba/easynas-directory-accounts';
+my $DOMAIN_NAME_RE = qr/[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}/;
+
+sub directory_joined
+{
+  open(my $fh, '<', $DIR_CONF) or return 0;
+  my $t = do { local $/; <$fh> } // '';
+  close $fh;
+  return $t =~ /^security = ads$/m ? 1 : 0;
+}
+
+# { user => { id => name }, group => { id => name } }: empty when not joined.
+sub domain_accounts
+{
+  my %acc = (user => {}, group => {});
+  return \%acc unless directory_joined();
+  open(my $fh, '<', $DIR_ACCTS) or return \%acc;
+  while (<$fh>) { $acc{$1}{$2 + 0} = $3 if /^(user|group) (\d{7,9}) ($DOMAIN_NAME_RE)$/ }
+  close $fh;
+  return \%acc;
+}
+
+# Who is a person, the one check for every page: the uid of a local NAS
+# account (1000-60000, useradd's range) or of an added domain user; undef for
+# anyone else (root, the service accounts, a domain account not added).
+sub person_uid
+{
+  my ($name) = @_;
+  return undef unless defined $name && $name =~ /^$DOMAIN_NAME_RE$/;
+  return undef if $name eq 'easynas' || $name eq 'nobody';
+  my @pw = getpwnam($name);
+  return undef unless @pw;
+  return $pw[2] if $pw[2] >= 1000 && $pw[2] <= 60000;
+  return $pw[2] if $pw[2] >= 1000000 && exists domain_accounts()->{user}{$pw[2]};
+  return undef;
+}
+
+# An account's groups, without the admin group (that shows as the
+# Administrator flag). No shell: a domain name is passed as it is.
+sub groups_of
+{
+  my ($name) = @_;
+  open(my $fh, '-|', '/usr/bin/id', '-Gn', '--', $name) or return '';
+  my $l = <$fh> // '';
+  close $fh;
+  return join(' ', grep { $_ ne $admin_group } split(' ', $l));
+}
+
 ######## users_info ###########
+# name => [uid, name, description, groups, administrator, kind]; kind is
+# local, domain (an added domain user) or missing (added, but the domain no
+# longer has it).
 sub users_info
 {
   my %users;
@@ -1087,11 +1144,17 @@ sub users_info
         next if ($username eq 'easynas' || $username eq 'nobody');
         if (($uid >= 1000) && ($uid <= 60000))
         {
-            # The admin group shows as the Administrator flag, not as a group.
-            my $groups = join(' ', grep { $_ ne $admin_group }
-                                   split(' ', `/usr/bin/id -Gn $username 2>/dev/null`));
-            $users{$username}=[$uid,$username,$desc,$groups,is_nas_admin($username)];
+            $users{$username}=[$uid,$username,$desc,groups_of($username),is_nas_admin($username),'local'];
         }
+    }
+  my $dom = domain_accounts();
+  foreach my $id (keys %{$dom->{user}})
+    {
+        my @pw = getpwuid($id);
+        my $name = @pw && $pw[0] =~ /^$DOMAIN_NAME_RE$/ ? $pw[0] : $dom->{user}{$id};
+        next if exists $users{$name};
+        $users{$name} = @pw ? [$id,$name,$pw[6] // '',groups_of($name),is_nas_admin($name),'domain']
+                            : [$id,$name,'','',is_nas_admin($name),'missing'];
     }
    return(%users);
 }
@@ -1110,8 +1173,17 @@ sub groups_info
         next if ($groupname eq 'easynas');
         if (($gid == 100) || (($gid >= 1000) && ($gid <= 60000)))
         {
-           $groups{$groupname}=[$gid,$groupname];
+           $groups{$groupname}=[$gid,$groupname,'local'];
         }
+    }
+  # [gid, name, kind]: the added domain groups too (kind domain, or missing
+  # when the domain no longer has one).
+  my $dom = domain_accounts();
+  foreach my $id (keys %{$dom->{group}})
+    {
+        my @gr = getgrgid($id);
+        my $name = @gr && $gr[0] =~ /^$DOMAIN_NAME_RE$/ ? $gr[0] : $dom->{group}{$id};
+        $groups{$name} = [$id,$name,(@gr ? 'domain' : 'missing')] unless exists $groups{$name};
     }
   return(%groups);
 }

@@ -30,12 +30,19 @@
                                             </thead>
                                             <tbody>
 						% foreach my $group (keys (%$groups)) {
-                                                <tr>
+						% my $kind = $groups->{$group}[2] // 'local';
+                                                <tr class="groups-<%= $kind %>">
 						    <td><i class="fa fa-user-group fa-2x"></i></td>
 						    <td><%= $groups->{$group}[0] %></td>
-						    <td><%= $groups->{$group}[1] %></td>
+						    <td><%= $groups->{$group}[1] %>
+						     % if ($kind eq 'domain') {
+						     <span class="label label-info groups-kind" style="margin-left:6px"><%= $TEXT->{'users_kind_domain'} %></span>
+						     % } elsif ($kind eq 'missing') {
+						     <span class="label label-warning groups-kind" style="margin-left:6px"><%= $TEXT->{'users_kind_missing'} %></span>
+						     % }
+						    </td>
 						    <td>
-						     <a data-post onclick="return confirm('<%= ($TEXT->{'groups_delete?'}) %>')" href=?action=deletegroup&group=<%= $groups->{$group}[1] %>><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'group_delete'}) %>"></i></a>	
+						     <a data-post onclick="return confirm('<%= ($kind eq 'local' ? $TEXT->{'groups_delete?'} : $TEXT->{'groups_domain_remove?'}) %>')" href=?action=deletegroup&group=<%= $groups->{$group}[1] %>><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'group_delete'}) %>"></i></a>	
 						     </td>
 						</tr>
 						%}

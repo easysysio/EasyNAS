@@ -16,6 +16,8 @@
           <label><%= ($TEXT->{'users_name'}) %></label>
           <input class="form-control" name="username" placeholder="<%= $username %>" disabled>
          </div>
+% my $kind = ($users->{$username} && $users->{$username}[5]) // 'local';
+% if ($kind eq 'local') {
          <div class="form-group">
           <label><%= ($TEXT->{'users_desc'}) %></label>
 	  <input class="form-control" name="desc" value="<%= $users->{$username}[2] %>">
@@ -30,6 +32,17 @@
 	  <BR>
           %}
          </div>
+% } else {
+	 <p class="help-block" id="users-domain-settings"><%= $TEXT->{'users_domain_settings'} %></p>
+         <div class="form-group">
+          <label><%= ($TEXT->{'users_desc'}) %></label>
+	  <input class="form-control" value="<%= $users->{$username}[2] %>" disabled>
+         </div>
+	 <div class="form-group">
+          <label><%= ($TEXT->{'users_groups'}) %></label>
+	  <p class="form-control-static" id="users-domain-groups"><%= $users->{$username}[3] %></p>
+         </div>
+% }
 	 <div class="form-group">
 	  <div class="checkbox">
 % my $self_admin = $users->{$username} && $users->{$username}[4] && $username eq $me;

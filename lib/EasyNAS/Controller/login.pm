@@ -166,11 +166,10 @@ sub user_home {
 # range the Users page manages -- and only ones with a real password: a locked
 # ("!", "*") or empty entry never matches.
 sub nas_user_ok ($user, $pass) {
-  return 0 unless defined $user && $user =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
   return 0 unless defined $pass && $pass ne '';
-  return 0 if $user eq 'easynas' || $user eq 'nobody';
-  my @pw = getpwnam($user);
-  return 0 unless @pw && $pw[2] >= 1000 && $pw[2] <= 60000;
+  # A local NAS account or an added domain user (whose password the domain
+  # controller checks, through the helper).
+  return 0 unless defined person_uid($user);
   return 0 if $pass =~ /[\x00\r\n]/;
   # The root helper checks it against /etc/shadow (the hash never comes here):
   # the password on stdin, never on a command line.

@@ -35,6 +35,11 @@ sub view ($self) {
    createuser($self);
   }
 
+##### adddomainuser #####
+  if ($post && defined $action && $action eq "adddomainuser") {
+   adddomainuser($self);
+  }
+
 ##### deleteuser #####
   if ($post && defined $action && $action eq "deleteuser") {
    deleteuser($self);
@@ -53,7 +58,9 @@ sub view ($self) {
 ##### createusermenu #####
   if (defined $action && $action eq "createusermenu") {
    my %groups=groups_info();
-   $self->stash(groups => \%groups);
+   # Domain users' groups are the domain's: a local account picks local ones.
+   delete $groups{$_} for grep { ($groups{$_}[2] // 'local') ne 'local' } keys %groups;
+   $self->stash(groups => \%groups, joined => directory_joined());
    $self->render(template => 'easynas/users_create');
    return;
   }
@@ -72,6 +79,7 @@ sub view ($self) {
   if (defined $action && $action eq "settingsmenu") {
    my $user=$self->param("username");
    my %groups=groups_info();
+   delete $groups{$_} for grep { ($groups{$_}[2] // 'local') ne 'local' } keys %groups;
    my %users=users_info();
    $self->stash(username => $user,
    		groups => \%groups,
@@ -154,6 +162,64 @@ sub set_admin_password {
  unless ($ok) { unlink $tmp; return 'users_failed_to_change_password'; }
  write_log("users","INFO","Web admin password changed");
  return '';
+}
+
+# What kind of account the Users page lists $name as: local, domain or
+# missing (an added domain user the domain no longer has).
+sub kind_of { my ($u)=@_; return $u ? ($u->[5] // 'local') : ''; }
+
+##### adddomainuser ######
+# An existing domain account, added to EasyNAS: no password here (the domain
+# controller checks it), its groups are the domain's. "LAB\alice" and
+# "alice@lab.test" are taken as "alice".
+sub adddomainuser($self) {
+ my $name=$self->param("domain_name") // "";
+ $name =~ s/^\s+|\s+$//g;
+ $name =~ s/^[^\\]*\\//;
+ $name =~ s/\@.*$//;
+ my $admin=$self->param("admin") ? 1 : 0;
+ if (!directory_joined())
+    {
+     $result="fail";
+     $msg=$TEXT{'users_not_joined'};
+     return;
+    }
+ if ($name !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/)
+    {
+     $result="fail";
+     $msg=$TEXT{'users_bad_domain_name'};
+     return;
+    }
+ if ($admin && !ensure_admin_group())
+    {
+     $result="fail";
+     $msg=$TEXT{'users_failed_to_add_user'};
+     return;
+    }
+ my ($ok,$out)=root_do('directory','add','user',$name);
+ if (!$ok)
+    {
+     write_log("users","ERROR","domain user $name not added: $out");
+     $result="fail";
+     $msg=$out =~ /the domain has no user/ ? sprintf($TEXT{'users_domain_not_found'},$name)
+        : $out =~ /added already/ ? sprintf($TEXT{'users_domain_added_already'},$name)
+        : $TEXT{'users_failed_to_add_user'};
+     return;
+    }
+ my ($id)=$out =~ /^id=(\d+)$/m;
+ my ($real)=$out =~ /^name=(\S+)$/m;
+ $real //= $name;
+ if ($admin && !(defined $id && (root_do('directory','admin',$id,'on'))[0]))
+    {
+     write_log("users","ERROR","domain user $real added, but not made an administrator");
+     $result="fail";
+     $msg=$TEXT{'users_settings_failed_to_save'};
+     return;
+    }
+ write_log("users","INFO","domain user $real added".($admin ? " as an administrator" : ""));
+ $result="success";
+ $msg=sprintf($TEXT{'users_domain_added'},$real);
+ return;
 }
 
 ##### createuser ######
@@ -239,6 +305,23 @@ sub deleteuser($self) {
      return;
     }
 
+    # A domain user: off EasyNAS only (the domain keeps it).
+    if (kind_of($users{$username}) ne 'local')
+    {
+     my ($ok,$out)=root_do('directory','remove','user',$users{$username}[0]);
+     if (!$ok)
+     {
+      write_log("users","ERROR","domain user $username not removed: $out");
+      $result="fail";
+      $msg=$TEXT{'users_failed_to_delete_user'};
+      return;
+     }
+     write_log("users","INFO","domain user $username removed from EasyNAS");
+     $result="success";
+     $msg=$TEXT{'users_domain_removed'};
+     return;
+    }
+
     # The helper takes it out of Samba too.
     my ($ok,$out)=root_do('user','delete',$username);
     if (!$ok)
@@ -296,6 +379,12 @@ sub changepassword($self) {
      $msg=$TEXT{'users_failed_to_change_password'};
      return;
     }
+ if (kind_of($users{$name}) ne 'local')
+    {
+     $result="fail";
+     $msg=$TEXT{'users_domain_password'};
+     return;
+    }
  if (my $err=set_passwords($name,$password1))
     {
      $result="fail";
@@ -335,6 +424,33 @@ sub changesettings($self) {
     {
      $result="fail";
      $msg=$TEXT{'users_settings_failed_to_save'};
+     return;
+    }
+
+ # A domain user: its description and groups are the domain's; here, only
+ # the Administrator flag.
+ if (kind_of($users{$name}) ne 'local')
+    {
+     if (kind_of($users{$name}) eq 'missing' && $admin)
+        {
+         $result="fail";
+         $msg=$TEXT{'users_settings_failed_to_save'};
+         return;
+        }
+     if ($admin != $was_admin)
+        {
+         my ($ok,$out)=root_do('directory','admin',$users{$name}[0],$admin ? 'on' : 'off');
+         if (!$ok)
+            {
+             write_log("users","ERROR","domain user $name not changed: $out");
+             $result="fail";
+             $msg=$TEXT{'users_settings_failed_to_save'};
+             return;
+            }
+         write_log("users","INFO","domain user $name ".($admin ? "made an administrator" : "is no longer an administrator"));
+        }
+     $result="success";
+     $msg=$TEXT{'users_settings_saved'};
      return;
     }
 

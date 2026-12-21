@@ -79,8 +79,10 @@ sub limit_bytes {
 
 # Who a volume can belong to: the NAS's users or groups, then root, which the
 # add-ons that run as root need (containers, MariaDB, iSCSI targets).
+# A volume's owner: a user or group users_info/groups_info list (an added
+# domain account the domain no longer has can't own one), and root.
 sub owners (%known) {
-  return [(grep { $_ ne 'root' } sort keys %known), 'root'];
+  return [(grep { $_ ne 'root' && (ref $known{$_} ? $known{$_}[-1] // '' : '') ne 'missing' } sort keys %known), 'root'];
 }
 
 sub view ($self) {

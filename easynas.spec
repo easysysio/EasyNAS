@@ -953,13 +953,14 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        5
+Release:        6
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 # The frame NAS users see (templates/layouts/user.html.ep) is the core's.
 Requires:       easynas(user-layout)
-Requires:       easynas(root-helper) >= 8
+# 19: files as an added domain user (and easynas.pm's person_uid)
+Requires:       easynas(root-helper) >= 19
 Requires:       util-linux
 Requires:       coreutils
 Requires:       perl(Compress::Raw::Zlib)
