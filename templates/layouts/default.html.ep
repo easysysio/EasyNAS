@@ -1,6 +1,7 @@
 <% 
  use lib '/easynas/lib/EasyNAS/Controller';
  use easynas;
+ use POSIX ();
 
  my $username=$self->session('user');
  my %easynas = easynas_info();
@@ -14,6 +15,9 @@
  # An administrator agrees once to the notice (no backup, no warranty)
  # before using the NAS: until then, a box over every page.
  my $notice = ($username && ($self->session('role') // 'admin') eq 'admin') ? notice_needed() : 0;
+ # The bell: the administrator's alerts and messages (startup/notify.pl).
+ my @bell = ($username && ($self->session('role') // 'admin') eq 'admin') ? notifications() : ();
+ my $bell_alerts = grep { $_->{level} eq 'alert' } @bell;
 
 %>
 
@@ -146,6 +150,40 @@
                         </ul>
 		   </li> 
  		</ul>
+
+		<!-- The bell: alerts and messages -->
+% if ($username && ($self->session('role') // 'admin') eq 'admin') {
+% my $here = $self->req->url->path->to_string;
+		<ul class="nav navbar-right navbar-top-links" id="bell">
+                    <li class="dropdown">
+                        <a class="dropdown-toggle" data-toggle="dropdown" href="#" title="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>" aria-label="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>">
+                            <i class="fa fa-bell fa-fw"></i>
+% if (@bell) {
+                            <span class="label <%= $bell_alerts ? 'label-danger' : 'label-info' %>" id="bell-count" style="position:relative;top:-8px;left:-6px;font-size:9px"><%= scalar @bell %></span>
+% }
+                        </a>
+                        <ul class="dropdown-menu" id="bell-list" style="width:380px;max-width:92vw;max-height:70vh;overflow-y:auto;padding:0">
+% if (!@bell) {
+                            <li><div class="text-muted" style="padding:12px 15px"><%= ($TEXT->{'bell_none'} || 'No alerts or messages.') %></div></li>
+% }
+% for my $n (@bell) {
+                            <li class="bell-item bell-<%= $n->{level} %>" style="padding:8px 12px;border-bottom:1px solid rgba(128,128,128,.25);white-space:normal">
+                                <a data-post class="pull-right bell-clear" href="/notifications?id=<%= $n->{id} %>&back=<%= $here %>" title="<%= ($TEXT->{'bell_clear'} || 'Clear') %>" style="padding:0 0 0 8px"><i class="fa fa-xmark"></i></a>
+                                <i class="fa <%= $n->{level} eq 'alert' ? 'fa-triangle-exclamation text-danger' : 'fa-circle-info text-info' %> fa-fw"></i>
+                                <strong class="bell-title"><%= $n->{title} %></strong>
+% if ($n->{text} ne '') {
+                                <div class="small bell-text" style="margin-top:3px"><%= $n->{text} %></div>
+% }
+                                <div class="small text-muted"><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $n->{time}) %></div>
+                            </li>
+% }
+% if (@bell) {
+                            <li><a data-post href="/notifications?id=all&back=<%= $here %>" id="bell-clear-all" style="text-align:center;padding:8px"><%= ($TEXT->{'bell_clear_all'} || 'Clear all') %></a></li>
+% }
+                        </ul>
+                    </li>
+		</ul>
+% }
 
 		<!-- Day or night -->
 		<ul class="nav navbar-right navbar-top-links">

@@ -36,6 +36,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
+                     notifications notification_clear notify_settings notify_save notify_mail_test
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -393,6 +394,76 @@ sub notice_agree
  close $fh;
  write_log("easynas", "INFO", "$user agreed to the notice: a NAS is no backup, and comes without warranty");
  return 1;
+}
+
+########### notifications ###########
+# The administrator's alerts and messages, on the bell at the top of every
+# page: startup/notify.pl posts them, one file each in $notices_dir
+# (root:easynas 0770), and the bell lists and clears them (deletes the file).
+# Its email settings are the web interface's own file, notify.conf.
+my $notices_dir = "/var/lib/easynas/notices";
+my $notify_conf = "$conf_dir/notify.conf";
+my $notify_script = "/easynas/startup/notify.pl";
+my $NOTICE_RE = qr/\d{1,12}-[0-9a-f]{1,8}\.notice/;
+# [{id, time, level (alert|message), title, text}], newest first.
+sub notifications
+{
+ my @n;
+ opendir(my $dh, $notices_dir) or return ();
+ for my $f (grep { /\A$NOTICE_RE\z/ } readdir $dh)
+  {
+   open(my $fh, '<', "$notices_dir/$f") or next;
+   my %h = map { /\A(time|level|title|text)=(.*)\z/ ? ($1 => $2) : () } map { chomp; $_ } <$fh>;
+   close $fh;
+   next unless ($h{level} // '') =~ /\A(?:alert|message)\z/ && ($h{time} // '') =~ /\A\d+\z/;
+   push @n, { id => $f, time => $h{time}, level => $h{level}, title => $h{title} // '', text => $h{text} // '' };
+  }
+ closedir $dh;
+ return sort { $b->{time} <=> $a->{time} || $a->{id} cmp $b->{id} } @n;
+}
+# Clear one (its id) or all of them ("all").
+sub notification_clear
+{
+ my ($id) = @_;
+ my @ids = ($id // '') eq 'all' ? map { $_->{id} } notifications()
+         : ($id // '') =~ /\A($NOTICE_RE)\z/ ? ($1) : ();
+ unlink "$notices_dir/$_" for @ids;
+ return scalar @ids;
+}
+# The email settings: to, from, server, port, security, user, password, messages.
+my @NOTIFY_KEYS = qw(to from server port security user password messages);
+sub notify_settings
+{
+ my %c;
+ if (open(my $fh, '<', $notify_conf))
+  {
+   while (my $l = <$fh>) { chomp $l; $c{$1} = $2 if $l =~ /\A([a-z]+)=(.*)\z/ && grep { $_ eq $1 } @NOTIFY_KEYS }
+   close $fh;
+  }
+ return \%c;
+}
+# Keep them: only the web interface and root read the file (the password is
+# in it). The page checked the values.
+sub notify_save
+{
+ my ($c) = @_;
+ my $text = join('', map { my $v = $c->{$_} // ''; $v =~ s/[\r\n]//g; "$_=$v\n" } @NOTIFY_KEYS);
+ my $old = umask 0077;
+ my $ok = open(my $fh, '>', "$notify_conf.new");
+ umask $old;
+ return 0 unless $ok;
+ chmod 0600, $fh;
+ $ok = print $fh $text;
+ return (close($fh) && $ok && rename("$notify_conf.new", $notify_conf)) ? 1 : 0;
+}
+# Send a test email with the settings kept: (1, '') or (0, what went wrong).
+sub notify_mail_test
+{
+ open(my $p, '-|', $notify_script, 'mail-test') or return (0, "$notify_script: $!");
+ my $out = do { local $/; <$p> } // '';
+ close $p;
+ chomp $out;
+ return $? == 0 ? (1, '') : (0, $out);
 }
 
 ############# get_conf_cron ###############

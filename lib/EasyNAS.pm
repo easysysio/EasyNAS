@@ -108,6 +108,7 @@ sub startup ($self) {
   # add-ons -- so an old bookmark lands there.
   $admin->get('/firmware' => sub ($c) { $c->redirect_to('/addons') });
   $admin->post('/notice')->to('notice#agree');
+  $admin->post('/notifications')->to('notifications#clear');
   foreach my $item (sort keys %addons) {
     my $program = $addons{$item}{'program'};
     my $access = $addons{$item}{'access'} // '';
