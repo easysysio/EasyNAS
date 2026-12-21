@@ -96,7 +96,11 @@ and `directory admin <id> on|off` (a domain user in the local
 `easynas-admins` group, by name, with gpasswd). Web sign-in of a domain user:
 `auth` asks the domain controller through `ntlm_auth
 --helper-protocol=squid-2.5-basic`, name and password %-encoded on stdin.
-`easynas.pm`'s `person_uid` is the one check of who is a person. Leaving the
+`easynas.pm`'s `person_uid` is the one check of who is a person. **Decided
+2026-12-21:** a domain user may also be put in local NAS groups (`directory
+groups <id> <groups>`, by name, with gpasswd), so the NAS admin can make
+share groups without the domain admin; its domain groups stay read-only. Its
+profile page has no password form (the password is the domain's). Leaving the
 domain clears the list and the domain users' Administrator flags. Not yet:
 the factory reset does not leave the domain; local accounts are not yet shown
 as `HOST\name` while joined (step 4, with Samba's `valid users`).
