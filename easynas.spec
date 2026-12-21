@@ -71,8 +71,8 @@ Provides:       easynas(cloudbackup-helper) = 1
 # Machine shares (vfs fruit) in smb.conf; 19: directory (membership of an
 # Active Directory domain, and the domain accounts added to EasyNAS, with
 # the list of added users SSH lets in), system ntp (the clock set
-# automatically), and samba drop-defaults (openSUSE's stock shares out of
-# smb.conf)
+# automatically), and samba upgrade (openSUSE's stock shares out of
+# smb.conf, plain shares for the NAS's users)
 Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
@@ -1100,13 +1100,13 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        13
+Release:        14
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 # 18: smb.conf may carry Previous Versions (shadow_copy2), a share's size
 # (dfree command) and Time Machine (catia fruit streams_xattr), and the core
-# has samba_shadow_lines; 19: samba drop-defaults
+# has samba_shadow_lines; 19: samba upgrade
 Requires:       easynas(root-helper) >= 19
 Requires:       samba
 Requires:       samba-winbind
@@ -1117,9 +1117,11 @@ SAMBA addon for EasyNAS
 
 # openSUSE's stock shares ([homes] -- a local account's home is /mnt, every
 # volume -- [users], [profiles], the printers ...) are not EasyNAS's: take
-# them out of smb.conf, then have a running Samba read it again.
+# them out of smb.conf. A plain share is for the NAS's users (valid users =
+# @users), not anyone the domain vouches for. Then have a running Samba read
+# it again.
 %post fs-samba
-/easynas/startup/easynas-root samba drop-defaults || :
+/easynas/startup/easynas-root samba upgrade || :
 systemctl try-reload-or-restart smb.service >/dev/null 2>&1 || :
 
 %files fs-samba

@@ -20,10 +20,11 @@
           <label><%= $TEXT->{'users_local_groups'} %></label>
 	  <BR>
 	  % foreach my $group (sort keys (%$groups)) {
-          <input type="checkbox" name="groups" value="<%= $group %>">
+          <input type="checkbox" name="groups" value="<%= $group %>"<%= $group eq 'users' ? ' checked' : '' %>>
 	  <label><%= $group %></label>
 	  <BR>
           %}
+          <p class="help-block"><%= $TEXT->{'users_domain_users_help'} %></p>
          </div>
 	 <div class="form-group">
 	  <div class="checkbox">

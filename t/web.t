@@ -541,11 +541,12 @@ my $L = 'EasyNAS::Controller::Login';
   @SYS = (); @DO_OUT = (@admins_made, "id=1011451\nname=carol");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => ' LAB\carol ', admin => 1 })
      ->content_like(qr/Domain user carol added/);
-  is_deeply $dir->(), ['directory add user carol', 'directory admin 1011451 on'], 'added through the helper, then the flag';
+  is_deeply $dir->(), ['directory add user carol', 'directory admin 1011451 on', 'directory groups 1011451 -'],
+    'added through the helper, then the flag, then the local groups ticked (none)';
   is $local->(), 0, '...no local account made';
   @SYS = (); @DO_OUT = ("id=1011452\nname=erin");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'erin@lab.test' });
-  is_deeply $dir->(), ['directory add user erin'], 'erin@lab.test is erin; not an administrator, no groups: nothing more';
+  is_deeply $dir->(), ['directory add user erin', 'directory groups 1011452 -'], 'erin@lab.test is erin; not an administrator, no group ticked: in none';
   @SYS = (); @DO_OUT = ("id=1011453\nname=fay");
   $tu->post_ok('/users' => form => { action => 'adddomainuser', domain_name => 'fay', groups => ['staff', 'lab_staff', 'nosuch', 'staff'] })
      ->content_like(qr/Domain user fay added/);
@@ -575,6 +576,8 @@ my $L = 'EasyNAS::Controller::Login';
   # Settings: the Administrator flag and the local groups
   $tu->get_ok('/users?action=createusermenu')
      ->element_exists('#users-add-domain input[name="groups"][value="staff"]', 'the add form offers the local groups')
+     ->element_exists('#users-add-domain input[name="groups"][value="users"][checked]', '..."users" ticked: the plain shares')
+     ->element_exists_not('#users-add-domain input[name="groups"][value="staff"][checked]', '...no other')
      ->element_exists_not('#users-add-domain input[name="groups"][value="lab_staff"]', '...not the domain\'s');
   $tu->get_ok('/users?action=settingsmenu&username=dave')
      ->element_exists('#users-domain-settings')->element_exists_not('input[name="desc"]')

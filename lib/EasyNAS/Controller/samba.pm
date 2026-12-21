@@ -31,7 +31,9 @@ sub share_section {
  $s .= "read only = $readonly\n";
  # Samba-side identity only (no chown -- ownership lives with the volume):
  # a guest share maps everyone to nobody (the volume must allow "Others");
- # a group-owned volume limits access to its group members.
+ # a group-owned volume limits access to its group members; any other is
+ # for the NAS's users ("users": every local account and each added domain
+ # user -- not the rest of the domain).
  if ($guest eq "yes") {
   $s .= "force user = nobody\n";
   $s .= "force group = nobody\n";
@@ -40,6 +42,9 @@ sub share_section {
   $s .= "force group = $group\n";
   $s .= "valid users = \@$group\n";
   $s .= "write list = \@$group\n" if ($readonly ne "yes");
+ }
+ else {
+  $s .= "valid users = \@users\n";
  }
  # Previous Versions: the volume's scheduled snapshots (Volumes page), when
  # it has any.

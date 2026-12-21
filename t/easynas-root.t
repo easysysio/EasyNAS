@@ -1194,7 +1194,7 @@ SKIP: {
   is $rc, 2, 'a system uid is refused';
 }
 
-# ===================== Samba: openSUSE's stock shares go =====================
+# ===================== Samba: openSUSE's stock shares go, plain shares are the NAS users' =====================
 {
   my $stock = <<'SMB';
 # smb.conf is the main Samba configuration file.
@@ -1230,7 +1230,14 @@ SKIP: {
 #### Media ####
 [Media]
 path = /mnt/pool/Media
+guest ok = no
 comment = Media
+#### open ####
+[open]
+path = /mnt/pool/open
+guest ok = yes
+force user = nobody
+comment = open
 #### users ####
 [users]
 path = /mnt/pool/users
@@ -1239,24 +1246,27 @@ comment = users
 SMB
   my $had = -e $smb ? slurp($smb) : undef;
   put($smb, $stock);
-  ($rc, $calls) = run(qw(samba drop-defaults));
-  is $rc, 0, 'samba drop-defaults';
+  ($rc, $calls) = run(qw(samba upgrade));
+  is $rc, 0, 'samba upgrade';
   my $now = slurp("$r/etc/samba/smb.conf");
   unlike $now, qr/^\s*\[(homes|profiles|groups|printers|print\$)\]/m, '...openSUSE\'s shares are gone';
   unlike $now, qr{/home|/var/tmp|drivers}, '...with their lines';
   like $now, qr/\[global\]\n\tworkgroup = WORKGROUP\n\tpassdb backend = tdbsam\n\tmap to guest = Bad User\n\tinclude = \S+\n#### Media ####/,
      '...[global] stays as it was';
-  like $now, qr/^#### Media ####\n\[Media\]\npath = \/mnt\/pool\/Media\ncomment = Media\n/m, '...an EasyNAS share stays';
+  like $now, qr/^#### Media ####\n\[Media\]\npath = \/mnt\/pool\/Media\nguest ok = no\nvalid users = \@users\ncomment = Media\n/m,
+     '...an EasyNAS plain share stays, for the NAS\'s users only';
+  like $now, qr/^#### open ####\n\[open\]\npath = \/mnt\/pool\/open\nguest ok = yes\nforce user = nobody\ncomment = open\n/m,
+     '...a guest share as it was';
   like $now, qr/^#### users ####\n\[users\]\npath = \/mnt\/pool\/users\nvalid users = \@staff\ncomment = users\n\z/m,
-     '...even one named like a stock share';
-  ($rc) = run(qw(samba drop-defaults));
-  is slurp("$r/etc/samba/smb.conf"), $now, 'again: nothing more to drop';
-  for my $bad ([qw(samba)], [qw(samba drop-defaults now)], [qw(samba restart)]) {
+     '...even one named like a stock share, and its own group kept';
+  ($rc) = run(qw(samba upgrade));
+  is slurp("$r/etc/samba/smb.conf"), $now, 'again: nothing more to do';
+  for my $bad ([qw(samba)], [qw(samba upgrade now)], [qw(samba drop-defaults)], [qw(samba restart)]) {
     ($rc) = run(@$bad);
     is $rc, 2, "refused: @$bad";
   }
   unlink "$r/etc/samba/smb.conf";
-  ($rc) = run(qw(samba drop-defaults));
+  ($rc) = run(qw(samba upgrade));
   is $rc, 0, 'no smb.conf (Samba not installed): nothing to do';
   ok !-e "$r/etc/samba/smb.conf", '...none made';
   put($smb, $had) if defined $had;
@@ -1736,6 +1746,8 @@ my $accts = "$r/etc/samba/easynas-directory-accounts";
 ($rc, $out) = out_of(qw(directory add user alice));
 is $rc, 0, 'add a domain user';
 is $out, "id=1011448\nname=alice\n", '...its id and name';
+is slurp("$d/calls"), "gpasswd -a alice users\n", '...and one of the NAS\'s users (the plain shares)';
+unlink "$d/calls";
 like slurp($accts), qr/^user 1011448 alice$/m, '...listed by id and name';
 is +(stat $accts)[2] & 07777, 0644, '...readable by the web interface';
 my $names = "$r/etc/samba/easynas-directory-users";

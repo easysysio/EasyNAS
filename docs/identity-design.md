@@ -129,6 +129,17 @@ status`: `clash_users=`, `clash_groups=`), to rename or delete. A domain
 account created later with a local name shows up there; it can't be
 prevented.
 
+**Step 4, Samba (2026-12-21, tested on the VM):** a domain user's local
+groups count in Samba (alice, put in the local `projects`, opened a share
+`valid users = @projects`; yariv, not in it, was refused), and `@users` is
+the local `users` group, not winbind's `BUILTIN\users` (bob, a domain user
+not added, was refused). So `users` is everyone on this NAS: every local
+account (its primary group) and each added domain user (the root helper's
+`directory add user` puts it there; the Users page ticks it by default). A
+plain share -- no group of its own, not a guest share -- is `valid users =
+@users`; the Samba add-on's `samba upgrade` adds that to the shares made
+before. A share an added domain group owns lets in all its domain members.
+
 ---
 
 ## 1. Decision

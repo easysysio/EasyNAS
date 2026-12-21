@@ -174,9 +174,11 @@
 #       without the domain (when the controller is gone). apply, at boot, puts
 #       back what an update may have dropped.
 #
-#   easynas-root samba drop-defaults
-#       Take openSUSE's stock shares ([homes], [users], [groups], [profiles],
-#       [printers], [print$]) out of smb.conf; EasyNAS's own shares stay.
+#   easynas-root samba upgrade
+#       Bring smb.conf up to date: openSUSE's stock shares ([homes], [users],
+#       [groups], [profiles], [printers], [print$]) go, and each plain share
+#       of EasyNAS's (not a guest share, no group of its own) is for the NAS's
+#       users only (valid users = @users).
 #
 #   easynas-root query <what> ...
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
@@ -2018,11 +2020,11 @@ sub dirs_in {
 }
 
 # $edit gets the file's text and gives back the new one.
-# samba drop-defaults: take openSUSE's stock shares out of smb.conf --
+# samba upgrade: take openSUSE's stock shares out of smb.conf --
 # [homes] (a local account's home is /mnt, every volume), [users], [groups],
 # [profiles], [printers] and [print$]. EasyNAS's own shares (between
 # "#### name ####" and "comment = name") stay, whatever their name. Run by
-# the Samba add-on when installed or updated.
+# the Samba add-on when installed or updated, with samba_users_only.
 my %SMB_STOCK = map { $_ => 1 } qw(homes users groups profiles printers print$);
 sub samba_drop_defaults {
   my ($t) = @_;
@@ -2039,10 +2041,21 @@ sub samba_drop_defaults {
   }
   return $out;
 }
+# A plain share -- not a guest share, no "valid users" of its own -- is for
+# the NAS's users: "users", which every local account and each added domain
+# user is in. (Without it, any account the domain vouches for could connect.)
+sub samba_users_only {
+  my ($t) = @_;
+  $t =~ s{^(#### ([A-Za-z0-9._-]+) ####[ \t]*\n)(.*?)(^comment = \2[ \t]*(?:\n|\z))}{
+    my ($head, $body, $end) = ($1, $3, $4);
+    $body =~ /^\s*(?:valid users|guest ok\s*=\s*yes)/mi ? "$head$body$end" : "$head${body}valid users = \@users\n$end"
+  }msge;
+  return $t;
+}
 sub samba_cmd {
   my ($op, @rest) = @_;
-  refuse("usage: samba drop-defaults") unless defined $op && $op eq 'drop-defaults' && !@rest;
-  edit_config('/etc/samba/smb.conf', \&samba_drop_defaults);
+  refuse("usage: samba upgrade") unless defined $op && $op eq 'upgrade' && !@rest;
+  edit_config('/etc/samba/smb.conf', sub { samba_users_only(samba_drop_defaults($_[0])) });
   exit 0;
 }
 
@@ -2590,6 +2603,11 @@ EOF
     if (exists $acc->{$a[0]}{$id}) { print STDERR "easynas-root: $n is added already\n"; exit 4 }
     $acc->{$a[0]}{$id} = $n;
     dir_write_accounts($acc);
+    # A user is one of the NAS's users: in "users", for the plain shares.
+    if ($a[0] eq 'user') {
+      my $g = dir_local_groups();
+      run(bin('gpasswd'), '-a', $n, $USER_GROUP) if $g->{$USER_GROUP} && !$g->{$USER_GROUP}{$n};
+    }
     print "id=$id\nname=$n\n";
     exit 0;
   }

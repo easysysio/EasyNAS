@@ -231,7 +231,9 @@ sub adddomainuser($self) {
      $msg=$TEXT{'users_settings_failed_to_save'};
      return;
     }
- if (local_groups($self) && !(defined $id && set_domain_groups($self,$id)))
+ # The ticked local groups, exactly ("users", ticked unless unticked, is the
+ # plain shares; the helper put it there).
+ if (!(defined $id && set_domain_groups($self,$id)))
     {
      write_log("users","ERROR","domain user $real added, but not put in its local groups");
      $result="fail";
