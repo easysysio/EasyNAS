@@ -78,7 +78,7 @@ note (nothing old is posted as new). What it watches now:
 | a disk wearing or failing               | `/run/easynas-smart/<disk>`             | alert when it gets worse |
 | a cloud backup ended                    | `/var/lib/easynas/cloudbackup/<job>.status` | message, or alert if it failed |
 | updates to install                      | `/etc/easynas/addons/easynas.updates`   | message when the number changes |
-| a download finished or failed           | Download Station's aria2, on 127.0.0.1:6800 (with `/etc/easynas/download.secret`) | message |
+| a download finished or failed           | Download Station's aria2, on 127.0.0.1:6800 (with `/etc/easynas/download.secret`) | message, or alert if it failed |
 
 A new check goes in `watch` in `notify.pl`, with its test in `t/notify.t`.
 

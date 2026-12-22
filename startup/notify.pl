@@ -345,7 +345,7 @@ sub watch {
       next if $first || $old->{"dl.$d->{gid}"};
       push @post, $d->{state} eq 'complete'
         ? ['message', "download.$d->{gid}", "Downloaded: $d->{name}", $d->{where} ne '' ? "It is in $d->{where}." : '']
-        : ['message', "download.$d->{gid}", "A download failed: $d->{name}", ($d->{error} ne '' ? "$d->{error}. " : '') . 'See the Download Station page.'];
+        : ['alert', "download.$d->{gid}", "A download failed: $d->{name}", ($d->{error} ne '' ? "$d->{error}. " : '') . 'See the Download Station page.'];
     }
   } else {
     $new{$_} = $old->{$_} for grep { /^dl\./ } keys %$old;

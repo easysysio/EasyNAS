@@ -127,8 +127,9 @@ are shared once done (the share ratio; 0 stops when done) and the port for
 torrents. Forwarding that port (TCP and UDP) on your router to the NAS makes
 torrents faster; they work without it.
 
-When a download finishes or fails, a message comes on the bell (and by email,
-if messages are emailed: Settings > Notifications). It runs as a user of its
+When a download finishes, a message comes on the bell (and by email, if
+messages are emailed: Settings > Notifications); when one fails, an alert
+comes, which is always emailed. It runs as a user of its
 own and can write only in its volume. Problems are logged in
 `/var/log/easynas/download.log` and in `journalctl -u easynas-download`.
 

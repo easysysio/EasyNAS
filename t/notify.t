@@ -231,7 +231,7 @@ put("$d/aria2-tellActive.json", '[{"gid":"0000000000000004","status":"active","s
   . '{"gid":"0000000000000006","status":"active","seeder":"false","files":[{"path":"/mnt/data/dl/big.iso"}]}]');
 $now += 300;
 run('watch');
-is join("\n", sort split /\n/, titles()), "message: A download failed: y\nmessage: Downloaded: A Film", 'a failed one, and a torrent done and being shared; not a magnet link\'s first step, nor one still going';
+is join("\n", sort split /\n/, titles()), "alert: A download failed: y\nmessage: Downloaded: A Film", 'a failed one (an alert), and a torrent done and being shared; not a magnet link\'s first step, nor one still going';
 like join("\n", map { $_->[2] } notices()), qr/^Resource not found\. See the Download Station page\.$/m, '...why it failed';
 clear();
 put("$r/etc/easynas/download.secret", ('X' x 32) . "\n");
