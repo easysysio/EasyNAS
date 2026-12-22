@@ -322,6 +322,40 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   $t->get_ok('/')->element_exists('#dashboard-cloud-failed a[href="/cloudbackup"]', 'one that failed: the dashboard says so, with the way there');
 }
 
+# ---- the Dashboard's Network panel: the connections that carry traffic
+{
+  my $n = $tmp->child('net')->make_path;
+  local $EasyNAS::Controller::Dashboard::NET = "$n";
+  my $nic = sub {
+    my ($if, %o) = @_;
+    put("$n/$if/operstate", ($o{state} // 'up') . "\n");
+    put("$n/$if/statistics/rx_bytes", ($o{rx} // 100) . "\n");
+    put("$n/$if/statistics/tx_bytes", ($o{tx} // 200) . "\n");
+    put("$n/$if/speed", ($o{speed} // -1) . "\n");
+    put("$n/$if/device", "\n") if $o{real};
+    $n->child("$if/bonding")->make_path if $o{bond};
+    put("$n/$if/master", "\n") if $o{port};
+  };
+  $nic->('lo', real => 1);
+  $nic->('eth0', real => 1, rx => 1000, tx => 2000, speed => 1000);
+  $nic->('eth1', real => 1, state => 'down');
+  $nic->('eth2', real => 1, port => 1);                   # in bond0
+  $nic->('bond0', bond => 1, rx => 5, tx => 6);
+  $nic->('veth1a2b', rx => 9);                             # a container's cable
+  $nic->('br0', rx => 7, tx => 8, state => 'unknown');     # a bridge with a real port
+  $n->child('br0/brif')->make_path; put("$n/br0/brif/eth3", "\n"); $nic->('eth3', real => 1, port => 1);
+  $nic->('lxcbr0', rx => 3);                               # a bridge of containers only
+  $n->child('lxcbr0/brif')->make_path; put("$n/lxcbr0/brif/veth1a2b", "\n");
+  my $j = $t->get_ok('/?action=stats')->status_is(200)->tx->res->json;
+  is_deeply $j->{net}, { eth0 => {rx => 1000, tx => 2000, speed => 1000}, bond0 => {rx => 5, tx => 6, speed => 0},
+                         br0 => {rx => 7, tx => 8, speed => 0} },
+    'stats: the connections that are up and carry traffic; not lo, a port in a bond or bridge, a container\'s cable or bridge, or one that is down';
+  like $j->{time}, qr/^\d+(\.\d+)?$/, '...and the time, to work out the speeds';
+  ok $j->{cpu} && $j->{memory}, '...with CPU and memory as before';
+  $t->get_ok('/')->status_is(200)->element_exists('#net-panel #net-rows', 'the Dashboard has the Network panel')
+    ->element_exists('#net-none[data-none="No network connection is up."]', '...saying so when none is up');
+}
+
 # ---- every page the menu and the router know
 my %addons = do { package Pages; easynas->import; get_addons() };
 my %src;                                              # program => its controller

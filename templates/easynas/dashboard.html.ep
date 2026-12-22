@@ -118,10 +118,54 @@
 
 </div><!-- /right column -->
 
+%# Network: each connection's speed in and out, and the last 2 minutes as a
+%# graph. The page works the speeds out from the byte counters it polls.
+<div class="col-lg-12">
+<div class="panel panel-default" id="net-panel"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_network'} || 'Network') %></div><div class="panel-body">
+<p id="net-none" class="text-muted" data-none="<%= ($TEXT->{'dashboard_net_none'} || 'No network connection is up.') %>"><%= ($TEXT->{'dashboard_net_waiting'} || 'Measuring...') %></p>
+<div id="net-rows" class="row"></div>
+</div></div></div><div class="panel-footer"><span class="pull-left"><i class="fa fa-arrow-down" style="color:#337ab7"></i>&nbsp;<%= ($TEXT->{'dashboard_net_in'} || 'In: received by the NAS') %>&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i>&nbsp;<%= ($TEXT->{'dashboard_net_out'} || 'Out: sent by the NAS') %></span><div class="clearfix"></div></div></div>
+</div>
+
 
 <script>
 // Live CPU + memory: poll the dashboard's JSON stats endpoint and update the
 // gauges in place, so they move without a page refresh.
+// Network: speeds from the change in each connection's byte counters since
+// the last poll; the last 40 of them (2 minutes) drawn as a graph.
+var NET={last:null, hist:{}}, NET_N=40;
+function net_rate(bits){
+  var u=['bit/s','kbit/s','Mbit/s','Gbit/s'], i=0;
+  while (bits>=1000 && i<u.length-1) { bits/=1000; i++; }
+  return (i && bits<10 ? bits.toFixed(1).replace(/\.0$/,'') : Math.round(bits))+' '+u[i];
+}
+function net_esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return '&#'+c.charCodeAt(0)+';'; }); }
+function net(cur, t){
+  var last=NET.last; NET.last={net:cur, time:t};
+  if (!last) return;
+  var dt=t-last.time; if (!(dt>0)) return;
+  var names=Object.keys(cur).sort(), html='';
+  names.forEach(function(n){
+    var p=last.net[n], c=cur[n];
+    var rin=p ? Math.max(0,(c.rx-p.rx)*8/dt) : 0, rout=p ? Math.max(0,(c.tx-p.tx)*8/dt) : 0;
+    var h=NET.hist[n]=(NET.hist[n]||[]); h.push([rin,rout]); while (h.length>NET_N) h.shift();
+    var top=1000; h.forEach(function(v){ top=Math.max(top,v[0],v[1]); });
+    function line(k){ return h.map(function(v,i){ return ((NET_N-h.length+i)*(200/(NET_N-1))).toFixed(1)+','+(48-46*v[k]/top).toFixed(1); }).join(' '); }
+    html+='<div class="col-md-6" style="margin-bottom:8px" data-if="'+net_esc(n)+'">'
+      +'<strong>'+net_esc(n)+'</strong>'+(c.speed ? ' <span class="text-muted">('+net_rate(c.speed*1e6)+')</span>' : '')
+      +'<br><i class="fa fa-arrow-down" style="color:#337ab7"></i> <span class="net-in">'+net_rate(rin)+'</span>'
+      +'&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i> <span class="net-out">'+net_rate(rout)+'</span>'
+      +'<svg viewBox="0 0 200 50" preserveAspectRatio="none" style="display:block;width:100%;height:60px" role="img" aria-label="'+net_esc(n)+'">'
+      +'<line x1="0" y1="49" x2="200" y2="49" stroke="#ddd"/>'
+      +'<polyline fill="none" stroke="#337ab7" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(0)+'"/>'
+      +'<polyline fill="none" stroke="#f0ad4e" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(1)+'"/>'
+      +'</svg><small class="text-muted">'+net_rate(top)+'</small></div>';
+  });
+  Object.keys(NET.hist).forEach(function(n){ if (!cur[n]) delete NET.hist[n]; });
+  document.getElementById('net-rows').innerHTML=html;
+  var none=document.getElementById('net-none');
+  none.textContent=none.getAttribute('data-none'); none.style.display=names.length ? 'none' : '';
+}
 (function poll(){
   var LEN=157.08; // arc length of the r=50 semicircle gauge (pi*r)
   function txt(id,v){ var e=document.getElementById(id); if(e) e.textContent=v; }
@@ -142,6 +186,7 @@
      gauge('mem-gauge','mem-gauge-text', m.percentage); col('mem-icon', m.percentage>90);
      txt('mem-usedtotal', m.used+' / '+m.total);
      txt('mem-available', m.available);
+     if (d.net) net(d.net, d.time);
    })
    .catch(function(){})
    .then(function(){ setTimeout(poll, 3000); });

@@ -78,6 +78,11 @@ $TEXT{'dashboard_load'} = "Load";
 $TEXT{'dashboard_memory'} = "Memory";
 $TEXT{'dashboard_memory_available'} = "Available";
 $TEXT{'dashboard_swap'} = "Swap";
+$TEXT{'dashboard_network'} = "Network";
+$TEXT{'dashboard_net_waiting'} = "Measuring...";
+$TEXT{'dashboard_net_none'} = "No network connection is up.";
+$TEXT{'dashboard_net_in'} = "In: received by the NAS";
+$TEXT{'dashboard_net_out'} = "Out: sent by the NAS";
 
 #### Search ####
 $TEXT{'search'} = "Search";
