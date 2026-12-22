@@ -99,6 +99,14 @@ is $rc, 0, '...and one with Previous Versions and its size' or diag $err;
 ($rc, $err) = feed("#### macs ####\n[macs]\npath = /mnt/data/macs\nvfs objects = catia fruit streams_xattr shadow_copy2\n"
                  . "fruit:time machine = yes\ncomment = macs\n", qw(file append /etc/samba/smb.conf));
 is $rc, 0, '...and a Time Machine share' or diag $err;
+# A plain share put back from the marker of a volume shared before 2.3.0 does
+# not say who may connect: the NAS's users only, not the whole domain.
+like slurp($smb), qr/^\[docs\]\n(?:(?!####).*\n)*valid users = \@users\ncomment = docs\n/m, 'a plain share that does not say who may connect is for the NAS\'s users';
+like slurp($smb), qr/^\[macs\]\n(?:(?!####).*\n)*valid users = \@users\ncomment = macs\n/m, '...each of them';
+is scalar(() = slurp($smb) =~ /^valid users = \@daemon$/mg), 1, '...a share with a group of its own keeps it';
+($rc, $err) = feed("#### open ####\n[open]\npath = /mnt/data/open\nguest ok = yes\nforce user = nobody\ncomment = open\n", qw(file append /etc/samba/smb.conf));
+is $rc, 0, '...and a guest share' or diag $err;
+like slurp($smb), qr/^guest ok = yes\nforce user = nobody\ncomment = open\n\z/m, '...stays open to guests';
 
 ($rc, $calls) = run(qw(file read /etc/samba/smb.conf));
 is $rc, 0, 'file read';
