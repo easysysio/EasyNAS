@@ -81,6 +81,8 @@ $TEXT{'dashboard_swap'} = "Swap";
 $TEXT{'dashboard_network'} = "Network";
 $TEXT{'dashboard_net_waiting'} = "Measuring...";
 $TEXT{'dashboard_net_none'} = "No network connection is up.";
+$TEXT{'dashboard_net_ago'} = "%d min ago";
+$TEXT{'dashboard_net_now'} = "now";
 $TEXT{'dashboard_net_in'} = "In: received by the NAS";
 $TEXT{'dashboard_net_out'} = "Out: sent by the NAS";
 

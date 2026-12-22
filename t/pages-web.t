@@ -353,6 +353,7 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   like $j->{time}, qr/^\d+(\.\d+)?$/, '...and the time, to work out the speeds';
   ok $j->{cpu} && $j->{memory}, '...with CPU and memory as before';
   $t->get_ok('/')->status_is(200)->element_exists('#net-panel #net-rows', 'the Dashboard has the Network panel')
+    ->element_exists('#net-rows[data-ago="%d min ago"][data-now="now"]', '...with the minutes under the graph')
     ->element_exists('#net-none[data-none="No network connection is up."]', '...saying so when none is up');
 }
 

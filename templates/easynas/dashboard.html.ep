@@ -123,7 +123,7 @@
 <div class="col-lg-12">
 <div class="panel panel-default" id="net-panel"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_network'} || 'Network') %></div><div class="panel-body">
 <p id="net-none" class="text-muted" data-none="<%= ($TEXT->{'dashboard_net_none'} || 'No network connection is up.') %>"><%= ($TEXT->{'dashboard_net_waiting'} || 'Measuring...') %></p>
-<div id="net-rows" class="row"></div>
+<div id="net-rows" class="row" data-ago="<%= ($TEXT->{'dashboard_net_ago'} || '%d min ago') %>" data-now="<%= ($TEXT->{'dashboard_net_now'} || 'now') %>"></div>
 </div></div></div><div class="panel-footer"><span class="pull-left"><i class="fa fa-arrow-down" style="color:#337ab7"></i>&nbsp;<%= ($TEXT->{'dashboard_net_in'} || 'In: received by the NAS') %>&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i>&nbsp;<%= ($TEXT->{'dashboard_net_out'} || 'Out: sent by the NAS') %></span><div class="clearfix"></div></div></div>
 </div>
 
@@ -132,37 +132,50 @@
 // Live CPU + memory: poll the dashboard's JSON stats endpoint and update the
 // gauges in place, so they move without a page refresh.
 // Network: speeds from the change in each connection's byte counters since
-// the last poll; the last 40 of them (2 minutes) drawn as a graph.
-var NET={last:null, hist:{}}, NET_N=40;
-function net_rate(bits){
-  var u=['bit/s','kbit/s','Mbit/s','Gbit/s'], i=0;
-  while (bits>=1000 && i<u.length-1) { bits/=1000; i++; }
-  return (i && bits<10 ? bits.toFixed(1).replace(/\.0$/,'') : Math.round(bits))+' '+u[i];
+// the last poll; those of the last 2 minutes drawn as a graph, each at the
+// time it was measured (polls can be late: a slow NAS, a page in the back).
+var NET={last:null, hist:{}}, NET_SECS=120;
+function net_num(n, step, units){
+  var i=0;
+  while (n>=step && i<units.length-1) { n/=step; i++; }
+  return (i && n<10 ? n.toFixed(1).replace(/\.0$/,'') : Math.round(n))+' '+units[i];
+}
+function net_rate(bytes){ return net_num(bytes, 1024, ['B/s','KB/s','MB/s','GB/s']); }
+function net_link(mbit){ return net_num(mbit, 1000, ['Mbit/s','Gbit/s']); }
+// The top of the graph: the first of 10, 20, 50, 100, 200, 500 KB/s, 1 MB/s,
+// ... that the highest speed fits under.
+function net_top(max){
+  var steps=[1,2,5,10,20,50,100,200,500], unit=1024, i=3;
+  while (steps[i]*unit<max) { if (++i===steps.length) { i=0; unit*=1024; } }
+  return steps[i]*unit;
 }
 function net_esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return '&#'+c.charCodeAt(0)+';'; }); }
 function net(cur, t){
   var last=NET.last; NET.last={net:cur, time:t};
   if (!last) return;
   var dt=t-last.time; if (!(dt>0)) return;
-  var names=Object.keys(cur).sort(), html='';
+  var names=Object.keys(cur).sort(), html='', rows=document.getElementById('net-rows'), axis=rows.getAttribute('data-ago');
   names.forEach(function(n){
     var p=last.net[n], c=cur[n];
-    var rin=p ? Math.max(0,(c.rx-p.rx)*8/dt) : 0, rout=p ? Math.max(0,(c.tx-p.tx)*8/dt) : 0;
-    var h=NET.hist[n]=(NET.hist[n]||[]); h.push([rin,rout]); while (h.length>NET_N) h.shift();
-    var top=1000; h.forEach(function(v){ top=Math.max(top,v[0],v[1]); });
-    function line(k){ return h.map(function(v,i){ return ((NET_N-h.length+i)*(200/(NET_N-1))).toFixed(1)+','+(48-46*v[k]/top).toFixed(1); }).join(' '); }
+    var rin=p ? Math.max(0,(c.rx-p.rx)/dt) : 0, rout=p ? Math.max(0,(c.tx-p.tx)/dt) : 0;
+    var h=NET.hist[n]=(NET.hist[n]||[]); h.push([rin,rout,t]); while (h.length>1 && t-h[1][2]>=NET_SECS) h.shift();
+    var top=net_top(Math.max.apply(null, h.map(function(v){ return Math.max(v[0],v[1]); })));
+    function line(k){ return h.map(function(v){ return (200*(1-(t-v[2])/NET_SECS)).toFixed(1)+','+(49-48*v[k]/top).toFixed(1); }).join(' '); }
     html+='<div class="col-md-6" style="margin-bottom:8px" data-if="'+net_esc(n)+'">'
-      +'<strong>'+net_esc(n)+'</strong>'+(c.speed ? ' <span class="text-muted">('+net_rate(c.speed*1e6)+')</span>' : '')
+      +'<strong>'+net_esc(n)+'</strong>'+(c.speed ? ' <span class="text-muted">('+net_link(c.speed)+')</span>' : '')
       +'<br><i class="fa fa-arrow-down" style="color:#337ab7"></i> <span class="net-in">'+net_rate(rin)+'</span>'
       +'&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i> <span class="net-out">'+net_rate(rout)+'</span>'
-      +'<svg viewBox="0 0 200 50" preserveAspectRatio="none" style="display:block;width:100%;height:60px" role="img" aria-label="'+net_esc(n)+'">'
-      +'<line x1="0" y1="49" x2="200" y2="49" stroke="#ddd"/>'
+      +'<div style="display:flex;margin-top:4px"><small class="text-muted net-speeds" style="display:flex;flex-direction:column;justify-content:space-between;text-align:right;width:62px;padding-right:6px;line-height:1;white-space:nowrap">'
+      +'<span>'+net_rate(top)+'</span><span>'+net_rate(top/2)+'</span><span>0</span></small>'
+      +'<svg viewBox="0 0 200 50" preserveAspectRatio="none" style="display:block;flex:1;min-width:0;height:90px" role="img" aria-label="'+net_esc(n)+'">'
+      +'<path d="M0 1H200M0 25H200M0 49H200M0 0V50M50 0V50M100 0V50M150 0V50M200 0V50" fill="none" stroke="#999" stroke-opacity="0.35" vector-effect="non-scaling-stroke"/>'
       +'<polyline fill="none" stroke="#337ab7" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(0)+'"/>'
       +'<polyline fill="none" stroke="#f0ad4e" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(1)+'"/>'
-      +'</svg><small class="text-muted">'+net_rate(top)+'</small></div>';
+      +'</svg></div><small class="text-muted net-axis" style="margin-left:62px;display:flex;justify-content:space-between">'
+      +'<span>'+net_esc(axis.replace('%d',2))+'</span><span>'+net_esc(axis.replace('%d',1))+'</span><span>'+net_esc(rows.getAttribute('data-now'))+'</span></small></div>';
   });
   Object.keys(NET.hist).forEach(function(n){ if (!cur[n]) delete NET.hist[n]; });
-  document.getElementById('net-rows').innerHTML=html;
+  rows.innerHTML=html;
   var none=document.getElementById('net-none');
   none.textContent=none.getAttribute('data-none'); none.style.display=names.length ? 'none' : '';
 }
