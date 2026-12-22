@@ -159,6 +159,42 @@ sub task ($self, $action) {
  return 1;
 }
 
+# Take what is finished or failed off the list; the files stay. To aria2 a
+# torrent being shared is still active, though all of it is here: it is
+# stopped first, or it would stay on the list.
+sub clear_finished {
+ my ($active, $why) = rpc('tellActive', \@KEYS);
+ my ($waiting) = rpc('tellWaiting', 0, 1000, \@KEYS);
+ my ($stopped) = rpc('tellStopped', 0, 1000, \@KEYS);
+ my $no = ($TEXT{'download_not_done'} || 'Download Station could not do that:');
+ return fail("$no $why") unless defined $active;
+ my @shared = grep { ($_->{gid} // '') =~ $GID_RE } (
+  (grep { ($_->{seeder} // '') eq 'true' } @$active),
+  (grep { ref $_->{bittorrent} eq 'HASH' && ref $_->{bittorrent}{info} eq 'HASH' && ($_->{totalLength} // 0) > 0
+          && $_->{completedLength} == $_->{totalLength} } @{ $waiting // [] }));
+ my $n = @shared + grep { ($_->{status} // '') eq 'error' || (($_->{status} // '') eq 'complete' && !@{ $_->{followedBy} // [] }) } @{ $stopped // [] };
+ for my $d (@shared) {
+  my $ok;
+  ($ok, $why) = rpc('forceRemove', $d->{gid});
+  return fail("$no $why") unless defined $ok;
+ }
+ # aria2 stops them a moment later: wait for it, 2 seconds at most.
+ my %going = map { ($_->{gid} => 1) } @shared;
+ for (1 .. 20) {
+  last unless %going;
+  my ($now) = rpc('tellActive', ['gid']);
+  last unless grep { $going{$_->{gid} // ''} } @{ $now // [] };
+  select(undef, undef, undef, 0.1);
+ }
+ my $ok;
+ ($ok, $why) = rpc('purgeDownloadResult');
+ return fail("$no $why") unless defined $ok;
+ write_log($addon->{name}, "INFO", "cleared $n finished") if $n;
+ ($result, $msg) = ('success', $n ? ($TEXT{'download_cleared'} || 'Cleared from the list:') . " $n"
+                                  : ($TEXT{'download_none_finished'} || 'Nothing on the list is finished.'));
+ return 1;
+}
+
 ##### settings #####
 sub set_settings ($self) {
  my %p = map { ($_ => ($self->param($_) // '') =~ s/\A\s+|\s+\z//gr) } qw(volume max_active down_limit up_limit seed_ratio bt_port);
@@ -220,7 +256,7 @@ sub view ($self) {
   elsif ($action =~ /\A(pause|resume|remove)\z/) { task($self, $1) }
   elsif ($action eq 'pauseall')    { rpc('pauseAll') }
   elsif ($action eq 'resumeall')   { rpc('unpauseAll') }
-  elsif ($action eq 'clear')       { rpc('purgeDownloadResult') }
+  elsif ($action eq 'clear')       { clear_finished() }
   elsif ($action eq 'setsettings') { set_settings($self) }
 
   my %vol = vol_info();

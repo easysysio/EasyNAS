@@ -191,10 +191,35 @@ $t->post_ok('/download' => form => { action => 'pause', gid => '../x' })->conten
 is $methods->() =~ /pause/ ? 1 : 0, 0, '...and not sent';
 $ANSWER{tellStatus} = sub { (undef, 'GID not found') };
 $t->post_ok('/download' => form => { action => 'pause', gid => 'fedcba9876543210' })->content_like(qr/not in the list/, 'one that is gone: says so');
-for (['pauseall', 'pauseAll'], ['resumeall', 'unpauseAll'], ['clear', 'purgeDownloadResult']) {
+for (['pauseall', 'pauseAll'], ['resumeall', 'unpauseAll']) {
   @RPC = ();
   $t->post_ok('/download' => form => { action => $_->[0] })->status_is(200);
   is $RPC[0][0], $_->[1], "$_->[0]: $_->[1]";
+}
+
+# ---- clear finished
+{
+  my $bt = { info => { name => 'T' } };
+  my @active = ($mk->(gid => 'a' x 16, total => 100, done => 50, bt => $bt), $mk->(gid => 'b' x 16, total => 100, done => 100, seeder => 'true', bt => $bt));
+  local $ANSWER{tellActive}  = sub { [@active] };
+  local $ANSWER{tellWaiting} = [$mk->(gid => 'c' x 16, status => 'paused', total => 100, done => 100, bt => $bt),
+                                $mk->(gid => 'd' x 16, status => 'paused', total => 100, done => 99, bt => $bt),
+                                $mk->(gid => '1' x 16, status => 'paused')];
+  local $ANSWER{tellStopped} = [$mk->(gid => 'e' x 16, status => 'complete'), $mk->(gid => 'f' x 16, status => 'error', err => 'x'),
+                                $mk->(gid => '2' x 16, status => 'complete', followed => ['b' x 16]), $mk->(gid => '3' x 16, status => 'removed')];
+  local $ANSWER{forceRemove} = sub { @active = grep { $_->{gid} ne 'b' x 16 } @active; 'ok' };
+  local $ANSWER{purgeDownloadResult} = 'OK';
+  @RPC = ();
+  $t->post_ok('/download' => form => { action => 'clear' })->status_is(200)
+    ->text_like('.alert-success', qr/Cleared from the list: 4/, 'clear finished: finished, failed, and torrents all here');
+  is_deeply [grep { $_->[0] =~ /^(?:forceRemove|purge)/ } @RPC], [['forceRemove', 'b' x 16], ['forceRemove', 'c' x 16], ['purgeDownloadResult']],
+    '...the shared ones are stopped first; not what is still to download';
+  $ANSWER{forceRemove} = sub { (undef, 'no such thing') };
+  $t->post_ok('/download' => form => { action => 'clear' })->text_like('.alert-danger', qr/could not do that: no such thing/, 'aria2 refused: says why');
+  $ANSWER{tellWaiting} = $ANSWER{tellStopped} = [];
+  $t->post_ok('/download' => form => { action => 'clear' })->text_like('.alert-success', qr/Nothing on the list is finished/, 'nothing finished: says so');
+  $ANSWER{tellActive} = sub { (undef, 'not running') };
+  $t->post_ok('/download' => form => { action => 'clear' })->text_like('.alert-danger', qr/could not do that: not running/, 'not answering: says so');
 }
 
 # ---- off again

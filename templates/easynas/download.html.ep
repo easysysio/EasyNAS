@@ -55,7 +55,7 @@
       <p>
        <a data-post class="btn btn-default btn-sm" href="?action=pauseall"><i class="fa fa-pause fa-fw"></i> <%= ($TEXT->{'download_pause_all'} || 'Pause all') %></a>
        <a data-post class="btn btn-default btn-sm" href="?action=resumeall"><i class="fa fa-play fa-fw"></i> <%= ($TEXT->{'download_resume_all'} || 'Resume all') %></a>
-       <a data-post class="btn btn-default btn-sm" href="?action=clear"><i class="fa fa-broom fa-fw"></i> <%= ($TEXT->{'download_clear'} || 'Clear finished') %></a>
+       <a data-post class="btn btn-default btn-sm" href="?action=clear" title="<%= ($TEXT->{'download_clear_help'} || 'Takes finished and failed downloads off the list, and stops sharing finished torrents. The files stay.') %>"><i class="fa fa-broom fa-fw"></i> <%= ($TEXT->{'download_clear'} || 'Clear finished') %></a>
        <span class="text-muted">&nbsp;<%= ($TEXT->{'download_to'} || 'Saved in') %> <b><%= $cfg->{volume} %></b></span>
       </p>
       <div class="table-responsive">
