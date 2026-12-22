@@ -116,7 +116,9 @@ sub post {
     }
     closedir $dh;
   }
-  my $name = sprintf('%d-%x.notice', $NOW, unpack('%32C*', "$key$$" . rand()));
+  # (a name of its own: several can be posted in the same second)
+  my $name;
+  do { $name = sprintf('%d-%x.notice', $NOW, int(rand(2**32))) } while -e "$NOTICES/$name";
   my $gid = getgrnam('easynas');
   write_atomic("$NOTICES/$name", "time=$NOW\nlevel=$level\nkey=$key\ntitle=$title\ntext=$text\n", 0640, $gid) or return 0;
   print scalar(localtime($NOW)), " notify: $level: $title\n";

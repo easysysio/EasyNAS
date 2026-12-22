@@ -336,4 +336,12 @@ is titles(), 'alert: No email set', 'no email set up: only the bell';
 
 kill 'TERM', $pid;
 waitpid($pid, 0);
+# ---- many in the same second: none takes another's place
+unlink "$r/etc/easynas/notify.conf";
+clear();
+run('add', 'alert', "disk.sd$_", "Disk $_ failed") for 'aa' .. 'cz';
+is scalar(my @all = notices()), 78, 'alerts posted in the same second are all on the bell';
+is scalar(grep { !/^\d{1,12}-[0-9a-f]{1,8}\.notice$/ } map { m{([^/]+)$} } glob("$r/var/lib/easynas/notices/*")), 0, '...under names the web interface takes';
+clear();
+
 done_testing;
