@@ -9,6 +9,9 @@ EasyNAS is modular: the base image stays small, and optional functionality insta
 buttons. Add-ons are ordinary signed packages; updates arrive together with EasyNAS
 updates.
 
+Removing an add-on also turns its service off: removing SSH ends SSH sign-in, and
+removing Samba stops the shares. Your data stays.
+
 <!-- TODO: screenshot; note about restarting the web service after install -->
 
 ## Available add-ons

@@ -912,7 +912,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        17
+Release:        18
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -943,6 +943,13 @@ if [ -d /run/systemd/system ]; then
     /easynas/startup/lxc-helper.sh net >/dev/null 2>&1 || :
 fi
 
+%preun srv-lxc
+# On final removal (not upgrade): no container started at boot any more, and
+# no bridge for them. The containers stay.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now lxc.service lxc-net.service 2>/dev/null || true
+fi
+
 %files srv-lxc
 /easynas/addons/lxc.easynas
 /easynas/lib/EasyNAS/Controller/lxc.pm
@@ -958,7 +965,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        13
+Release:        14
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -968,6 +975,13 @@ Requires:       mariadb-client
 
 %description srv-mariadb
 MariaDB addon for EasyNAS
+
+%preun srv-mariadb
+# On final removal (not upgrade): the database server, which is the distro's
+# package and stays installed, is off. The databases stay.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now mariadb.service 2>/dev/null || true
+fi
 
 %files srv-mariadb
 /easynas/addons/mariadb.easynas
@@ -1153,7 +1167,7 @@ fi
 ##### NFS ####
 %package        fs-nfs
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        NFS addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1162,6 +1176,14 @@ Requires:       nfs-kernel-server
 
 %description fs-nfs
 NFS addon for EasyNAS
+
+%preun fs-nfs
+# On final removal (not upgrade): the NFS server, which is the distro's package
+# and stays installed, is off (the units the page turns off). The shares stay
+# in /etc/exports.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now nfs-server.service rpcbind.service 2>/dev/null || true
+fi
 
 %files fs-nfs
 /easynas/addons/nfs.easynas
@@ -1174,7 +1196,7 @@ NFS addon for EasyNAS
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1198,6 +1220,14 @@ SAMBA addon for EasyNAS
 /easynas/startup/easynas-root samba upgrade || :
 systemctl try-reload-or-restart smb.service >/dev/null 2>&1 || :
 
+%preun fs-samba
+# On final removal (not upgrade): Samba, which is the distro's package and
+# stays installed, no longer serves the shares. They stay in smb.conf. Not
+# winbind: domain users sign in to the rest of the NAS through it.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now smb.service nmb.service 2>/dev/null || true
+fi
+
 %files fs-samba
 /easynas/addons/samba.easynas
 /easynas/lib/EasyNAS/Controller/samba.pm
@@ -1208,7 +1238,7 @@ systemctl try-reload-or-restart smb.service >/dev/null 2>&1 || :
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1218,6 +1248,13 @@ Requires:       openssh
 
 %description fs-ssh
 SSH addon for EasyNAS
+
+%preun fs-ssh
+# On final removal (not upgrade): no more sign-ins. (Sessions already open stay:
+# the unit's KillMode=process.)
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-sshd.service 2>/dev/null || true
+fi
 
 %files fs-ssh
 /easynas/addons/ssh.easynas
