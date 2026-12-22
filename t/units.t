@@ -80,4 +80,25 @@ for my $pair (['mm-dlna', '/etc/easynas/minidlna'], ['fs-ftp', '/etc/easynas/pur
   like $post, qr{conf-perms\.sh}, "...after conf-perms.sh makes the directory root's" if defined $post;
 }
 
+# Removing an add-on turns its service off: many of them are the distro's units,
+# whose package stays installed, so they would go on running with no page left
+# to stop them.
+my %core = map { $_ => 1 } qw(network);   # the core's own pages
+for my $f (sort glob("$root/addons/*.easynas")) {
+  my $x = slurp($f);
+  my ($name) = $x =~ m{<name>\s*([^<\s]+)\s*</name>} or next;
+  my ($svc)  = $x =~ m{<service>\s*([^<\s]+)\s*</service>} or next;
+  next if $core{$name};
+  (my $file = $f) =~ s{.*/}{};
+  my ($pkg) = $spec =~ m{^%files (\S+)\n(?:(?!%files|%package).*\n)*?/easynas/addons/\Q$file\E$}m;
+  ok defined $pkg, "$name is in an add-on's %files" or next;
+  my ($preun) = $spec =~ m{^%preun \Q$pkg\E\n(.*?)(?=^%(?:files|package|post|pre)\b|^####|\z)}ms;
+  ok defined $preun, "%preun $pkg" or next;
+  my ($last) = $preun =~ /^if \[ "\$1" = 0 \] ; then\n(.*?)^fi$/ms;
+  ok defined $last, '...on its final removal only, not on an update' or next;
+  my $off = $last =~ m{^\s*/usr/bin/systemctl disable --now (?:\S+ )*?\Q$svc\E\s}m
+         || $last =~ m{^\s*/easynas/startup/download-helper\.sh reset\b}m;   # which does it
+  ok $off, "...stops $svc, and keeps it off";
+}
+
 done_testing;
