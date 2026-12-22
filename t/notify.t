@@ -185,6 +185,67 @@ $now += 300;
 run('watch');
 is titles(), '', 'none left: nothing';
 
+# ===================== Download Station =====================
+# A fake aria2: answers each method with $d/aria2-<method>.json, and only with
+# the secret.
+my $SECRET = 'S' x 32;
+my $asrv = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 5, ReuseAddr => 1) or die $!;
+my $apid = fork() // die;
+if (!$apid) {
+  require JSON::PP;
+  while (my $c = $asrv->accept) {
+    my ($len, $line) = (0);
+    while (defined($line = <$c>) && $line ne "\r\n") { $len = $1 if $line =~ /^Content-Length:\s*(\d+)/i }
+    read($c, my $body, $len);
+    my $req = eval { JSON::PP::decode_json($body) } // {};
+    my ($m) = ($req->{method} // '') =~ /^aria2\.(\w+)$/;
+    my $res = ($req->{params}[0] // '') ne "token:$SECRET" ? '{"id":"x","error":{"code":1,"message":"Unauthorized"}}'
+            : '{"id":"x","result":' . (slurp("$d/aria2-$m.json") || '[]') . '}';
+    print $c "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " . length($res) . "\r\nConnection: close\r\n\r\n$res";
+    close $c;
+  }
+  exit 0;
+}
+$ENV{EASYNAS_ARIA2_URL} = 'http://127.0.0.1:' . $asrv->sockport . '/jsonrpc';
+put("$d/aria2-tellStopped.json", '[{"gid":"0000000000000001","status":"complete","dir":"/mnt/data/dl","files":[{"path":"/mnt/data/dl/old.iso"}]}]');
+put("$d/aria2-tellActive.json", '[]');
+$now += 300;
+run('watch');
+is titles(), '', 'Download Station without its secret: not asked';
+put("$r/etc/easynas/download.secret", "$SECRET\n");
+$now += 300;
+run('watch');
+is titles(), "message: Downloaded: old.iso", 'a download that finished since: a message';
+like +(notices())[0][2], qr{^It is in data/dl\.$}, '...where it is';
+is +(notices())[0][3], 'download.0000000000000001', '...its own key';
+clear();
+$now += 300;
+run('watch');
+is titles(), '', '...once';
+put("$d/aria2-tellStopped.json", '[{"gid":"0000000000000001","status":"complete","dir":"/mnt/data/dl","files":[{"path":"/mnt/data/dl/old.iso"}]},'
+  . '{"gid":"0000000000000002","status":"error","errorMessage":"Resource not found","files":[{"path":"","uris":[{"uri":"https://x/y"}]}]},'
+  . '{"gid":"0000000000000003","status":"complete","followedBy":["0000000000000004"],"files":[{"path":"[METADATA]abc"}]},'
+  . '{"gid":"0000000000000005","status":"removed","files":[]},'
+  . '{"gid":"nothex","status":"complete","files":[]}]');
+put("$d/aria2-tellActive.json", '[{"gid":"0000000000000004","status":"active","seeder":"true","bittorrent":{"info":{"name":"A Film"}},"dir":"/mnt/media/films","files":[]},'
+  . '{"gid":"0000000000000006","status":"active","seeder":"false","files":[{"path":"/mnt/data/dl/big.iso"}]}]');
+$now += 300;
+run('watch');
+is join("\n", sort split /\n/, titles()), "message: A download failed: y\nmessage: Downloaded: A Film", 'a failed one, and a torrent done and being shared; not a magnet link\'s first step, nor one still going';
+like join("\n", map { $_->[2] } notices()), qr/^Resource not found\. See the Download Station page\.$/m, '...why it failed';
+clear();
+put("$r/etc/easynas/download.secret", ('X' x 32) . "\n");
+$now += 300;
+run('watch');
+is titles(), '', 'not answering (here: a wrong secret): nothing';
+like slurp("$r/var/lib/easynas/notify.state"), qr/^dl\.0000000000000002=1$/m, '...and what was seen is kept';
+put("$r/etc/easynas/download.secret", "$SECRET\n");
+$now += 300;
+run('watch');
+is titles(), '', '...so nothing is posted again when it answers';
+kill 'TERM', $apid;
+waitpid($apid, 0);
+
 # ===================== add =====================
 ($rc) = run(qw(add message test.one), 'Hello', 'there');
 is $rc, 0, 'add: posts one';

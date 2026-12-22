@@ -21,7 +21,7 @@ my %addon_icon = (
  lxc     => "fa-desktop",           mariadb => "fa-database",
  radius  => "fa-circle",            iscsi  => "fa-external-link",
  phpmyadmin => "fa-table",          jellyfin => "fa-film",
- cloudbackup => "fa-cloud-arrow-up",
+ cloudbackup => "fa-cloud-arrow-up", download => "fa-cloud-arrow-down",
 );
 
 

@@ -8,7 +8,7 @@
 #            errors it could not repair, a disk is missing, failing or gives
 #            errors, a file system is nearly full, a cloud backup failed.
 #   message  something finished or is worth knowing: a check, a backup, a
-#            disk back, updates to install.
+#            disk back, updates to install, a download (Download Station).
 #
 #   notify.pl watch
 #       Run every 5 minutes by easynas-notify.timer, as root. Looks at what the
@@ -50,6 +50,8 @@ my $SMART   = "$PREFIX/run/easynas-smart";
 my $BACKUPS = "$PREFIX/var/lib/easynas/cloudbackup";
 my $JOBS    = "$PREFIX/etc/easynas/cloudbackup/jobs";
 my $UPDATES = "$PREFIX/etc/easynas/addons/easynas.updates";
+my $DL_SECRET = "$PREFIX/etc/easynas/download.secret";
+my $DL_URL  = $ENV{EASYNAS_ARIA2_URL} // 'http://127.0.0.1:6800/jsonrpc';
 my $FULL    = 90;    # % used: nearly full
 my $ROOMY   = 85;    # % used: no longer (so it doesn't come and go)
 
@@ -191,6 +193,47 @@ sub file_systems {
 }
 sub fs_name { my ($fs, $uuid) = @_; return $fs->{$uuid} ? $fs->{$uuid}[0] : "a file system ($uuid)" }
 
+# Download Station (aria2, on this machine): the downloads that finished or
+# failed, and the torrents that finished and are being shared. undef when it
+# isn't there or doesn't answer.
+sub downloads_done {
+  my $secret = read_file($DL_SECRET);
+  return undef unless $secret =~ /^([A-Za-z0-9]{32})$/m;
+  my $token = "token:$1";
+  require HTTP::Tiny;
+  require JSON::PP;
+  my $call = sub {
+    my $res = HTTP::Tiny->new(timeout => 5)->post($DL_URL, { headers => { 'Content-Type' => 'application/json' },
+      content => JSON::PP::encode_json({ jsonrpc => '2.0', id => 'notify', method => "aria2.$_[0]", params => [$token, @_[1 .. $#_]] }) });
+    my $j = $res->{success} ? eval { JSON::PP::decode_json($res->{content}) } : undef;
+    return ref $j eq 'HASH' && ref $j->{result} eq 'ARRAY' ? $j->{result} : undef;
+  };
+  my @keys = qw(gid status files bittorrent errorMessage seeder followedBy dir);
+  my $stopped = $call->('tellStopped', 0, 1000, \@keys) // return undef;
+  my $active = $call->('tellActive', \@keys) // [];
+  my @done;
+  for my $d (@$stopped, grep { ($_->{seeder} // '') eq 'true' } @$active) {
+    next unless ref $d eq 'HASH' && ($d->{gid} // '') =~ /^([0-9a-f]{16})$/;
+    my $gid = $1;
+    my $s = $d->{status} // '';
+    $s = 'complete' if $s eq 'active';
+    # A magnet link's first step (getting the torrent) is followed by the
+    # download itself, which is the one to tell of.
+    next unless $s eq 'complete' || $s eq 'error';
+    next if $s eq 'complete' && @{ $d->{followedBy} // [] };
+    my $bt = ref $d->{bittorrent} eq 'HASH' ? $d->{bittorrent} : {};
+    my $file = (ref $d->{files} eq 'ARRAY' ? $d->{files}[0] : undef) // {};
+    my $path = $file->{path} // '';
+    my $uri = ((ref $file->{uris} eq 'ARRAY' ? $file->{uris}[0] : undef) // {})->{uri} // '';
+    my $name = (ref $bt->{info} eq 'HASH' && ($bt->{info}{name} // '') ne '') ? $bt->{info}{name}
+             : $path =~ m{([^/]+)$} ? $1 : $uri =~ m{^\w+://[^?#]*/([^/?#]+)} ? $1 : "download $gid";
+    (my $where = $d->{dir} // '') =~ s{^/mnt/}{};
+    push @done, { gid => $gid, state => $s, name => one_line($name), where => one_line($where),
+                  error => one_line($d->{errorMessage} // '') };
+  }
+  return \@done;
+}
+
 sub watch {
   notices_dir();
   my $first = !-e $STATE;
@@ -291,6 +334,21 @@ sub watch {
     } elsif ($r eq 'failed') {
       push @post, ['alert', "backup.$job", "The cloud backup of $vol failed", one_line($s->{error} // '') . ' See the Cloud Backup page.'];
     }
+  }
+
+  # Download Station: each download that finished or failed since. Not
+  # answering (off, or restarting): what was seen is kept.
+  my $dl = downloads_done();
+  if ($dl) {
+    for my $d (@$dl) {
+      $new{"dl.$d->{gid}"} = 1;
+      next if $first || $old->{"dl.$d->{gid}"};
+      push @post, $d->{state} eq 'complete'
+        ? ['message', "download.$d->{gid}", "Downloaded: $d->{name}", $d->{where} ne '' ? "It is in $d->{where}." : '']
+        : ['message', "download.$d->{gid}", "A download failed: $d->{name}", ($d->{error} ne '' ? "$d->{error}. " : '') . 'See the Download Station page.'];
+    }
+  } else {
+    $new{$_} = $old->{$_} for grep { /^dl\./ } keys %$old;
   }
 
   # Updates to install.

@@ -573,7 +573,8 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
            firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
-           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh');
+           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
+           download => '/easynas/startup/download-helper.sh');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -2171,6 +2172,8 @@ sub reset_cmd {
   # Cloud Backup's accounts (their tokens) and backups; the copies in the
   # cloud stay.
   $try->('cloud backups', bin('cloudbackup'), 'reset') if -x bin('cloudbackup');
+  # Download Station's settings and list; what it downloaded stays.
+  $try->('Download Station', bin('download'), 'reset') if -x bin('download');
 
   # Network: DHCP on every network card. Not on what is no card (no device
   # behind it): the containers' bridge has its own address. A card with no

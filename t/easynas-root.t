@@ -1513,8 +1513,11 @@ symlink "$r/elsewhere", "$r/mnt/data/link";
 
 seed_conf();
 seed_shares();
+put("$d/bin/download", "#!/bin/sh\necho \"download \$*\" >> $d/calls\nexit 0\n");
+chmod 0755, "$d/bin/download";
 ($rc, $calls) = run(qw(reset factory));
 is $rc, 0, 'reset factory: from the console';
+like $calls, qr/^download reset$/m, '...Download Station forgets its settings and list';
 unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|notice\.agreed|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key|session\.secret|notify\.conf|tftp)\b/, '...the web interface\'s own files are gone';
 ok !-e "$r/var/lib/easynas/notices/1800000000-a.notice", '...the bell\'s alerts and messages';
 ok !-e "$r/var/lib/easynas/notify.state", '...and what notify.pl last saw';

@@ -1,0 +1,202 @@
+% layout 'default';
+% my %state_text = (active => ($TEXT->{'download_state_active'} || 'Downloading'), waiting => ($TEXT->{'download_state_waiting'} || 'Waiting'),
+%   paused => ($TEXT->{'download_state_paused'} || 'Paused'), complete => ($TEXT->{'download_state_complete'} || 'Finished'),
+%   error => ($TEXT->{'download_state_error'} || 'Failed'), seeding => ($TEXT->{'download_state_seeding'} || 'Seeding'));
+
+% if ($result eq "fail") {
+<div class="alert alert-danger alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% } elsif ($result eq "success") {
+<div class="alert alert-success alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% }
+<div class="row">
+ <div class="col-lg-12">
+  <div class="panel panel-default">
+   <div class="panel-heading">
+    <%= ($TEXT->{$addon->{'description'}} || 'Download Station') %>
+    <span class="pull-right">
+    % if ($service_active) {
+     <a data-post href="?action=downloadoff" title="<%= ($TEXT->{'download_turn_off'} || 'Turn off') %>"><i class="fa fa-toggle-on fa-lg"></i></a>
+    % } else {
+     <a data-post href="?action=downloadon" title="<%= ($TEXT->{'download_turn_on'} || 'Turn on') %>"><i class="fa fa-toggle-off fa-lg"></i></a>
+    % }
+    </span>
+   </div>
+   <div class="panel-body">
+    <ul class="nav nav-tabs">
+     <li class="active"><a href="#tabs-downloads" data-toggle="tab"><%= ($TEXT->{'download_list'} || 'Downloads') %></a></li>
+     <li><a href="#tabs-settings" data-toggle="tab" id="tab-settings"><%= ($TEXT->{'download_settings'} || 'Settings') %></a></li>
+    </ul>
+    <div class="tab-content">
+     <div class="tab-pane fade in active" id="tabs-downloads">
+      <br>
+      <p class="text-muted"><%= ($TEXT->{'about_download'} || 'Downloads links (http, https, FTP), torrents and magnet links into a volume on the NAS. They go on with the browser closed.') %></p>
+% if (!$service_active) {
+      <div class="alert alert-info" id="dl-off">
+       <%= ($cfg->{volume} // '') ne '' ? ($TEXT->{'download_is_off'} || 'Download Station is off: turn it on with the switch above.')
+                                       : ($TEXT->{'download_no_volume'} || 'Pick the volume to download to in Settings, then turn Download Station on with the switch above.') %>
+      </div>
+% } else {
+      <form role="form" method="post" action="/download" enctype="multipart/form-data">
+       <input type="hidden" name="action" value="add">
+       <div class="form-group">
+        <label for="dl-links"><%= ($TEXT->{'download_links'} || 'Links, one a line') %></label>
+        <textarea class="form-control" id="dl-links" name="links" rows="3" spellcheck="false"
+                  placeholder="https://...&#10;magnet:?xt=..."></textarea>
+       </div>
+       <div class="form-group">
+        <label for="dl-torrent"><%= ($TEXT->{'download_torrent'} || 'Or a .torrent file') %></label>
+        <input type="file" id="dl-torrent" name="torrent" accept=".torrent,application/x-bittorrent">
+       </div>
+       <button type="submit" class="btn btn-primary"><i class="fa fa-plus fa-fw"></i> <%= ($TEXT->{'download_add'} || 'Add') %></button>
+      </form>
+      <hr>
+      <p>
+       <a data-post class="btn btn-default btn-sm" href="?action=pauseall"><i class="fa fa-pause fa-fw"></i> <%= ($TEXT->{'download_pause_all'} || 'Pause all') %></a>
+       <a data-post class="btn btn-default btn-sm" href="?action=resumeall"><i class="fa fa-play fa-fw"></i> <%= ($TEXT->{'download_resume_all'} || 'Resume all') %></a>
+       <a data-post class="btn btn-default btn-sm" href="?action=clear"><i class="fa fa-broom fa-fw"></i> <%= ($TEXT->{'download_clear'} || 'Clear finished') %></a>
+       <span class="text-muted">&nbsp;<%= ($TEXT->{'download_to'} || 'Saved in') %> <b><%= $cfg->{volume} %></b></span>
+      </p>
+      <div class="table-responsive">
+       <table class="table table-striped table-hover" id="dl-table">
+        <thead><tr>
+         <th><%= ($TEXT->{'download_name'} || 'Name') %></th>
+         <th><%= ($TEXT->{'download_size'} || 'Size') %></th>
+         <th style="min-width:140px"><%= ($TEXT->{'download_progress'} || 'Progress') %></th>
+         <th><%= ($TEXT->{'download_down'} || 'Down') %></th>
+         <th><%= ($TEXT->{'download_up'} || 'Up') %></th>
+         <th><%= ($TEXT->{'download_eta'} || 'Time left') %></th>
+         <th><%= ($TEXT->{'download_state'} || 'State') %></th>
+         <th></th>
+        </tr></thead>
+        <tbody id="dl-rows">
+% if (!$running) {
+         <tr><td colspan="8" class="text-muted"><%= ($TEXT->{'download_not_answering'} || 'Download Station is starting, or not answering.') %></td></tr>
+% } elsif (!@$downloads) {
+         <tr><td colspan="8" class="text-muted"><%= ($TEXT->{'download_empty'} || 'Nothing to download. Add a link above.') %></td></tr>
+% }
+% for my $d (@$downloads) {
+         <tr data-gid="<%= $d->{gid} %>">
+          <td style="word-break:break-all"><%= $d->{name} %><% if ($d->{error} ne '') { %><br><small class="text-danger"><%= $d->{error} %></small><% } %></td>
+          <td><%= $d->{size} %></td>
+          <td><div class="progress" style="margin:0"><div class="progress-bar<%= $d->{state} eq 'error' ? ' progress-bar-danger' : $d->{state} =~ /complete|seeding/ ? ' progress-bar-success' : '' %>" role="progressbar" style="width:<%= $d->{percent} %>%"><%= $d->{percent} %>%</div></div></td>
+          <td><%= $d->{down} %></td>
+          <td><%= $d->{up} %></td>
+          <td><%= $d->{eta} %></td>
+          <td><%= $state_text{$d->{state}} // $d->{state} %></td>
+          <td style="white-space:nowrap">
+% if ($d->{state} =~ /\A(?:active|waiting|seeding)\z/) {
+           <a data-post href="?action=pause&gid=<%= $d->{gid} %>" title="<%= ($TEXT->{'download_pause'} || 'Pause') %>"><i class="fa fa-pause fa-fw"></i></a>
+% } elsif ($d->{state} eq 'paused') {
+           <a data-post href="?action=resume&gid=<%= $d->{gid} %>" title="<%= ($TEXT->{'download_resume'} || 'Resume') %>"><i class="fa fa-play fa-fw"></i></a>
+% }
+           <a data-post href="?action=remove&gid=<%= $d->{gid} %>" title="<%= ($TEXT->{'download_remove'} || 'Remove from the list (what was downloaded stays)') %>"><i class="fa fa-xmark fa-fw"></i></a>
+          </td>
+         </tr>
+% }
+        </tbody>
+       </table>
+      </div>
+% }
+     </div><!-- #tabs-downloads -->
+
+     <div class="tab-pane fade" id="tabs-settings">
+      <br>
+      <form role="form" method="post" action="/download" style="max-width:520px">
+       <input type="hidden" name="action" value="setsettings">
+       <div class="form-group">
+        <label for="dl-volume"><%= ($TEXT->{'download_volume'} || 'Download to the volume') %></label>
+        <select class="form-control" id="dl-volume" name="volume">
+% if (($cfg->{volume} // '') eq '') {
+         <option value=""><%= ($TEXT->{'download_choose'} || 'Choose one') %></option>
+% }
+% for my $v (@$volumes) {
+         <option value="<%= $v %>"<%= ($cfg->{volume} // '') eq $v ? ' selected' : '' %>><%= $v %></option>
+% }
+        </select>
+        <p class="help-block"><%= ($TEXT->{'download_volume_help'} || 'It must be writable by its group (the Volumes page makes them with group users, read and write). What is downloaded belongs to that group, so the NAS\'s users can move and delete it.') %></p>
+% if (($cfg->{volume} // '') ne '' && ($cfg->{writable} // '') ne 'yes') {
+        <p class="text-danger"><%= ($TEXT->{'download_not_writable'} || 'Download Station cannot write in this volume now: give it a group other than root, with read and write, on the Volumes page.') %></p>
+% }
+       </div>
+       <div class="form-group">
+        <label for="dl-max"><%= ($TEXT->{'download_max_active'} || 'Downloads at once') %></label>
+        <input class="form-control" id="dl-max" name="max_active" type="number" min="1" max="20" value="<%= $cfg->{max_active} // 3 %>">
+       </div>
+       <div class="form-group">
+        <label for="dl-down"><%= ($TEXT->{'download_down_limit'} || 'Download speed limit (KB/s, 0 for none)') %></label>
+        <input class="form-control" id="dl-down" name="down_limit" type="number" min="0" max="1000000" value="<%= $cfg->{down_limit} // 0 %>">
+       </div>
+       <div class="form-group">
+        <label for="dl-up"><%= ($TEXT->{'download_up_limit'} || 'Upload speed limit (KB/s, 0 for none)') %></label>
+        <input class="form-control" id="dl-up" name="up_limit" type="number" min="0" max="1000000" value="<%= $cfg->{up_limit} // 0 %>">
+       </div>
+       <div class="form-group">
+        <label for="dl-ratio"><%= ($TEXT->{'download_seed_ratio'} || 'Torrents: share until uploaded this many times their size (0 to stop when done)') %></label>
+        <input class="form-control" id="dl-ratio" name="seed_ratio" type="number" min="0" max="10" step="0.1" value="<%= $cfg->{seed_ratio} // '1.0' %>">
+       </div>
+       <div class="form-group">
+        <label for="dl-port"><%= ($TEXT->{'download_bt_port'} || 'Torrents: port') %></label>
+        <input class="form-control" id="dl-port" name="bt_port" type="number" min="1024" max="65535" value="<%= $cfg->{bt_port} // 6881 %>">
+        <p class="help-block"><%= ($TEXT->{'download_port_help'} || 'Forwarding this port (TCP and UDP) on the router to the NAS makes torrents faster; they work without it.') %></p>
+       </div>
+       <button type="submit" class="btn btn-default"><%= ($TEXT->{'download_save'} || 'Save') %></button>
+      </form>
+     </div><!-- #tabs-settings -->
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+(function () {
+% if ($open_tab eq 'settings') {
+  $('#tab-settings').tab('show');
+% }
+  var rows = document.getElementById('dl-rows');
+  if (!rows) return;
+  var T = <%== Mojo::JSON::encode_json({
+    states => \%state_text,
+    empty => ($TEXT->{'download_empty'} || 'Nothing to download. Add a link above.'),
+    off => ($TEXT->{'download_not_answering'} || 'Download Station is starting, or not answering.'),
+    pause => ($TEXT->{'download_pause'} || 'Pause'), resume => ($TEXT->{'download_resume'} || 'Resume'),
+    remove => ($TEXT->{'download_remove'} || 'Remove from the list (what was downloaded stays)') }) =~ s{</}{<\\/}gr %>;
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function note(text) { return '<tr><td colspan="8" class="text-muted">' + esc(text) + '</td></tr>'; }
+  function row(d) {
+    var gid = /^[0-9a-f]{16}$/.test(d.gid) ? d.gid : '';
+    var bar = d.state === 'error' ? ' progress-bar-danger' : /complete|seeding/.test(d.state) ? ' progress-bar-success' : '';
+    var pct = Math.max(0, Math.min(100, parseInt(d.percent, 10) || 0));
+    var act = '';
+    if (/^(active|waiting|seeding)$/.test(d.state))
+      act += '<a data-post href="?action=pause&gid=' + gid + '" title="' + esc(T.pause) + '"><i class="fa fa-pause fa-fw"></i></a> ';
+    else if (d.state === 'paused')
+      act += '<a data-post href="?action=resume&gid=' + gid + '" title="' + esc(T.resume) + '"><i class="fa fa-play fa-fw"></i></a> ';
+    act += '<a data-post href="?action=remove&gid=' + gid + '" title="' + esc(T.remove) + '"><i class="fa fa-xmark fa-fw"></i></a>';
+    return '<tr data-gid="' + gid + '"><td style="word-break:break-all">' + esc(d.name) +
+      (d.error ? '<br><small class="text-danger">' + esc(d.error) + '</small>' : '') + '</td>' +
+      '<td>' + esc(d.size) + '</td>' +
+      '<td><div class="progress" style="margin:0"><div class="progress-bar' + bar + '" role="progressbar" style="width:' + pct + '%">' + pct + '%</div></div></td>' +
+      '<td>' + esc(d.down) + '</td><td>' + esc(d.up) + '</td><td>' + esc(d.eta) + '</td>' +
+      '<td>' + esc(T.states[d.state] || d.state) + '</td><td style="white-space:nowrap">' + act + '</td></tr>';
+  }
+  function refresh() {
+    if (document.hidden) return;
+    fetch('?action=status', {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        if (!j.running) { rows.innerHTML = note(T.off); return; }
+        rows.innerHTML = j.downloads.length ? j.downloads.map(row).join('') : note(T.empty);
+      })
+      .catch(function () {});
+  }
+  setInterval(refresh, 3000);
+})();
+</script>

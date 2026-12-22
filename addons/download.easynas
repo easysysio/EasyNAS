@@ -1,0 +1,12 @@
+<addon>
+ <name>download</name>
+ <enable>true</enable>
+ <description>download</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>multimedia</type>
+ <program>download</program>
+ <config>/etc/easynas/download.conf</config>
+ <service>easynas-download.service</service>
+ <icon>fa-cloud-arrow-down</icon>
+</addon>

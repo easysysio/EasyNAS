@@ -35,8 +35,8 @@ for my $c (@cmd) {
   (my $rel = $c) =~ s{^/easynas/}{};
   ok -f "$root/$rel" && -x "$root/$rel", "$c is in the package and executable";
 }
-is_deeply [sort @cmd], [sort qw(/easynas/startup/easynas-root /easynas/startup/jellyfin-helper.sh /easynas/startup/lxc-helper.sh /easynas/startup/mariadb-storage.sh /easynas/startup/cloudbackup-helper.sh)],
-  'exactly the root helper, the LXC, Jellyfin and Cloud Backup helpers and the MariaDB storage helper (what t/sudo-calls.t counts as helpers)';
+is_deeply [sort @cmd], [sort qw(/easynas/startup/easynas-root /easynas/startup/jellyfin-helper.sh /easynas/startup/lxc-helper.sh /easynas/startup/mariadb-storage.sh /easynas/startup/cloudbackup-helper.sh /easynas/startup/download-helper.sh)],
+  'exactly the root helper, the LXC, Jellyfin, Cloud Backup and Download Station helpers and the MariaDB storage helper (what t/sudo-calls.t counts as helpers)';
 
 # The helpers must not be in sudoers by a way around themselves.
 unlike $rule, qr/SETENV|NOEXEC|ALL\s*$/m, 'no SETENV, nothing allowing all';

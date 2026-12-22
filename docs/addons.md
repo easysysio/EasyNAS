@@ -86,6 +86,7 @@ Cloud console, with the Google Drive API enabled) and enter its ID and secret.
 |---|---|
 | `mm-dlna` | DLNA media server (minidlna) |
 | `mm-jellyfin` | Jellyfin media server (from EasyNAS 2.1) |
+| `mm-download` | Download Station: links, torrents and magnet links (from EasyNAS 2.3) |
 
 **Jellyfin** (from EasyNAS 2.1) shows your films, series, music and photos in
 the browser and in Jellyfin's apps for TVs and phones. On its page:
@@ -106,6 +107,30 @@ convert video is passed on to it; turn it on in Jellyfin under *Dashboard →
 Playback*. Updating EasyNAS does not update Jellyfin: its page has a button for
 that. Problems are logged in `/var/log/easynas/jellyfin.log` and in
 `journalctl -u easynas-jellyfin`.
+
+**Download Station** (from EasyNAS 2.3) downloads to a volume on the NAS, with
+the browser closed: links (http, https, FTP), torrents and magnet links. It
+uses aria2.
+
+1. In **Settings**, pick the **volume to download to**. It must be writable by
+   its group, as the Volumes page makes new volumes (group `users`, read and
+   write). What is downloaded belongs to that group, so the NAS's users can
+   move and delete it over Samba and the other shares.
+2. Turn it on with the switch at the top of its page.
+3. Paste links, one a line, or pick a `.torrent` file, and **Add**. The list
+   shows each download's progress, speed and time left; pause, resume or
+   remove it there. Removing one takes it off the list; what was downloaded
+   stays.
+
+Settings also has how many download at once, speed limits, how long torrents
+are shared once done (the share ratio; 0 stops when done) and the port for
+torrents. Forwarding that port (TCP and UDP) on your router to the NAS makes
+torrents faster; they work without it.
+
+When a download finishes or fails, a message comes on the bell (and by email,
+if messages are emailed: Settings > Notifications). It runs as a user of its
+own and can write only in its volume. Problems are logged in
+`/var/log/easynas/download.log` and in `journalctl -u easynas-download`.
 
 ### Services
 

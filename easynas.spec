@@ -51,6 +51,8 @@ Provides:       easynas(lxc-helper) = 7
 Provides:       easynas(jellyfin-helper) = 2
 # cloudbackup-helper.sh (the Cloud Backup add-on's root side), which the sudoers rule names
 Provides:       easynas(cloudbackup-helper) = 1
+# download-helper.sh (the Download Station add-on's root side), which the sudoers rule names
+Provides:       easynas(download-helper) = 1
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -117,7 +119,7 @@ cp easy_n_a_s.yml %{buildroot}/easynas/
 # no wildcards. A command with no arguments listed takes any (the helpers
 # check them); t/sudoers.t holds this rule to that.
 cat > %{buildroot}/etc/sudoers.d/easynas << 'EOF'
-easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh, /easynas/startup/cloudbackup-helper.sh
+easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh, /easynas/startup/cloudbackup-helper.sh, /easynas/startup/download-helper.sh
 EOF
 chmod 440 %{buildroot}/etc/sudoers.d/easynas
 
@@ -141,6 +143,7 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-fs-ssh" summary="SSH addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-fs-tftp" summary="TFTP addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-dlna" summary="DLNA addon for EasyNAS" kind="package"/>
+<solvable status="not-installed" name="easynas-mm-download" summary="Download Station addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-jellyfin" summary="Jellyfin addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-lxc" summary="Virtualization addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-mariadb" summary="MariaDB addon for EasyNAS" kind="package"/>
@@ -575,6 +578,41 @@ RuntimeDirectory=minidlna
 ExecStart=/usr/sbin/minidlnad -f /etc/easynas/minidlna -P /run/minidlna/minidlna.pid -S
 Restart=on-failure
 RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Download Station: aria2 as its own account. download-helper.sh prepare (as
+# root, +) writes aria2's config from the page's settings at each start. aria2
+# sees an empty /mnt: the drop-in download-helper.sh writes puts back the one
+# volume it downloads to, and makes that volume's group its own.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-download.service << 'EOF'
+[Unit]
+Description=EasyNAS Download Station (aria2)
+Documentation=man:aria2c(1)
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=easynas-download
+UMask=0002
+StateDirectory=easynas-download
+ExecStartPre=+/easynas/startup/download-helper.sh prepare
+ExecStart=/usr/bin/aria2c --conf-path=/etc/easynas/aria2.conf
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+TemporaryFileSystem=/mnt
 
 [Install]
 WantedBy=multi-user.target
@@ -1237,6 +1275,47 @@ fi
 # On final removal (not upgrade) stop and disable the service so no unit lingers.
 if [ "$1" = 0 ] ; then
   /usr/bin/systemctl disable --now easynas-minidlna.service 2>/dev/null || true
+fi
+
+
+#### Download Station ####
+# aria2 (openSUSE's package); the root side is startup/download-helper.sh (in
+# the core, which sudoers names).
+%package        mm-download
+Version:        %{version}
+Release:        1
+Summary:        Download Station addon for EasyNAS
+Group:          easynas/addon
+Requires:       easynas >= %{version}
+Requires:       easynas(root-helper) >= 1
+Requires:       easynas(download-helper) >= 1
+Requires:       aria2
+
+%description mm-download
+Download Station for EasyNAS: links (http, https, FTP), torrents and magnet
+links downloaded straight to a volume, with aria2. It runs as its own user
+and can only write in that volume.
+
+%files mm-download
+/easynas/addons/download.easynas
+/easynas/lib/EasyNAS/Controller/download.pm
+/easynas/templates/easynas/download.html.ep
+/easynas/lang/en-en/lang_english_download.pl
+/usr/lib/systemd/system/easynas-download.service
+
+%pre mm-download
+/usr/bin/getent group easynas-download >/dev/null || /usr/sbin/groupadd -r easynas-download
+/usr/bin/getent passwd easynas-download >/dev/null || /usr/sbin/useradd -r -g easynas-download -d /var/lib/easynas-download -s /usr/sbin/nologin easynas-download
+
+%post mm-download
+/easynas/startup/conf-perms.sh || :
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+
+%preun mm-download
+# On final removal (not upgrade): stopped, and its settings and list gone.
+# What it downloaded stays.
+if [ "$1" = 0 ] ; then
+  /easynas/startup/download-helper.sh reset 2>/dev/null || true
 fi
 
 
