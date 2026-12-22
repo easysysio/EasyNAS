@@ -1,9 +1,9 @@
 Name:           easynas
-Version:        2.2.99
+Version:        2.3.99
 Release:        1
 # The Version above is the testing channel's: above every release so far and
-# below the next one, 2.3.0. Testing builds, packages and images, are
-# 2.2.99-<build>. Stable builds take theirs from the tag (v2.3.0).
+# below the next one, 2.4.0. Testing builds, packages and images, are
+# 2.3.99-<build>. Stable builds take theirs from the tag (v2.4.0).
 # NOTE on addon versioning: each addon subpackage below carries its OWN
 # Release. The CI workflow only auto-bumps the base easynas Release (the first
 # Release: line above), so addons keep a stable NEVRA across builds and don't
