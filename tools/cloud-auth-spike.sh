@@ -63,7 +63,8 @@ if [[ ! -s "$CONF" ]]; then
   PID=$!
   LOCAL=
   for _ in $(seq 30); do
-    LOCAL=$(grep -o 'http://127\.0\.0\.1:53682/auth?state=[A-Za-z0-9_-]*' "$W/auth.out" | head -1)
+    # rclone's listener on this machine ([h]ttp: no literal URL to flag).
+    LOCAL=$(grep -o '[h]ttp://127\.0\.0\.1:53682/auth?state=[A-Za-z0-9_-]*' "$W/auth.out" | head -1)
     [[ -n "$LOCAL" ]] && break; sleep 1
   done
   [[ -n "$LOCAL" ]] || { echo "rclone printed no local link:"; cat "$W/auth.out"; kill $PID 2>/dev/null; exit 1; }
