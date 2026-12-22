@@ -486,13 +486,18 @@ sub file_cmd {
   flock($lock, LOCK_EX) if open($lock, '>>', "$PREFIX/run/easynas-root.lock");
   safe_dirs($real);
   my $old = read_config($real);
-  my $new = $op eq 'write' ? $in : $old . ($old eq '' || $old =~ /\n\z/ ? '' : "\n") . $in;
+  my $kept = $op eq 'write' ? '' : $old . ($old eq '' || $old =~ /\n\z/ ? '' : "\n");
+  my $new = $kept . $in;
   $new .= "\n" if $new ne '' && $new !~ /\n\z/;
   refuse("more than $MAX_SIZE bytes") if length($new) > $MAX_SIZE;
   # Lines already there may stay -- unless someone else could have put them
   # there: a file that isn't root's alone has every line checked.
   my @st = lstat($real);
   check_added($path, (!@st || own_st(@st)) ? $old : '', $new, $f->[0]);
+  # A Samba share put back from its volume's marker may have been saved before
+  # 2.3.0, when a plain share did not say who may connect.
+  $new = $kept . samba_users_only(substr($new, length $kept))
+    if $op eq 'append' && $path eq '/etc/samba/smb.conf';
   replace_file($real, $new) unless $new eq $old;
   exit 0;
 }
