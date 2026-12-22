@@ -11,7 +11,7 @@ includes everything in 2.2.1 and 2.2.2.
 
 ## New
 
-- **Active Directory:** the NAS can join a Windows domain, and leave it, on the new Active Directory page (needs the Samba add-on).
+- **Active Directory:** the NAS can join a Windows domain, and leave it, on the new Active Directory page ([guide](https://easynas.org/active-directory/); needs the Samba add-on).
 - **Domain users:** add them on the Users page and put them in the NAS's groups; they sign in with their domain password to Samba, SSH, the web interface and the file manager.
 - **Only the domain users you add get in:** the rest of the domain stays out.
 - **Download Station** (add-on): downloads links, torrents and magnet links to a volume with the browser closed, and tells you on the bell when one finishes or fails.

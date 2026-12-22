@@ -1171,7 +1171,7 @@ sub update_progress
 
 ######## domain accounts ###########
 # While this NAS is in an Active Directory domain (the Directory page), the
-# domain accounts added on the Users and Groups pages: the only ones EasyNAS
+# domain users added on the Users page: the only ones EasyNAS
 # uses (docs/identity-design.md section 0). The root helper keeps the list,
 # by id (1000000 + the account's RID) and the name it had when added.
 our $DIR_CONF  = '/etc/samba/easynas-directory.conf';        # (tests point these elsewhere)

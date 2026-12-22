@@ -24,7 +24,9 @@ For Windows, macOS, and mixed networks.
 <!-- TODO: full Samba page after the module port: enable, add share, guest vs user access,
      Windows/macOS connect walkthrough -->
 
-User accounts created in EasyNAS automatically get Samba credentials.
+User accounts created in EasyNAS automatically get Samba credentials. From
+EasyNAS 2.3 the NAS can also join a Windows domain, so people use their domain
+account: see [Active Directory](active-directory.md).
 
 **Time Machine (Mac backups).** From EasyNAS 2.2, a share can be a Time
 Machine destination: tick **Time Machine (Mac backups)** on the share's form.

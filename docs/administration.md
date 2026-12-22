@@ -8,11 +8,22 @@
 - **Web UI port** — default `1443` (HTTPS); stored in the persistent configuration, so it
   survives updates
 
+### Date and time
+
+From EasyNAS 2.3, **Settings → Date / Time** can **set the clock automatically
+(NTP)**, and shows whether it is in sync and with which server. Leave *Time
+servers* empty for openSUSE's public ones, or give up to three of your own. The
+date and time can be set by hand while this is off. In a Windows domain the
+clock follows the domain controller.
+
 ## Users & groups
 
 **Admin → Users / Groups** manage the accounts that sharing protocols authenticate
 against. Creating a user sets up shell and Samba credentials together; volumes can be
 owned by a user/group from the Storage pages.
+
+To use the accounts of a Windows domain, see
+[Active Directory](active-directory.md).
 
 ### Your own password
 

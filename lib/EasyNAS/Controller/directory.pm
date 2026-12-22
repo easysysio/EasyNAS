@@ -7,7 +7,7 @@ use easynas;
 # stands, and leave it (docs/identity-design.md section 0). The work is the
 # root helper's ("directory check|join|leave|status"); this page only asks.
 # Joining makes the domain's accounts available; EasyNAS uses only the ones
-# added on the Users and Groups pages.
+# added on the Users page.
 
 our $NET = '/usr/bin/net';     # Samba's tool: the Samba add-on brings it (tests point it elsewhere)
 our $HOSTNAME_FILE = '/etc/hostname';

@@ -30,6 +30,7 @@ nav:
       - Sharing: sharing.md
       - Add-ons: addons.md
       - Administration: administration.md
+      - Active Directory: active-directory.md
 
 # docs/ also holds the internal design notes that code comments point at
 # (docs/<name>-design.md). They stay in the repo but are not published.
