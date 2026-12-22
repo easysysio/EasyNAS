@@ -72,6 +72,12 @@ like $shipped{'easynas-minidlna.service'}, qr/ -S\b/, 'minidlna stays in the for
 unlike $shipped{'easynas-pure-ftpd.service'}, qr/ -B\b/, 'pure-ftpd stays in the foreground';
 like $spec, qr/^Daemonize\s+no$/m, '...as its config says';
 
+# The oldest add-ons the core works with are a version of their own: tied to the
+# core's, a testing core would refuse every add-on of the stable channel.
+my @oldest = $spec =~ m{^Conflicts:\s+easynas-\S+ < (.*)$}mg;
+ok scalar(@oldest), 'the core names the oldest add-ons it works with';
+is_deeply [grep { !/^\d+(?:\.\d+)+$/ } @oldest], [], '...by a fixed version';
+
 # The seeded configs are written by the add-on's own %post.
 for my $pair (['mm-dlna', '/etc/easynas/minidlna'], ['fs-ftp', '/etc/easynas/pure-ftpd.conf'], ['stg-iscsi', '/etc/easynas/tgt/targets.conf']) {
   my ($pkg, $file) = @$pair;

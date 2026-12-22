@@ -78,22 +78,23 @@ Provides:       easynas(download-helper) = 1
 Provides:       easynas(root-helper) = 19
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
-# that ran sudo itself would stop working. These are the releases of each
-# add-on that make their changes by POST and through the helpers (the
-# Requires: easynas(root-helper) lines below say which); older ones are
-# updated along with the core.
-Conflicts:      easynas-fs-files < %{version}-4
-Conflicts:      easynas-fs-ftp < %{version}-7
-Conflicts:      easynas-fs-nfs < %{version}-8
-Conflicts:      easynas-fs-rsyncd < %{version}-10
-Conflicts:      easynas-fs-samba < %{version}-8
-Conflicts:      easynas-fs-ssh < %{version}-5
-Conflicts:      easynas-fs-tftp < %{version}-8
-Conflicts:      easynas-mm-dlna < %{version}-8
-Conflicts:      easynas-srv-lxc < %{version}-15
-Conflicts:      easynas-srv-mariadb < %{version}-8
-Conflicts:      easynas-srv-radius < %{version}-10
-Conflicts:      easynas-stg-iscsi < %{version}-9
+# that ran sudo itself would stop working. Add-ons older than this version
+# are updated along with the core. It is a version of its own, not the core's
+# (%%{version}): with that, a NAS that went back from testing to stable could
+# install none of these until stable caught up. Raise it when a change in the
+# core breaks older add-ons.
+Conflicts:      easynas-fs-files < 2.3.0
+Conflicts:      easynas-fs-ftp < 2.3.0
+Conflicts:      easynas-fs-nfs < 2.3.0
+Conflicts:      easynas-fs-rsyncd < 2.3.0
+Conflicts:      easynas-fs-samba < 2.3.0
+Conflicts:      easynas-fs-ssh < 2.3.0
+Conflicts:      easynas-fs-tftp < 2.3.0
+Conflicts:      easynas-mm-dlna < 2.3.0
+Conflicts:      easynas-srv-lxc < 2.3.0
+Conflicts:      easynas-srv-mariadb < 2.3.0
+Conflicts:      easynas-srv-radius < 2.3.0
+Conflicts:      easynas-stg-iscsi < 2.3.0
 
 %description
 EasyNAS is a Network Attached Storage Server.
