@@ -89,6 +89,9 @@ Good to know:
   **Private** for them.
 - The PC and Raspberry Pi images have the firmware for common wireless cards.
   The generic ARM64 image has none.
+- A Raspberry Pi needs its official power supply, or one as strong. On a
+  computer's USB port or a phone charger, Wi-Fi can connect and then stop
+  answering.
 - The password is kept where only the system's root account can read it. **Forget
   this network** and a factory reset delete it.
 
