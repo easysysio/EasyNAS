@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: File manager helper, template, port and LXC helper tests
-        run: prove -v t/files-helper.t t/templates-post.t t/web-port.t t/lxc-helper.t t/mariadb-storage.t t/jellyfin-helper.t t/cloudbackup-helper.t t/addon-worker.t t/exports.t t/previous-versions.t t/quotas.t t/night-mode.t t/fs-check.t t/fstab-nofail.t t/fs-redundancy.t t/smart-check.t t/phpmyadmin.t t/units.t t/perl-requires.t t/spec-files.t t/easynas-root.t t/conf-perms.t t/sudo-calls.t t/sudoers.t
+        run: prove -v t/files-helper.t t/templates-post.t t/web-port.t t/lxc-helper.t t/mariadb-storage.t t/jellyfin-helper.t t/cloudbackup-helper.t t/addon-worker.t t/exports.t t/previous-versions.t t/quotas.t t/night-mode.t t/fs-check.t t/fstab-nofail.t t/fs-redundancy.t t/smart-check.t t/phpmyadmin.t t/units.t t/perl-requires.t t/spec-files.t t/easynas-root.t t/conf-perms.t t/nas-id.t t/sudo-calls.t t/sudoers.t
       - name: Install Mojolicious
         run: sudo apt-get update && sudo apt-get install -y libmojolicious-perl libnumber-bytes-human-perl libxml-libxml-perl acl
       - name: Settings, sign-in, file manager, LXC, setup wizard and language tests

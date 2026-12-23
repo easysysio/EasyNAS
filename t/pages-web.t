@@ -110,7 +110,7 @@ EOF2
 chmod 0755, "$bin/fake";
 symlink("$bin/fake", "$bin/$_") for qw(btrfs mkfs.btrfs wipefs mount umount smartctl du systemd-run firstboot useradd usermod
   userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb tgt-setup-lun tgt-admin tgtadm pdbedit chattr zypper
-  addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent getfacl setfacl find ls uname id rpm dmidecode curl power.sh);
+  addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent getfacl setfacl find ls uname id rpm curl power.sh);
 
 # sudo: the real root helper, on the scratch root. Its complaints are kept.
 put("$bin/sudo", "#!/usr/bin/env perl\n" . <<"EOF" . <<'EOF2');
@@ -141,7 +141,7 @@ for my $f (Mojo::File->new("$root/lib")->list_tree->each) {
   my $s = slurp($f);
   next if $f !~ /\.pm$/;
   $s =~ s{/usr/bin/sudo}{$bin/sudo}g;
-  $s =~ s{/usr/(?:s?bin)/(getent|nmcli|systemctl|mariadb|uname|id|rpm|dmidecode|curl)\b}{$bin/$1}g;
+  $s =~ s{/usr/(?:s?bin)/(getent|nmcli|systemctl|mariadb|uname|id|rpm|curl)\b}{$bin/$1}g;
   $s =~ s{`ls /sys}{`$bin/ls /sys}g;
   $s =~ s{(["' ])/easynas/(addons|lang)"}{$1$root/$2"}g;
   $s =~ s{/easynas/lib/EasyNAS}{$home/lib/EasyNAS}g;

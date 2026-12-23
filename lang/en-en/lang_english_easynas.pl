@@ -26,6 +26,7 @@ $TEXT{'not_authorized'} = "You are not authorize to use this function";
 $TEXT{'edit'} = "Edit";
 $TEXT{'delete'} = "Delete";
 $TEXT{'about'} = "About";
+$TEXT{'nas_id'} = "NAS ID";
 $TEXT{'theme_dark'} = "Night mode";
 $TEXT{'theme_light'} = "Day mode";
 # The menu at the bottom of every page, the tabs of its pages (a page without

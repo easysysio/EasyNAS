@@ -61,6 +61,21 @@ seed_app_file() {   # <tmpdir> <name> [mode]
     chown easynas:easynas "$1/$2" && chmod "${3:-0644}" "$1/$2" && mv -fT "$1/$2" "${CONF_DIR}/$2"
 }
 
+# The NAS ID (docs/registration-design.md): random, made once on each NAS and
+# then kept, through updates and a factory reset. Never made while an image is
+# built, or every NAS would have the same. It is root's: the web interface
+# shows it, but cannot change it. (conf-perms.sh has just made sure of that.)
+nas_id() {
+    local f="${CONF_DIR}/nas.id" t
+    if [[ -f "$f" ]] && [[ ! -L "$f" ]] \
+       && [[ "$(cat "$f")" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then return 0; fi
+    t=$(mktemp -d "${CONF_DIR}/.seed.XXXXXX") || return 1
+    cat "${UUID_SOURCE:-/proc/sys/kernel/random/uuid}" > "$t/nas.id" && [[ -s "$t/nas.id" ]] \
+        && chmod 0644 "$t/nas.id" && mv -fT "$t/nas.id" "$f"
+    rm -rf "$t"
+}
+nas_id
+
 # SSL certificate (conflict #3): generate only if missing, so an OS upgrade
 # never regenerates the appliance's identity.
 if [[ ! -f ${CONF_DIR}/easynas.cert ]] || [[ -L ${CONF_DIR}/easynas.cert ]]; then

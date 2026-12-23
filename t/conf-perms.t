@@ -42,6 +42,7 @@ echo 'u:pw' > $conf/rsyncd/rsyncd.secrets; chmod 600 $conf/rsyncd/rsyncd.secrets
 echo 'client x {' > $conf/raddb/clients.conf; chmod 664 $conf/raddb/clients.conf
 echo m > $conf/raddb/mods-available/eap; ln -s ../mods-available/eap $conf/raddb/mods-enabled/eap
 echo 'media_dir=/mnt/a' > $conf/minidlna
+echo 'an-id' > $conf/nas.id
 echo 'admin:x' > $conf/admin.conf; chmod 600 $conf/admin.conf
 echo 'EASYNAS_PORT=1443' > $conf/easynas.conf
 echo '<stream/>' > $conf/easynas.updates; echo updating > $conf/update.status
@@ -55,7 +56,7 @@ is owner($conf), "root:$group", '/etc/easynas: root:easynas';
 is mode($conf), '1775', '...sticky, group-writable';
 is owner($log), "root:$group", '/var/log/easynas: root:easynas';
 is mode($log), '1775', '...sticky, group-writable';
-for my $p (qw(rsyncd rsyncd/rsyncd.conf rsyncd/rsyncd.secrets raddb raddb/clients.conf addons tgt minidlna)) {
+for my $p (qw(rsyncd rsyncd/rsyncd.conf rsyncd/rsyncd.secrets raddb raddb/clients.conf addons tgt minidlna nas.id)) {
   is owner("$conf/$p"), 'root:root', "$p: root's";
 }
 is mode("$conf/raddb/clients.conf"), '644', 'raddb/clients.conf: writable by root only';

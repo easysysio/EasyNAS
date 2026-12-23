@@ -91,8 +91,6 @@ sub easynas_info
  my $arc=`/usr/bin/uname -m`;
  my $version;
  my %easynas;
- my $uuid;
- my $serial;
  # Display the installed easynas package's version-release -- this always
  # includes the build number (the RPM release) and is accurate even if
  # /etc/ImageVersion is stale. Fall back to parsing /etc/ImageVersion
@@ -104,11 +102,12 @@ sub easynas_info
    (undef,$version)=split("-",$imageversion,2);
  }
  chomp($version);
- $uuid=`/usr/sbin/dmidecode | grep UUID`;
- (undef,$serial)=split(" ",$uuid);
+ # The NAS ID: firstboot.sh makes it (docs/registration-design.md).
+ my $nas_id='';
+ if (open(my $fh,'<',"$conf_dir/nas.id")) { $nas_id=<$fh> // ''; close $fh; chomp($nas_id); }
  $easynas{'version'}=$version;
  $easynas{'arc'}=$arc;
- $easynas{'serial'}=$serial;
+ $easynas{'nas_id'}=$nas_id;
  return(%easynas);
 }
 

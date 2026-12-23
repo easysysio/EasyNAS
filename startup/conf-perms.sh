@@ -38,7 +38,7 @@ MARK="$CONF_DIR/.root-owned"
 APP_FILES="admin.conf easynas.cert easynas.key easynas.conf easynas.lang session.secret wizard.done notice.agreed lxc-images notify.conf home.json background"
 APP_LOGS="easynas.log"
 ROOT_DIRS="addons rsyncd raddb tgt checks cloudbackup snapshots"
-ROOT_FILES="minidlna tftp pure-ftpd.conf jellyfin.conf download.conf"
+ROOT_FILES="nas.id minidlna tftp pure-ftpd.conf jellyfin.conf download.conf"
 ROOT_LOGS="update.log lxc.log balance.log jellyfin.log cloudbackup.log download.log"
 # Root's state from older releases, now in /run/easynas and addons/.
 OLD_STATE="addonq addonq.cur addonq.lock addonq.new addonq.drainlock update.status easynas.updates easynas.core easynas.core.new"

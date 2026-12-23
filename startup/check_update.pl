@@ -49,8 +49,9 @@ my $ip=`curl -s --connect-timeout 5 --max-time 10 https://ifconfig.io/ip`;
 chop($ip);
 my $arc=`/usr/bin/uname -m`;
 chop($arc);
-my $serial=`/usr/sbin/dmidecode -s system-uuid 2>/dev/null`;
-chomp($serial);
+# The NAS ID (firstboot.sh makes it). Only an ID gets into the command below.
+my ($serial)=`/usr/bin/cat /etc/easynas/nas.id 2>/dev/null` =~ /^([0-9a-f-]{36})$/;
+$serial //= "";
 `curl -s --connect-timeout 5 --max-time 10 https://repo.easysys.io/api/stats.pl -H "Content-Type: application/x-www-form-urlencoded" -d "arc=$arc&ver=$version&ip=$ip&serial=$serial"`;
 
 ####### Refresh Repo #######

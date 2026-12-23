@@ -36,7 +36,6 @@ Requires:       rsync
 Requires:       NetworkManager
 # Which Wi-Fi channels a country allows (NetworkManager brings the rest)
 Requires:       wireless-regdb
-Requires:       dmidecode
 # The Plex add-on was dropped (its plexmediaserver dependency is in no
 # repository the appliance uses). Updating EasyNAS uninstalls it.
 Obsoletes:      easynas-mm-plex < 1.99-5

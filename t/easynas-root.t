@@ -1616,7 +1616,7 @@ unlink "$r/etc/shadow";
 # firstboot makes the files again; the fake records that it ran and what was gone by then.
 put("$d/bin/firstboot", "#!/bin/sh\necho \"firstboot\" >> $d/calls\nfor f in admin.conf easynas.cert easynas.conf; do [ -e $r/etc/easynas/\$f ] && echo \"still-there \$f\" >> $d/calls; done\n[ -e $d/fail-firstboot ] && exit 4\nexit 0\n");
 chmod 0755, "$d/bin/firstboot";
-sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret notify.conf home.json background easynas.other);
+sub seed_conf { mkdir "$r/etc/easynas"; put("$r/etc/easynas/$_", "x\n") for qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret notify.conf home.json background easynas.other nas.id);
   mkdir $_ for "$r/var", "$r/var/lib", "$r/var/lib/easynas", "$r/var/lib/easynas/notices";
   put("$r/var/lib/easynas/notices/1800000000-a.notice", "time=1\n"); put("$r/var/lib/easynas/notify.state", "updates=1\n") }
 sub left_in_conf { opendir(my $dh, "$r/etc/easynas") or return ''; join ' ', sort grep { !/^\./ } readdir $dh }
@@ -1658,6 +1658,7 @@ ok !-e "$r/var/lib/easynas/notices/1800000000-a.notice", '...the bell\'s alerts 
 ok !-e "$r/var/lib/easynas/notify.state", '...and what notify.pl last saw';
 ok -d "$r/var/lib/easynas/notices", '...its directory kept';
 like left_in_conf(), qr/\beasynas\.other\b/, '...others stay';
+like left_in_conf(), qr/\bnas\.id\b/, '...and the NAS keeps its ID';
 like $calls, qr/^firstboot$/m, '...first-boot setup makes them again';
 unlike $calls, qr/still-there/, '...after they were removed';
 like $calls, qr/^disable --now smb\.service$/m, '...add-on services are turned off';

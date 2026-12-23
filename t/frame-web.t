@@ -36,6 +36,11 @@ put($tmp->child('easynas.pm'), $pm);
 unshift @INC, "$tmp";
 require easynas;
 my ($updates, %info) = (0, version => '9.9-1', arc => 'x86_64');
+# The NAS ID, as the real easynas_info() reads it (firstboot.sh makes the file).
+my $id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+is { easynas::easynas_info() }->{nas_id}, '', 'no NAS ID yet: empty';
+put("$conf/nas.id", "$id\n");
+is { easynas::easynas_info() }->{nas_id}, $id, 'the NAS ID, from its file';
 *easynas::easynas_info     = sub { %info };
 *easynas::update_progress  = sub { { state => '' } };
 *easynas::get_update_count = sub { $updates };
@@ -118,6 +123,9 @@ $t->get_ok('/addons')->text_is('#dock-system .badge', '3', 'updates waiting: the
 # ---- the account
 $t->element_exists("#account a[href=\"$_\"]", "the account's menu: $_") for qw(/profile /wizard /addons /logout);
 $t->element_exists("#account a[data-target=\"#$_\"]")->element_exists(".modal#$_", "...and the $_ box") for qw(about restart shutdown);
+$t->element_exists_not('#nas-id', 'About: no line for an ID that is not there');
+$info{nas_id} = $id;
+$t->get_ok('/')->text_is('#about #nas-id samp' => $id, 'About shows the NAS ID');
 
 # ---- the styles and scripts are all there, and marked so an update is seen
 my $dom = $t->tx->res->dom;

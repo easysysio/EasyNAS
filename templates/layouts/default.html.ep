@@ -277,6 +277,9 @@
 	 <BR>
 	 <h3><center><%= ($TEXT->{'version'}) %> <%= $easynas{'version'} %></center></h3>
 	 <h4><center><%= ($TEXT->{'running'}) %> <%= ($easynas{'arc'}) %></center></h4>
+% if ($easynas{'nas_id'}) {
+	 <p id="nas-id" class="text-center"><%= ($TEXT->{'nas_id'}) %>: <samp><%= $easynas{'nas_id'} %></samp></p>
+% }
  	 <br> <center>Copyright &copy; 2013-2026</center>
 	 <h4><center><a href="<%= ($TEXT->{'easynas_url'}) %>" target="_blank" rel="noopener noreferrer"><%= ($TEXT->{'easynas_url'}) %></a></center></h4>
        </div>
