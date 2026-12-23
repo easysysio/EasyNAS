@@ -98,7 +98,9 @@ sub view ($self) {
   # Category = the package group code (fs/mm/srv/stg); the template maps it
   # to a friendly label (File Sharing / Multimedia / Service / Storage).
   my $cat = $group;
-  my $tile={ pkg=>$package, name=>$name, icon=>$icon, flag=>$flag, cat=>$cat,
+  # Shown by the package's name, or by a better one (addons_name_* in the main
+  # catalog, as the about_* texts, so it is there before the add-on is).
+  my $tile={ pkg=>$package, name=>($TEXT{"addons_name_$name"} // $name), icon=>$icon, flag=>$flag, cat=>$cat,
              version=>$ver, desc=>$desc, installed=>$installed,
              program=>($info->{program}//""), newver=>($upd{$package}//"") };
   # Installed with an update -> Updates section; otherwise (installed-current or

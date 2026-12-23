@@ -33,6 +33,7 @@ sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if
 sub get_update_file { '$stub/none' }
 sub get_addon_info { return { name => \$_[0], program => 'addons', description => 'addons', icon => 'fa-x' } }
 sub addons_info    { ('easynas-fs-samba' => ['samba', 'fs', 'Samba', 'up-to-date', '1'], 'easynas-fs-nfs' => ['nfs', 'fs', 'NFS', '', '1'],
+                       'easynas-srv-lxc' => ['lxc', 'srv', 'Virtualization addon for EasyNAS', '', '1'],
                        'easynas-lang-german' => ['german', 'lang', 'German Language for EasyNAS', '', '1']) }
 EOF2
 $UPDATE_RUN = $INC{'easynas.pm'} =~ s/easynas\.pm$/run/r;
@@ -116,9 +117,12 @@ is_deeply $q, { easynas => 'done', 'easynas-fs-samba' => 'failed', 'easynas-fs-n
 # only and EasyNAS obsoletes them: not offered.
 $t->get_ok('/addons')->status_is(200)->element_exists('[data-pkg="easynas-fs-nfs"], #cat-fs', 'the add-ons are listed')
   ->content_unlike(qr/easynas-lang-german|German Language/, 'no language pack')->element_exists_not('#cat-lang', 'nor a Languages section');
+$t->text_is('#cat-srv .easynas-tiles b', 'Virtualization', 'LXC goes by the name people know, installed or not')
+  ->element_exists('#cat-srv .addon-info[data-name="Virtualization"]', '...in its details too')
+  ->element_exists('#cat-srv a[href="?action=install_addon&package=easynas-srv-lxc"]', '...and is the same package');
 $t->get_ok('/addons')->status_is(200)
   ->element_exists('.addon-q[data-pkg="easynas-fs-nfs"][data-state=installing]', 'a badge on the one being installed')
-  ->element_exists_not('a[href*="install_addon"]', '...and no Install button')
+  ->element_exists_not('a[href="?action=install_addon&package=easynas-fs-nfs"]', '...and no Install button')
   ->element_exists_not('.addon-q[data-pkg="easynas-fs-samba"]', 'none on a finished one');
 is_deeply $t->tx->res->dom->find('#addon-q-looks .addon-q')->map(attr => 'data-state')->to_array, [qw(done failed installing updating waiting)], 'what a badge can become';
 is $t->tx->res->dom->at('#upd-bar')->attr('aria-valuenow'), 66, 'the bar starts where the update is, not at 3%';
