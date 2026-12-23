@@ -935,6 +935,17 @@ sub get_menu
 }
 
 
+######### user_pages #########
+# The pages a NAS user (not an administrator) has in their menu: those of the
+# add-ons open to them (<access>user</access>).
+sub user_pages
+{
+ my %addons = get_addons();
+ return map { { name => $_->{description}, icon => $_->{icon}, program => $_->{program} } }
+        sort { $a->{name} cmp $b->{name} }
+        grep { ($_->{access} // '') eq 'user' && ($_->{enable} // '') ne 'false' && ($_->{program} // '') ne '' } values %addons;
+}
+
 ######### asset_url ###########
 # The address of one of EasyNAS's own stylesheets or scripts, marked with the
 # file's date and size, so a browser fetches it again after an update.

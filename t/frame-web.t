@@ -125,6 +125,27 @@ for my $u (@{ $dom->find('link[href]')->map(attr => 'href')->to_array }, @{ $dom
   $t->get_ok($u)->status_is(200) unless ref app->static->file(substr($u =~ s/\?.*//r, 1));
 }
 
+# ---- a NAS user's frame: the same look, with only what is theirs
+put($tmp->child('mine.html.ep'), "% layout 'user';\n<p id=\"mine\">the page</p>\n");
+app->routes->get('/as-user/:which' => sub ($c) {
+  my ($a) = grep { $_->{program} eq $c->stash('which') } values %all;
+  $c->render(template => 'mine', TEXT => { easynas::get_lang_text('easynas') }, addon => $a, username => 'bob', home => '/files');
+});
+# (that catch-all above comes first: the new route goes in front of it)
+unshift @{ app->routes->children }, pop @{ app->routes->children };
+for my $which (qw(files profile)) {
+  $t->get_ok("/as-user/$which")->status_is(200)->element_exists('body.easynas-frame > header.top')->element_exists('main.window #mine');
+  my $d = $t->tx->res->dom;
+  is $d->find('#dock a')->map(attr => 'href')->join(' '), '/files', "$which: the menu has only the pages open to them";
+  is $d->find('#account a[href^="/"]')->map(attr => 'href')->join(' '), '/profile /logout', '...the user icon their profile and the way out';
+  is $d->at('#account .dropdown-header')->text, 'bob', '...and their name';
+  my %to = map { ($_->attr('href') =~ s/\?.*//r) => 1 } @{ $d->find('body a[href^="/"]')->to_array };
+  is_deeply [sort keys %to], [qw(/files /logout /profile)], '...no link to anything of the administration';
+  ok !$d->at('#find, #bell, #restart, #shutdown, #notice, .group'), '...nor its search, bell, restart or groups';
+}
+$t->element_exists('#window-close[href="/files"]', 'the profile closes back to their first page');
+$t->get_ok('/as-user/files')->element_exists_not('#window-close', '...which has nothing to close to')->element_exists('#dock a[aria-current=page][href="/files"]');
+
 # ---- a group with nothing installed isn't in the menu
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin);
 utime 1, 1, "$addons";

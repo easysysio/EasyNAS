@@ -255,14 +255,6 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
 .sign-in .btn-success:hover, .sign-in .btn-success:focus { background: var(--btn2); border-color: var(--btn2); }
 .sign-in .alert { max-width: 420px; width: 100%; }
 
-/* ---- a NAS user's frame (layouts/user.html.ep) */
-.user-frame { padding: 88px 14px 24px; }
-.user-frame .navbar-inverse { background: var(--card); border: 0; border-bottom: 1px solid var(--line2); padding: 6px 0; }
-.user-frame .navbar-inverse .navbar-brand, .user-frame .navbar-inverse .navbar-brand:hover { color: var(--ink); font-weight: 700; }
-.user-frame .navbar-inverse .navbar-text { color: var(--mut); }
-.user-frame .navbar-text a { color: var(--ink); }
-.user-frame .navbar-text a:hover { color: var(--acc); text-decoration: none; }
-.user-frame .top-logo .fa-circle-check { background: var(--card); box-shadow: 0 0 0 1.5px var(--card); }
 
 @media (max-width: 991px) { .widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* ---- a phone */
@@ -292,6 +284,7 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
   .window-top h1 { font-size: 23px; }
   .pages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px 16px; padding: 3px 14px; }
   .pages a { flex: none; }
+  .table-responsive { border-color: var(--line); }
   .window .panel-body, .home .panel-body, .home .panel-heading { overflow-x: auto; }
   .dock { left: 0; right: 0; bottom: 0; transform: none; max-width: none; justify-content: space-between; gap: 0;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 18px 18px 0 0; }

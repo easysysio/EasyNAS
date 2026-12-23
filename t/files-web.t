@@ -37,6 +37,7 @@ sub get_lang_text  {
 sub write_log      { push \@LOG, [\@_] }
 sub get_mount_dir  { '$vols' }
 sub asset_url      { \$_[1] }
+sub user_pages     { { name => 'files', icon => 'fa-folder-open', program => 'files' } }
 1;
 EOF
 mkdir "$stub/layouts";
@@ -83,7 +84,8 @@ sub security_headers ($what) {
   is $h->header('X-Content-Type-Options'), 'nosniff', "$what: nosniff";
 }
 
-# ---- a NAS user's page: the core's bare frame, with their profile a click away
+# ---- a NAS user's page: the core's frame for them, their profile and the way
+# out under the user icon
 {
   no warnings 'redefine';
   # bob isn't an account on the test machine; the page needs only who it is.
@@ -91,11 +93,12 @@ sub security_headers ($what) {
   my $tu = Test::Mojo->new;
   $tu->get_ok('/signin_user');
   $tu->get_ok('/files')->status_is(200)
-     ->element_exists('nav.navbar a.navbar-brand[href="/files"]', 'the frame, its title leading back to the files')
-     ->element_exists('nav a[href="/profile"]', 'the user name links to their profile')
-     ->element_exists('nav a[href="/logout"]')
-     ->text_like('nav a[href="/profile"]' => qr/bob/)
-     ->element_exists_not('#side-menu', 'nothing of the administration interface');
+     ->element_exists('header a.top-brand[href="/files"]', 'the frame, its title leading back to the files')
+     ->text_is('#account .dropdown-header' => 'bob', 'under the user icon: who it is')
+     ->element_exists('#account a[href="/profile"]', '...their profile')
+     ->element_exists('#account a[href="/logout"]', '...and the way out')
+     ->element_exists('#dock a[href="/files"][aria-current=page]', 'their menu')
+     ->element_exists_not('#window-close', 'their first page: nothing to go back to');
 }
 
 # ---- download

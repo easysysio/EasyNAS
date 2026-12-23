@@ -1,14 +1,18 @@
 % # The frame a NAS user gets around the pages open to them (the file manager,
-% # their profile): a title bar with the page, their name (a link to their
-% # profile) and a sign-out link, and nothing of the administration interface.
+% # their profile): the look of the administrator's (default.html.ep), with
+% # only what is theirs: their pages in the menu at the bottom, their profile
+% # and the way out under the user icon. Nothing of the administration.
 % # Pages stash "home" (where the EasyNAS title leads) and "username".
+% my $program = $addon->{'program'} // '';
+% my $title = $TEXT->{$addon->{'description'} // ''} || 'EasyNAS';
+% my $start = stash('home') // '/';
 <!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="utf-8">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>EasyNAS - <%= $TEXT->{$addon->{'description'}} %></title>
+        <title><%= $title %> - EasyNAS</title>
         <link href="/css/bootstrap.min.css" rel="stylesheet">
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
@@ -18,23 +22,41 @@
         <link href="<%= easynas::asset_url($self, '/css/easynas-dark.css') %>" rel="stylesheet">
         <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
     </head>
-    <body class="user-frame">
-        <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
-            <div class="container-fluid">
-                <div class="navbar-header">
-                    <a class="navbar-brand" href="<%= stash('home') // '/' %>"><span aria-hidden="true" class="top-logo"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check"></i></span>EasyNAS</a>
-                    <p class="navbar-text"><i class="fa <%= $addon->{'icon'} %>"></i> <%= $TEXT->{$addon->{'description'}} %></p>
+    <body class="easynas-frame">
+        <a class="skip-link" href="#page"><%= ($TEXT->{'menu_skip'} || 'Skip to the page') %></a>
+
+        <header class="top">
+            <a class="top-brand" href="<%= $start %>"><span aria-hidden="true" class="top-logo"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check"></i></span>EasyNAS</a>
+            <div class="top-buttons">
+                <a class="top-button" href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a>
+                <div class="dropdown" id="account">
+                    <a class="top-button dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" href="#" title="<%= ($TEXT->{'menu_my_account'} || 'Your account') %>" aria-label="<%= ($TEXT->{'menu_my_account'} || 'Your account') %>"><i class="fa fa-user fa-fw"></i></a>
+                    <ul class="dropdown-menu dropdown-menu-right">
+                        <li class="dropdown-header"><%= $username %></li>
+                        <li><a href="/profile"><i class="fa fa-user fa-fw"></i> <%= ($TEXT->{'user_profile'} || 'User Profile') %></a></li>
+                        <li class="divider"></li>
+                        <li><a href="/logout"><i class="fa fa-right-from-bracket fa-fw"></i> <%= ($TEXT->{'logout'} || 'Log out') %></a></li>
+                    </ul>
                 </div>
-                <p class="navbar-text navbar-right" style="margin-right:15px">
-                    <a href="/profile" title="<%= $TEXT->{'user_profile'} || 'User Profile' %>"><i class="fa fa-user fa-fw"></i> <%= $username %></a>
-                    &nbsp;&nbsp;<a href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a>
-                    &nbsp;&nbsp;<a href="/logout"><i class="fa fa-right-from-bracket fa-fw"></i> <%= $TEXT->{'sign_out'} || 'Sign out' %></a>
-                </p>
             </div>
-        </nav>
-        <div class="container-fluid">
+        </header>
+
+        <main id="page" class="window" tabindex="-1">
+            <div class="window-top">
+                <h1><a href="/<%= $program %>"><%= $title %></a></h1>
+% if ("/$program" ne $start) {
+                <a class="top-button" id="window-close" href="<%= $start %>" title="<%= ($TEXT->{'menu_back'} || 'Back') %>" aria-label="<%= ($TEXT->{'menu_back'} || 'Back') %>"><i class="fa fa-xmark fa-fw"></i></a>
+% }
+            </div>
             <%= content %>
-        </div>
+        </main>
+
+        <nav class="dock" id="dock" aria-label="<%= ($TEXT->{'menu_main'} || 'Main menu') %>">
+% for my $p (easynas::user_pages()) {
+            <a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><i class="fa <%= $p->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"tab_$p->{program}"} || $TEXT->{$p->{name}} || $p->{name} %></span></a>
+% }
+        </nav>
+
         <script src="/js/jquery.min.js"></script>
         <script src="/js/bootstrap.min.js"></script>
         <script src="<%= easynas::asset_url($self, '/js/easynas-theme.js') %>"></script>
