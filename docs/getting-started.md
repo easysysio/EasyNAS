@@ -78,3 +78,4 @@ The attached display always shows the admin menu:
 | 8 | Shutdown |
 | 9 | Root shell (asks for the root password; set it with option 10) |
 | 10 | Set (or change) the root password |
+| 11 | [Connect to Wi-Fi](administration.md#wi-fi) (from EasyNAS 2.3.2) |

@@ -30,7 +30,15 @@ sub get_addon_info     { return { name => \$_[0], program => \$_[0], service => 
 sub get_lang_text      { our %TEXT; if (!%TEXT) { do '$root/lang/en-en/lang_english_easynas.pl' } return %TEXT }
 sub get_service_status { 1 }
 sub networks_info      { %NET }
-sub root_do            { push \@DID, [\@_]; return (1, '') }
+sub root_do            { push \@DID, [\@_]; note_it('', \@_); return \$_[0] eq 'wifi' ? \@ANSWER : (1, '') }
+# These run in a process of their own, so what they were asked goes to a file.
+our \@ANSWER = (1, '');
+our \$STATUS = 0;
+sub note_it            { open(my \$fh, '>>', '$stub/asked') or die; print \$fh join('|', map { s/\\n/\\\\n/gr } \@_), "\\n"; close \$fh }
+sub root_feed_status   { note_it(\@_); return (\$STATUS ? 0 : 1, \$STATUS, \$STATUS ? 'Error: no' : '') }
+sub text_of            { require Encode; my \$t = Encode::decode('UTF-8', \$_[0]); \$t =~ s/[\\x00-\\x1f]/?/g; return \$t }
+sub write_log          { push \@LOG, join ' ', \@_ }
+our \@LOG;
 for my \$n (\@EXPORT) { no strict 'refs'; *{\$n} = sub { return } unless defined &{\$n} }
 1;
 EOF2
@@ -91,5 +99,70 @@ $t->post_ok('/network' => form => {action => 'save', interface => 'eth0', networ
 $t->post_ok('/network' => form => {action => 'save', interface => 'eth0', network => 'auto'})->status_is(200);
 is_deeply \@easynas::DID, [[qw(net eth0 manual 192.168.1.50 24 192.168.1.1 192.168.1.1 -)], [qw(net eth0 auto)]],
   'static and DHCP, as the root helper takes them';
+
+# ---- Wi-Fi ----
+my $asked = sub { my $f = "$stub/asked"; open(my $fh, '<', $f) or return ''; local $/; my $s = <$fh>; close $fh; unlink $f; return $s };
+$asked->();
+$t->get_ok('/network?action=editmenu&interface=eth0')->element_exists_not('#wifi-list', 'a cable has no Wi-Fi part');
+$easynas::NET{wlan0} = ['wlan0', 'wifi', '(disconnected)', '', '', '', '', '', '', '', '', undef];
+$t->get_ok('/network')->status_is(200)->content_like(qr/Choose a network/, 'a wireless card on no network');
+$t->get_ok('/network?action=editmenu&interface=wlan0')->status_is(200)
+  ->element_exists('#wifi-list', 'its page has the networks')
+  ->element_exists_not('#networkedit', '...and no address yet')->element_exists_not('#wifi-forget', '...nor one to forget');
+{
+  my $page = $t->tx->res->dom;
+  my $script = $page->find('script')->map('all_text')->join("\n")->to_string;
+  my %ids = map { $_ => 1 } $script =~ /\bel\('([^']+)'\)/g;
+  ok keys %ids > 15, 'the script\'s elements found';
+  delete $ids{'wifi-forget'};
+  is_deeply [grep { !$page->at("#$_") } sort keys %ids], [], '...and every one is on the page';
+}
+$easynas::NET{wlan0}[2] = '(connected)';
+@{$easynas::NET{wlan0}}[4, 5, 10, 11] = ('10.0.0.9', 24, 'auto', "Caf\x{e9} <b>");
+$t->get_ok('/network')->content_like(qr/Caf\x{e9} &lt;b&gt;/, 'the network it is on, as text');
+$t->get_ok('/network?action=editmenu&interface=wlan0')->text_is('#wifi-current' => "Caf\x{e9} <b>")
+  ->element_exists('#networkedit', '...its address can be set')->element_exists('#wifi-forget');
+
+my $hex = unpack 'H*', "Caf\xc3\xa9";
+@easynas::ANSWER = (1, "*\t80\twpa\t$hex\t5\n-\t40\topen\t41\t2.4\n-\tx\n");
+$t->get_ok('/network?action=status&interface=wlan0')->status_is(200)->json_is('/ok' => 1)
+  ->json_is('/networks/0' => {ssid => $hex, name => "Caf\x{e9}", signal => 80, security => 'wpa', ghz => 5, used => 1})
+  ->json_is('/networks/1/name' => 'A')->json_hasnt('/networks/2');
+is $asked->(), "|wifi|list|wlan0\n", '...as the root helper lists them';
+@easynas::ANSWER = (0, 'no');
+$t->get_ok('/network?action=status&interface=wlan0')->json_is('/ok' => 0, 'not listed: says so');
+$asked->();
+
+@easynas::ANSWER = (1, '');
+@easynas::LOG = ();
+$t->post_ok('/network' => form => {action => 'wifi', interface => 'wlan0', ssid => $hex, security => 'wpa', password => 'secret word'})
+  ->status_is(200)->text_like('.alert-success' => qr/Connected to Caf\x{e9}/);
+is $asked->(), "secret word|wifi|connect|wlan0|$hex|wpa\n", '...the password apart from the command';
+unlike join("\n", @easynas::LOG), qr/secret/, '...and not in the log';
+$t->post_ok('/network' => form => {action => 'wifi', interface => 'wlan0', hidden => 1, ssid => '41', name => "Caf\x{e9}", security => 'open'})->status_is(200);
+is $asked->(), "|wifi|connect|wlan0|$hex|open|hidden\n", 'a hidden network, by its name';
+for ([2, qr/8 to 63/], [3, qr/not right/], [4, qr/not found/], [1, qr/could not connect/]) {
+  local $easynas::STATUS = $_->[0];
+  $t->post_ok('/network' => form => {action => 'wifi', interface => 'wlan0', ssid => $hex, security => 'wpa', password => 'secretword'})
+    ->text_like('.alert-danger' => $_->[1], "status $_->[0]: what went wrong")->content_unlike(qr/secretword/);
+}
+$asked->();
+for my $bad ({ssid => 'zz'}, {ssid => ''}, {ssid => '41' x 33}, {hidden => 1, name => ''}, {ssid => '41', password => ''}, {ssid => '41', password => "p\x{e4}ssword"}) {
+  $t->post_ok('/network' => form => {action => 'wifi', interface => 'wlan0', security => 'wpa', password => 'secretword', %$bad})->element_exists('.alert-danger');
+}
+is $asked->(), '', '...refused before the root helper';
+$t->post_ok('/network' => form => {action => 'forget', interface => 'wlan0'})->element_exists('.alert-success');
+is $asked->(), "|wifi|forget|wlan0\n", 'forget';
+
+# ---- text_of, the real one: names are anyone's ----
+{
+  open(my $fh, '<:encoding(UTF-8)', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
+  my ($code) = do { local $/; <$fh> } =~ /^(sub text_of\n.*?^\})/ms or die 'no text_of';
+  eval "package RealText; no strict; $code; 1" or die $@;
+  is RealText::text_of("Caf\xc3\xa9"), "Caf\x{e9}", 'UTF-8';
+  is RealText::text_of("Caf\xe9"), "Caf\x{e9}", '...or Latin-1';
+  is RealText::text_of("a\e[2Jb\n"), 'a?[2Jb?', '...no control characters';
+  is RealText::text_of("a\xe2\x80\xaeb"), 'a?b', '...nor ones that turn the line around';
+}
 
 done_testing;

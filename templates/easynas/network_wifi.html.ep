@@ -1,0 +1,160 @@
+%# The Wi-Fi network of a wireless card: which one it is on, the ones in reach,
+%# and joining one. Used by network_edit.
+<div class="row">
+ <div class="col-lg-6">
+  <div class="panel panel-default">
+   <div class="panel-heading">
+    <label><i class="fa fa-wifi"></i> <%= $TEXT->{'wifi_network'} %> (<%= $interface %>)</label>
+   </div>
+   <div class="panel-body">
+    %if ($ssid ne '') {
+    <form method="post" action="/network" id="wifi-forget" data-sure="<%= $TEXT->{$here ne '' ? 'wifi_forget_here' : 'wifi_forget_sure'} %>">
+     <input type="hidden" name="action" value="forget">
+     <input type="hidden" name="interface" value="<%= $interface %>">
+     <p><%= $TEXT->{'wifi_connected'} %> <b id="wifi-current"><%= $ssid %></b>
+     <button type="submit" class="btn btn-default btn-sm"><%= $TEXT->{'wifi_forget'} %></button></p>
+    </form>
+    %}
+    <p class="text-muted"><%= $TEXT->{'wifi_cable'} %></p>
+
+    <div class="alert alert-info" id="wifi-joining" hidden>
+     <i class="fa fa-spinner fa-spin"></i> <%= $TEXT->{'wifi_joining'} %>
+     <span id="wifi-lost" hidden><BR><%= $TEXT->{'wifi_lost'} %></span>
+    </div>
+
+    <div id="wifi-choose" data-interface="<%= $interface %>" data-secured="<%= $TEXT->{'wifi_secured'} %>"
+         data-open="<%= $TEXT->{'wifi_open'} %>" data-unsupported="<%= $TEXT->{'wifi_unsupported'} %>"
+         data-connect="<%= $TEXT->{'wifi_connect'} %>" data-change="<%= $TEXT->{'wifi_change'} %>">
+     <p id="wifi-searching"><i class="fa fa-spinner fa-spin"></i> <%= $TEXT->{'wifi_searching'} %></p>
+     <p id="wifi-none" hidden><%= $TEXT->{'wifi_none'} %></p>
+     <p id="wifi-error" class="text-danger" hidden><%= $TEXT->{'wifi_list_failed'} %></p>
+     <table class="table"><tbody id="wifi-list"></tbody></table>
+     <button type="button" class="btn btn-default" id="wifi-again"><%= $TEXT->{'wifi_again'} %></button>
+     <button type="button" class="btn btn-default" id="wifi-other"><%= $TEXT->{'wifi_other'} %></button>
+    </div>
+
+    <form method="post" action="/network" id="wifi-form" autocomplete="off" hidden>
+     <input type="hidden" name="action" value="wifi">
+     <input type="hidden" name="interface" value="<%= $interface %>">
+     <input type="hidden" name="ssid" id="wifi-ssid">
+     <input type="hidden" name="hidden" id="wifi-hidden" value="0">
+     <BR>
+     <p id="wifi-to"><%= $TEXT->{'wifi_connect_to'} %> <b id="wifi-to-name"></b></p>
+     <div id="wifi-by-name" hidden>
+      <div class="form-group">
+       <label for="wifi-name"><%= $TEXT->{'wifi_name'} %></label>
+       <input class="form-control" name="name" id="wifi-name" maxlength="32">
+      </div>
+     </div>
+     <div class="form-group" id="wifi-security-row" hidden>
+      <label for="wifi-security"><%= $TEXT->{'wifi_security'} %></label>
+      <select class="form-control" name="security" id="wifi-security">
+       <option value="wpa"><%= $TEXT->{'wifi_secured'} %> (WPA2/WPA3)</option>
+       <option value="sae"><%= $TEXT->{'wifi_secured'} %> (WPA3)</option>
+       <option value="open"><%= $TEXT->{'wifi_open'} %></option>
+       <option value="owe"><%= $TEXT->{'wifi_open'} %> (OWE)</option>
+      </select>
+     </div>
+     <div class="form-group" id="wifi-password-row">
+      <label for="wifi-password"><%= $TEXT->{'wifi_password'} %></label>
+      <input class="form-control" type="password" name="password" id="wifi-password" maxlength="128" autocomplete="new-password">
+      <label class="checkbox-inline"><input type="checkbox" id="wifi-show"> <%= $TEXT->{'wifi_show'} %></label>
+     </div>
+     <p class="text-muted"><%= $TEXT->{'wifi_by_dhcp'} %></p>
+     <button type="submit" class="btn btn-primary"><%= $TEXT->{'wifi_connect'} %></button>
+     <button type="button" class="btn btn-default" id="wifi-cancel"><%= $TEXT->{'wifi_cancel'} %></button>
+    </form>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+(() => {
+ const el = (id) => document.getElementById(id);
+ const choose = el('wifi-choose'), form = el('wifi-form'), list = el('wifi-list');
+ const security = el('wifi-security'), password = el('wifi-password');
+
+ // A network's name is whatever its owner typed: it only ever goes in as text.
+ const needs = () => security.value === 'wpa' || security.value === 'sae';
+ const fields = () => { el('wifi-password-row').hidden = !needs(); password.required = needs(); };
+
+ const open = (network) => {
+  el('wifi-hidden').value = network ? '0' : '1';
+  el('wifi-ssid').value = network ? network.ssid : '';
+  el('wifi-to-name').textContent = network ? network.name : '';
+  el('wifi-to').hidden = !network;
+  el('wifi-by-name').hidden = el('wifi-security-row').hidden = !!network;
+  el('wifi-name').required = !network;
+  security.value = network ? network.security : 'wpa';
+  password.value = '';
+  fields();
+  choose.hidden = true;
+  form.hidden = false;
+  (network ? (needs() ? password : form.querySelector('[type=submit]')) : el('wifi-name')).focus();
+ };
+
+ const search = () => {
+  list.textContent = '';
+  el('wifi-none').hidden = el('wifi-error').hidden = true;
+  el('wifi-searching').hidden = false;
+  el('wifi-again').disabled = true;
+  fetch('/network?action=status&interface=' + encodeURIComponent(choose.dataset.interface))
+   .then((r) => r.json()).then((answer) => {
+    if (!answer.ok) throw new Error('not listed');
+    el('wifi-none').hidden = answer.networks.length > 0;
+    for (const network of answer.networks) {
+     const row = list.insertRow();
+     const can = ['open', 'owe', 'wpa', 'sae'].includes(network.security);
+     const free = network.security === 'open' || network.security === 'owe';
+     // The details go under the name, so the button fits on a phone.
+     const name = document.createElement(network.used ? 'b' : 'span');
+     name.textContent = network.name;
+     const about = document.createElement('div');
+     about.className = 'text-muted small';
+     about.textContent = [network.signal + '%', network.ghz + ' GHz',
+      can ? choose.dataset[free ? 'open' : 'secured'] : choose.dataset.unsupported].join(' \u00b7 ');
+     const first = row.insertCell();
+     first.style.overflowWrap = 'anywhere';
+     first.append(name, about);
+     const last = row.insertCell();
+     last.className = 'text-right';
+     if (!can) continue;
+     const button = document.createElement('button');
+     button.type = 'button';
+     button.className = 'btn btn-default btn-sm';
+     button.textContent = choose.dataset[network.used ? 'change' : 'connect'];
+     button.addEventListener('click', () => open(network));
+     last.append(button);
+    }
+   }).catch(() => { el('wifi-error').hidden = false; })
+   .finally(() => { el('wifi-searching').hidden = true; el('wifi-again').disabled = false; });
+ };
+
+ el('wifi-again').addEventListener('click', search);
+ el('wifi-other').addEventListener('click', () => open(null));
+ el('wifi-cancel').addEventListener('click', () => { form.hidden = true; choose.hidden = false; });
+ el('wifi-show').addEventListener('change', (event) => { password.type = event.target.checked ? 'text' : 'password'; });
+ security.addEventListener('change', fields);
+
+ // Joining takes up to a minute, and may take away the address this page came
+ // from: then no answer comes, and the page says where to look.
+ form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const body = new URLSearchParams(new FormData(form));
+  form.hidden = true;
+  el('wifi-joining').hidden = false;
+  const lost = setTimeout(() => { el('wifi-lost').hidden = false; }, 30000);
+  fetch('/network', {method: 'POST', body: body}).then((r) => r.text()).then((html) => {
+   clearTimeout(lost);
+   document.open();
+   document.write(html);
+   document.close();
+  }).catch(() => { el('wifi-lost').hidden = false; });
+ });
+
+ const forget = el('wifi-forget');
+ if (forget) forget.addEventListener('submit', (event) => { if (!confirm(forget.dataset.sure)) event.preventDefault(); });
+ search();
+})();
+</script>

@@ -108,6 +108,12 @@
 #
 #   easynas-root net <interface> auto
 #   easynas-root net <interface> manual <address> <prefix> <gateway> <dns> <dns>
+#   easynas-root wifi list|forget <interface>
+#   easynas-root wifi connect <interface> <name in hex> open|owe|wpa|sae [hidden]   (password on stdin)
+#       A wireless card's network: the ones it hears ("<*|-> <signal %>
+#       <security> <name in hex> <GHz>", by tabs, strongest first), joining
+#       one (in place of the one it had, once it works; exit status 3 for a
+#       wrong password, 4 when the network isn't there), and forgetting it.
 #   easynas-root nfs reexport
 #   easynas-root mysql databases|create <db>|drop <db>|root-password
 #   easynas-root iscsi create|create-nocow <fs> <volume>|- <name> <size> <target> [<initiator>]
@@ -1399,6 +1405,8 @@ sub connection_of {
   return undef;
 }
 sub ipv4 { my ($a) = @_; return defined $a && $a =~ /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/ && !grep { $_ > 255 } ($1, $2, $3, $4) }
+sub wireless { my ($if) = @_; return -e "$PREFIX/sys/class/net/$if/phy80211" || -e "$PREFIX/sys/class/net/$if/wireless" ? 1 : 0 }
+
 sub net_cmd {
   my ($if, $how, @a) = @_;
   refuse("usage: net <interface> auto|manual ...") unless defined $how && !grep { !defined } @a;
@@ -1408,6 +1416,7 @@ sub net_cmd {
   my $connection = sub {
     my $uuid = connection_of($if);
     return $uuid if defined $uuid;
+    if (wireless($if)) { print STDERR "easynas-root: $if is on no Wi-Fi network yet\n"; exit 1 }
     run(bin('nmcli'), 'con', 'add', 'type', 'ethernet', 'ifname', $if, 'con-name', $if);
     $uuid = connection_of($if);
     return $uuid if defined $uuid;
@@ -1432,6 +1441,143 @@ sub net_cmd {
   run(bin('nmcli'), 'con', 'mod', 'uuid', $uuid, 'ipv4.method', 'manual', 'ipv4.addresses', "$ip/$prefix",
       'ipv4.gateway', $gw, 'ipv4.dns', join(' ', @dns));
   run_exec(bin('nmcli'), 'con', 'up', 'uuid', $uuid);
+}
+
+########## Wi-Fi ##########
+
+# What a network asks for, from nmcli's SECURITY: open (nothing), owe
+# (encrypted, no password), wpa (WPA2, or WPA2 and WPA3), sae (WPA3 alone);
+# eap (a company's user names), wep and other are not for EasyNAS.
+sub wifi_security {
+  my ($s) = @_;
+  return 'eap'  if $s =~ /802\.1X/;
+  return 'open' if $s =~ /^(?:--)?$/ || $s =~ /OWE-TM/;
+  return 'owe'  if $s =~ /OWE/;
+  return 'wpa'  if $s =~ /WPA[12]/;
+  return 'sae'  if $s =~ /WPA3/;
+  return $s =~ /WEP/ ? 'wep' : 'other';
+}
+
+# The saved networks of this card: the one it is on, and those kept for it.
+sub wifi_saved {
+  my ($if) = @_;
+  my ($up) = capture(bin('nmcli'), '-g', 'GENERAL.CON-UUID', 'device', 'show', $if);
+  $up = $up =~ /^($UUID_RE)$/m ? $1 : '';
+  my ($all) = capture(bin('nmcli'), '-g', 'UUID', 'con', 'show');
+  my @saved;
+  for my $uuid ($all =~ /^($UUID_RE)$/mg) {
+    my ($type) = capture(bin('nmcli'), '-g', 'connection.type', 'con', 'show', 'uuid', $uuid);
+    next unless $type =~ /^802-11-wireless$/m;
+    my ($name) = capture(bin('nmcli'), '-g', 'connection.interface-name', 'con', 'show', 'uuid', $uuid);
+    chomp $name;
+    push @saved, $uuid if $uuid eq $up || $name eq $if;
+  }
+  return @saved;
+}
+
+# A program's output with what it says on stderr, and its exit status.
+sub capture_all {
+  my @cmd = @_;
+  my $pid = open(my $fh, '-|');
+  do { print STDERR "easynas-root: $cmd[0]: $!\n"; exit 1 } unless defined $pid;
+  if (!$pid) { open(STDERR, '>&', \*STDOUT); { no warnings 'exec'; exec { $cmd[0] } @cmd; } require POSIX; POSIX::_exit(127) }
+  my $out = slurp_fh($fh);
+  close $fh;
+  return ($out, $? >> 8);
+}
+
+sub wifi_cmd {
+  my ($op, $if, @a) = @_;
+  refuse("usage: wifi list|connect|forget <interface> ...") unless defined $if && !grep { !defined } @a;
+  refuse("not an interface") unless $if =~ /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/ && -e "$PREFIX/sys/class/net/$if";
+  refuse("$if is not a wireless card") unless wireless($if);
+  $ENV{LC_ALL} = 'C';      # nmcli's words are read here
+
+  if ($op eq 'list') {
+    refuse("usage: wifi list <interface>") if @a;
+    my @ask = ('-t', '-f', 'IN-USE,SSID-HEX,SIGNAL,FREQ,SECURITY', 'device', 'wifi', 'list', 'ifname', $if, '--rescan');
+    my ($out, $rc) = capture(bin('nmcli'), @ask, 'yes');
+    ($out, $rc) = capture(bin('nmcli'), @ask, 'no') if $rc;
+    exit 1 if $rc;
+    my %net;      # one line for a name, however many access points it has
+    for (split /\n/, $out) {
+      my ($used, $hex, $signal, $mhz, $sec) = /^([* ]?):([0-9A-Fa-f]*):(\d+):(\d+)[^:]*:(.*)$/ or next;
+      next if $hex =~ /^(?:00)*$/ || length($hex) % 2 || length($hex) > 64;      # a hidden one
+      my $n = $net{lc $hex} //= { signal => -1, used => '-', kinds => {} };
+      $n->{used} = '*' if $used eq '*';
+      $n->{kinds}{wifi_security($sec)} = 1;
+      ($n->{signal}, $n->{ghz}, $n->{best}) =
+        ($signal, $mhz < 3000 ? '2.4' : $mhz < 5925 ? '5' : '6', wifi_security($sec)) if $signal > $n->{signal};
+    }
+    for my $hex (sort { ($net{$b}{used} eq '*') <=> ($net{$a}{used} eq '*') || $net{$b}{signal} <=> $net{$a}{signal} || $a cmp $b } keys %net) {
+      my $n = $net{$hex};
+      # WPA2 on one access point and WPA3 on another: wpa joins both.
+      print join("\t", $n->{used}, $n->{signal}, $n->{kinds}{wpa} ? 'wpa' : $n->{best}, $hex, $n->{ghz}), "\n";
+    }
+    exit 0;
+  }
+
+  # one change at a time
+  my $lock;
+  flock($lock, LOCK_EX) if open($lock, '>>', "$PREFIX/run/easynas-wifi.lock");
+
+  if ($op eq 'forget') {
+    refuse("usage: wifi forget <interface>") if @a;
+    run(bin('nmcli'), 'con', 'delete', 'uuid', $_) for wifi_saved($if);
+    exit 0;
+  }
+
+  refuse("unknown wifi action") unless $op eq 'connect';
+  my ($hex, $sec, $hidden) = @a;
+  refuse("usage: wifi connect <interface> <name in hex> open|owe|wpa|sae [hidden]")
+    unless (@a == 2 || (@a == 3 && $hidden eq 'hidden')) && $sec =~ /^(?:open|owe|wpa|sae)$/;
+  refuse("bad network name") unless $hex =~ /^(?:[0-9A-Fa-f]{2}){1,32}$/;
+  my $pass;
+  if ($sec eq 'wpa' || $sec eq 'sae') {
+    $pass = password_in();
+    refuse("a Wi-Fi password has 8 to 63 characters, without accents")
+      unless $pass =~ /^[\x20-\x7e]{8,63}$/ || $pass =~ /^[0-9A-Fa-f]{64}$/ || ($sec eq 'sae' && $pass =~ /^[\x20-\x7e]{1,128}$/);
+  }
+
+  # NetworkManager's own file for it, which only root can read. Written here
+  # because nmcli takes a password as an argument, which anyone on the NAS can
+  # see. The name goes in as numbers, so no name needs escaping.
+  my $dir = "$PREFIX/etc/NetworkManager/system-connections";
+  my ($new) = do { my ($l) = lines_of("$PREFIX/proc/sys/kernel/random/uuid"); ($l // '') =~ /^($UUID_RE)$/ };
+  do { print STDERR "easynas-root: no UUID\n"; exit 1 } unless defined $new;
+  my $file = "$dir/easynas-wifi-$new.nmconnection";
+  my %mgmt = (owe => 'owe', wpa => 'wpa-psk', sae => 'sae');
+  my $text = "[connection]\nid=Wi-Fi $if\nuuid=$new\ntype=wifi\ninterface-name=$if\nautoconnect-retries=0\n\n"
+           . "[wifi]\nmode=infrastructure\nssid=" . join('', map { hex($_) . ';' } $hex =~ /../g) . "\npowersave=2\n"
+           . ($hidden ? "hidden=true\n" : '');
+  $text .= "\n[wifi-security]\nkey-mgmt=$mgmt{$sec}\n" if $mgmt{$sec};
+  if (defined $pass) {
+    (my $psk = $pass) =~ s/\\/\\\\/g;
+    $psk =~ s/ /\\s/g;
+    $text .= "psk=$psk\n";
+  }
+  $text .= "\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n";
+
+  my @before = wifi_saved($if);
+  my ($was) = capture(bin('nmcli'), '-g', 'GENERAL.CON-UUID', 'device', 'show', $if);
+  $was = $was =~ /^($UUID_RE)$/m ? $1 : undef;
+  sysopen(my $fh, $file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600) or do { print STDERR "easynas-root: $file: $!\n"; exit 1 };
+  my $ok = (print $fh $text) && close($fh);
+  do { my $e = $!; unlink $file; print STDERR "easynas-root: $file: $e\n"; exit 1 } unless $ok;
+
+  capture_all(bin('nmcli'), 'radio', 'wifi', 'on');
+  my ($said, $rc) = capture_all(bin('nmcli'), 'con', 'load', $file);
+  ($said, $rc) = capture_all(bin('nmcli'), '--wait', '60', 'con', 'up', 'uuid', $new) unless $rc;
+  if ($rc == 0) {      # it works: the networks it had before go
+    capture_all(bin('nmcli'), 'con', 'delete', 'uuid', $_) for @before;
+    exit 0;
+  }
+  capture_all(bin('nmcli'), 'con', 'delete', 'uuid', $new);
+  unlink $file;
+  capture_all(bin('nmcli'), '--wait', '30', 'con', 'up', 'uuid', $was) if defined $was;
+  $said =~ s/[^\x20-\x7e]+/ /g;
+  print STDERR "easynas-root: $said\n";
+  exit($said =~ /secrets were required/i ? 3 : $said =~ /could not be found/i ? 4 : 1);
 }
 
 ########## NFS, MariaDB, iSCSI ##########
@@ -2315,6 +2461,10 @@ sub reset_cmd {
   if (opendir(my $dh, "$PREFIX/sys/class/net")) {
     for my $if (sort grep { /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$/ && $_ ne 'lo' } readdir $dh) {
       next unless -e "$PREFIX/sys/class/net/$if/device";
+      if (wireless($if)) {   # its network goes, with the password
+        $try->("Wi-Fi $if", bin('nmcli'), 'con', 'delete', 'uuid', $_) for wifi_saved($if);
+        next;
+      }
       my $uuid = connection_of($if);
       next unless defined $uuid;
       $try->("network $if", bin('nmcli'), 'con', 'mod', 'uuid', $uuid,
@@ -2878,6 +3028,7 @@ if ($cmd eq 'user')         { user_cmd(splice(@ARGV)) }
 if ($cmd eq 'group')        { my @a = splice(@ARGV, 0, 2); group_cmd(@a) }
 if ($cmd eq 'auth')         { my @a = splice(@ARGV, 0, 1); auth_cmd(@a) }
 if ($cmd eq 'net')          { net_cmd(splice(@ARGV)) }
+if ($cmd eq 'wifi')         { wifi_cmd(splice(@ARGV)) }
 if ($cmd eq 'nfs')          { my @a = splice(@ARGV, 0, 1); nfs_cmd(@a) }
 if ($cmd eq 'mysql')        { my @a = splice(@ARGV, 0, 2); mysql_cmd(@a) }
 if ($cmd eq 'iscsi')        { iscsi_cmd(splice(@ARGV)) }
@@ -2891,4 +3042,4 @@ if ($cmd eq 'reset')        { my @a = splice(@ARGV, 0, 1); reset_cmd(@a) }
 if ($cmd eq 'directory')    { directory_cmd(splice(@ARGV)) }
 if ($cmd eq 'samba')        { samba_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|wifi|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory ...");

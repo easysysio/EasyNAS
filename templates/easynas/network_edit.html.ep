@@ -1,5 +1,11 @@
 % layout 'default';
 
+%# A wireless card first needs a network; its address comes after that.
+% my $ssid = $networks->{$interface}[11] // '';
+%if ($wifi) {
+%= include 'easynas/network_wifi', ssid => $ssid
+%}
+%if (!$wifi || $ssid ne '') {
 <div class="row">
  <div class="col-lg-6">
   <div class="panel panel-default">
@@ -121,3 +127,4 @@
   }).catch(() => {});
  });
 </script>
+%}

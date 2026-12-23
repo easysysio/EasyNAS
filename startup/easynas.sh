@@ -78,6 +78,74 @@ set_root_password() {
     return $rc
 }
 
+# The wireless cards. (phy80211: the kernel's mark of one.)
+wifi_cards() {
+    local d
+    for d in /sys/class/net/* ; do
+        if [[ -e "$d/phy80211" || -e "$d/wireless" ]] ; then echo "${d##*/}" ; fi
+    done
+}
+
+# Connect to a Wi-Fi network, for a NAS with no cable to reach the web interface
+# by. The root helper finds the networks and joins one; the password goes to
+# it on stdin.
+connect_wifi() {
+    local cards card list=() line used signal security hex ghz name choose pass="" hidden="" i rc
+    cards=($(wifi_cards))
+    if [[ ${#cards[@]} -eq 0 ]] ; then echo "No wireless card was found." ; return 1 ; fi
+    card=${cards[0]}
+    if [[ ${#cards[@]} -gt 1 ]] ; then
+        echo "Wireless cards: ${cards[*]}"
+        read -r -p "Which one? [$card] " choose
+        for i in "${cards[@]}" ; do if [[ "$i" = "$choose" ]] ; then card=$i ; fi ; done
+    fi
+    echo "Looking for networks ..."
+    echo
+    while IFS=$'\t' read -r used signal security hex ghz ; do
+        case "$security" in open|owe|wpa|sae) ;; *) continue ;; esac
+        list+=("$security $hex")
+        # A name is anyone's text: nothing in it may move the cursor.
+        name=$(printf '%b' "$(sed 's/../\\x&/g' <<< "$hex")" | tr -d '\000-\037\177' | LC_ALL=C sed 's/\xc2[\x80-\x9f]//g')
+        [[ "$used" = "*" ]] && name="$name  (connected)"
+        [[ "$security" = open ]] && name="$name  (no password)"
+        printf '%2d. %3s%%  %s\n' "${#list[@]}" "$signal" "$name"
+        [[ ${#list[@]} -ge 15 ]] && break
+    done < <($ROOT wifi list "$card" 2>/dev/null)
+    [[ ${#list[@]} -eq 0 ]] && echo "No networks were found."
+    echo " h. A hidden network"
+    echo
+    read -r -p "Network (Enter to go back): " choose
+    if [[ "$choose" = [hH] ]] ; then
+        read -r -p "Its name: " name
+        [[ -z "$name" ]] && return 1
+        hex=$(printf '%s' "$name" | od -An -v -tx1 | tr -d ' \n')
+        security=wpa ; hidden=hidden
+    elif [[ "$choose" =~ ^[0-9]{1,2}$ ]] && (( 10#$choose >= 1 && 10#$choose <= ${#list[@]} )) ; then
+        read -r security hex <<< "${list[10#$choose - 1]}"
+    else
+        return 1
+    fi
+    if [[ "$security" = wpa || "$security" = sae ]] ; then
+        read -r -s -p "Password: " pass ; echo
+        if [[ -z "$pass" ]] ; then
+            [[ -z "$hidden" ]] && { echo "Nothing was changed." ; return 1 ; }
+            security=open
+        fi
+    fi
+    echo "Connecting (this can take a minute) ..."
+    printf '%s\n' "$pass" | $ROOT wifi connect "$card" "$hex" "$security" $hidden 2>/dev/null
+    rc=$?
+    unset pass
+    case "$rc" in
+        0) echo "Connected." ;;
+        2) echo "That can't be the password: it has 8 to 63 characters, without accents." ;;
+        3) echo "The password is not right." ;;
+        4) echo "The network was not found. Is it in reach?" ;;
+        *) echo "Could not connect. Check the password, and that the network is in reach." ;;
+    esac
+    return $rc
+}
+
 # First boot (and after a reset): no web-admin credential yet -- require the
 # operator to set one before the console menu (and thus before the web UI can
 # be used).
@@ -136,8 +204,9 @@ while [[ true ]] ; do
     echo " 8. Shutdown"
     echo " 9. Shell (root)"
     echo "10. Set the root password"
+    echo "11. Connect to Wi-Fi"
     echo ""
-    echo "Selection (1-10) :"
+    echo "Selection (1-11) :"
     read CHOOSE
     if [[ -x "$SELF" ]] && [[ "$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)" != "$SELF_ID" ]] ; then
         exec "$SELF"
@@ -186,7 +255,7 @@ while [[ true ]] ; do
 	    echo "  - the web administrator's password (you set a new one now)"
 	    echo "and sets back to their defaults:"
 	    echo "  - the web interface's port and certificate"
-	    echo "  - the network (every interface uses DHCP)"
+	    echo "  - the network (every interface uses DHCP, and Wi-Fi networks are forgotten)"
 	    echo "  - the update channel (stable)"
 	    echo "  - how often the file systems are checked (every month)"
 	    echo "and leaves a Windows domain (its computer account stays in the domain)"
@@ -249,6 +318,11 @@ while [[ true ]] ; do
 
 	"10" )
 	    set_root_password
+	    read -p "Press Enter key to continue ..."
+	;;
+
+	"11" )
+	    connect_wifi
 	    read -p "Press Enter key to continue ..."
 	;;
 

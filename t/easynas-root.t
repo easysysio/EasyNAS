@@ -9,6 +9,7 @@ use strict;
 use warnings;
 use Test::More;
 use File::Temp qw(tempdir);
+use File::Path qw(make_path);
 use FindBin;
 
 my $helper = "$FindBin::Bin/../startup/easynas-root";
@@ -912,16 +913,22 @@ for my $u ('root', 'nobody', 'nosuchuser', '-x') {
 # NetworkManager's connections have names of its own: the fake knows each
 # interface's by $d/nm-up-<if> (the active one's UUID) and the saved ones by
 # $d/nm-saved ("<uuid> <interface>" lines); questions (-g) are not recorded.
-my ($U0, $U1, $U2) = map { "0000000$_-aaaa-bbbb-cccc-00000000000$_" } 0 .. 2;
+my ($U0, $U1, $U2, $U3, $U4) = map { "0000000$_-aaaa-bbbb-cccc-00000000000$_" } 0 .. 4;
 put("$d/bin/nmcli", <<"SH");
 #!/bin/sh
 case "\$*" in
   "-g GENERAL.CON-UUID device show "*) cat "$d/nm-up-\$5" 2>/dev/null; exit 0 ;;
   "-g UUID con show") cut -d' ' -f1 $d/nm-saved 2>/dev/null; exit 0 ;;
   "-g connection.interface-name con show uuid "*) grep "^\$6 " $d/nm-saved | cut -d' ' -f2; exit 0 ;;
+  "-g connection.type con show uuid "*) case "\$(grep "^\$6 " $d/nm-saved | cut -d' ' -f2)" in wl*) echo 802-11-wireless ;; *) echo 802-3-ethernet ;; esac; exit 0 ;;
+  *"device wifi list"*) echo "nmcli \$*" >> $d/calls; case "\$*" in *"--rescan yes") [ -e $d/no-rescan ] && exit 1 ;; esac; cat $d/nm-wifi; exit 0 ;;
 esac
 echo "nmcli \$*" >> $d/calls
-case "\$*" in "con add "*) echo "$U2 \$6" >> $d/nm-saved ;; esac
+case "\$*" in
+  "con add "*) echo "$U2 \$6" >> $d/nm-saved ;;
+  "con load "*) cp "\$3" $d/nm-loaded; ls -l "\$3" | cut -c1-10 > $d/nm-mode ;;
+  *"con up uuid $U3") if [ -e $d/nm-says ]; then cat $d/nm-says >&2; exit 4; fi ;;
+esac
 [ -e $d/fail-nmcli ] && exit 4
 exit 0
 SH
@@ -951,6 +958,85 @@ for my $bad ([qw(lo auto)], [qw(lxcbr0 auto)], [qw(eth9 auto)], [qw(../eth0 auto
   is $rc, 2, "net refused: @$bad";
   is $calls, '', '...nothing run';
 }
+
+# wifi: only a wireless card.
+my $wl = "$r/sys/class/net/wlan0";
+make_path("$wl/device", "$wl/phy80211", "$r/etc/NetworkManager/system-connections", "$r/proc/sys/kernel/random", "$r/run");
+put("$r/proc/sys/kernel/random/uuid", "$U3\n");
+my $conn = "$r/etc/NetworkManager/system-connections/easynas-wifi-$U3.nmconnection";
+put("$d/nm-saved", "$U1 eth7\n");
+($rc, $calls) = run(qw(net wlan0 auto));
+is $rc, 1, 'an address on a wireless card with no network: not done';
+is $calls, '', '...and no cable connection is made for it';
+
+my %H = map { $_ => unpack('H*', $_) } 'Home', 'Cafe', 'Office', 'Old', 'Mesh', 'New', 'a:b', "K\xc3\xbcche";
+put("$d/nm-wifi", join '', map { "$_\n" }
+  " :$H{Cafe}:40:2437 MHz:", " :$H{Office}:90:5180 MHz:WPA2 802.1X", "*:\U$H{Home}\E:62:5180 MHz:WPA2", " :$H{Home}:80:2412 MHz:WPA2",
+  " :$H{Old}:30:2412 MHz:WEP", " :$H{Mesh}:70:5955 MHz:WPA3", " :$H{Mesh}:50:2412 MHz:WPA2 WPA3", " :$H{New}:55:5180 MHz:WPA3",
+  " ::99:2412 MHz:WPA2", " :0000:98:2412 MHz:WPA2", " :$H{'a:b'}:20:2412 MHz:OWE", " :$H{\"K\xc3\xbcche\"}:10:2412 MHz:OWE-TM");
+my ($list_rc, $list) = do { my $o = `$^X $helper wifi list wlan0 2>/dev/null </dev/null`; ($? >> 8, $o) };
+is $list_rc, 0, 'wifi list';
+is $list, join('', map { join("\t", @$_) . "\n" }
+  ['*', 80, 'wpa', $H{Home}, '2.4'], ['-', 90, 'eap', $H{Office}, 5], ['-', 70, 'wpa', $H{Mesh}, 6], ['-', 55, 'sae', $H{New}, 5],
+  ['-', 40, 'open', $H{Cafe}, '2.4'], ['-', 30, 'wep', $H{Old}, '2.4'], ['-', 20, 'owe', $H{'a:b'}, '2.4'], ['-', 10, 'open', $H{"K\xc3\xbcche"}, '2.4']),
+  '...the one in use first, one line for a name, no hidden ones';
+put("$d/no-rescan", '');
+like scalar(`$^X $helper wifi list wlan0 2>/dev/null </dev/null`), qr/$H{Home}/, '...what is known, when a new search is refused';
+unlink "$d/no-rescan";
+
+put("$d/nm-saved", "$U1 eth7\n$U4 wlan0\n");
+put("$d/nm-up-wlan0", "$U4\n");
+($rc, $calls) = feed_calls("pass \\ word\n", 'wifi', 'connect', 'wlan0', $H{Home}, 'wpa');
+is $rc, 0, 'wifi connect';
+unlike $calls, qr/pass|word/, '...the password is in no command';
+like $calls, qr/^nmcli con load \Q$conn\E\nnmcli --wait 60 con up uuid $U3\nnmcli con delete uuid $U4$/m, '...the new network, then the old one goes';
+unlike $calls, qr/delete uuid $U1/, '...never a cable\'s';
+is slurp("$d/nm-mode"), "-rw-------\n", '...only root reads its file';
+my $kept = slurp("$d/nm-loaded");
+like $kept, qr/^ssid=72;111;109;101;$/m, '...its name, in numbers';
+like $kept, qr/^key-mgmt=wpa-psk\npsk=pass\\s\\\\\\sword$/m, '...the password, as a key file writes it';
+like $kept, qr/^interface-name=wlan0$/m, '...on this card';
+unlike $kept, qr/hidden/, '...not a hidden one';
+unlink $conn;
+
+for ([3, 'Error: Connection activation failed: Secrets were required, but not provided', 'a wrong password'],
+     [4, 'Error: Connection activation failed: The Wi-Fi network could not be found', 'a network out of reach'],
+     [1, 'Error: Timeout expired (60 seconds)', 'no answer']) {
+  my ($want, $says, $what) = @$_;
+  put("$d/nm-says", "$says\n");
+  ($rc, $calls) = feed_calls("password1\n", qw(wifi connect wlan0), $H{Home}, 'wpa');
+  is $rc, $want, "wifi connect: $what";
+  like $calls, qr/con delete uuid $U3\nnmcli --wait 30 con up uuid $U4$/m, '...the new one goes, the old one comes back';
+  unlike $calls, qr/delete uuid $U4/, '...and is kept';
+  ok !-e $conn, '...with its password';
+}
+unlink "$d/nm-says";
+
+($rc) = run('wifi', 'connect', 'wlan0', $H{Cafe}, 'open', 'hidden');
+is $rc, 0, 'an open network, hidden';
+like slurp("$d/nm-loaded"), qr/^hidden=true$/m, '...said so';
+unlike slurp("$d/nm-loaded"), qr/security|psk/, '...with no password';
+unlink $conn;
+($rc) = feed_calls("short\n", qw(wifi connect wlan0), $H{New}, 'sae');
+is $rc, 0, 'WPA3 takes a short password';
+like slurp("$d/nm-loaded"), qr/^key-mgmt=sae\npsk=short$/m, '...as WPA3';
+unlink $conn;
+for my $p ('short', 'x' x 64, "pass\tword1", "p\xc3\xa4ssword", '') {
+  ($rc, $calls) = feed_calls("$p\n", qw(wifi connect wlan0), $H{Home}, 'wpa');
+  is $rc, 2, 'not a Wi-Fi password: refused';
+  ok $calls eq '' && !-e $conn, '...nothing run or written';
+}
+for my $bad (['list'], [qw(list eth0)], [qw(list wlan9)], [qw(list ../wlan0)], [qw(list wlan0 x)], [qw(forget eth0)], [qw(scan wlan0)],
+             [qw(connect wlan0 zz open)], [qw(connect wlan0 4 open)], ['connect', 'wlan0', '', 'open'], ['connect', 'wlan0', '41' x 33, 'open'],
+             [qw(connect wlan0 41 wep)], [qw(connect wlan0 41)], [qw(connect wlan0 41 open now)], [qw(connect eth0 41 open)]) {
+  ($rc, $calls) = run('wifi', @$bad);
+  is $rc, 2, "wifi refused: @$bad";
+  is $calls, '', '...nothing run';
+}
+($rc, $calls) = run(qw(wifi forget wlan0));
+is $rc, 0, 'wifi forget';
+is $calls, "nmcli con delete uuid $U4\n", '...this card\'s networks, not a cable\'s';
+put("$d/nm-saved", "$U1 eth7\n$U4 wlan0\n");
 
 ($rc, $calls) = run(qw(nfs reexport));
 is $calls, "exportfs -ra\n", 'nfs reexport';
@@ -1565,6 +1651,8 @@ like $calls, qr/^nmcli con mod uuid $U0 ipv4\.method auto ipv4\.gateway  ipv4\.a
 like $calls, qr/^nmcli con up uuid $U0$/m, '...and up';
 like $calls, qr/^nmcli con mod uuid $U1 ipv4\.method auto/m, '...every interface';
 unlike $calls, qr/nmcli .*(?:\blo\b|$U2)/, '...but not lo or the containers\' bridge';
+like $calls, qr/^nmcli con delete uuid $U4$/m, '...and the Wi-Fi network is forgotten';
+unlike $calls, qr/con (?:mod|up) uuid $U4/, '...not set to DHCP';
 unlike $calls, qr/(?:addrepo|removerepo)/, '...the stable channel stays as it is';
 like $calls, qr/--no-block restart easynas\.service/, '...the web interface restarts, queued';
 

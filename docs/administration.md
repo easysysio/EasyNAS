@@ -66,6 +66,32 @@ that has an update. The console menu (option 5) does the same from the terminal.
 **Admin → Network** configures interfaces: DHCP or static IPv4, gateway, and DNS.
 Console menu option 3 restarts networking if you lock yourself out.
 
+### Wi-Fi
+
+From EasyNAS 2.3.2, a NAS with a wireless card can use Wi-Fi. A cable is still
+better for a NAS: it is faster and steadier. With both connected, EasyNAS uses
+the cable, and Wi-Fi when the cable is out.
+
+On the **Network** page, open the wireless card, choose a network, type its
+password and click **Connect**. For a network that hides its name, use **A
+hidden network**. EasyNAS gets its address by DHCP; once it is connected, you
+can set a fixed one on the same page. If connecting fails, the network it had
+before is kept.
+
+With no cable at all, use the attached display: option 11 of the console menu
+connects to Wi-Fi, and the menu then shows the address of the web interface.
+
+Good to know:
+
+- WPA2, WPA3 and open networks work. Company networks that ask for a user name,
+  and old WEP ones, don't.
+- Containers that use **Your network** usually can't work over Wi-Fi. Use
+  **Private** for them.
+- The PC and Raspberry Pi images have the firmware for common wireless cards.
+  The generic ARM64 image has none.
+- The password is kept where only the system's root account can read it. **Forget
+  this network** and a factory reset delete it.
+
 ## Alerts and messages
 
 The bell at the top of every page lists the alerts and messages for the
@@ -111,7 +137,8 @@ It sets back to their defaults:
 
 - the web interface's port and certificate (a new certificate is
   made, so browsers will ask you to trust it again);
-- the network: every interface goes back to DHCP;
+- the network: every interface goes back to DHCP, and Wi-Fi networks are
+  forgotten (from EasyNAS 2.3.2);
 - the update channel: stable;
 - how often the file systems are checked (from EasyNAS 2.1): every month.
 

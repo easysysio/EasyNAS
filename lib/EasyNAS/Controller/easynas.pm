@@ -42,7 +42,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
-                     root_query root_do root_feed root_feed_do);
+                     root_query root_do root_feed root_feed_do root_feed_status text_of);
 
 ############# Declarations #####################
 my $authentication_enable = 1;
@@ -212,6 +212,20 @@ sub memory_info
 }
 
 
+# A name from outside (a Wi-Fi network's), as text: UTF-8, or else Latin-1,
+# and never a control character.
+sub text_of
+{
+ my ($bytes) = @_;
+ require Encode;
+ my $copy = $bytes;
+ my $text = eval { Encode::decode('UTF-8', $copy, Encode::FB_CROAK()) };
+ $text = Encode::decode('ISO-8859-1', $bytes) unless defined $text;
+ $text =~ s/[\x00-\x1f\x7f-\x9f\x{200e}\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}]/?/g;
+ return $text;
+}
+
+
 ######## networks_info #######
 sub networks_info
 {   
@@ -231,6 +245,7 @@ sub networks_info
  my $dns2;
  my $domain;
  my $method;
+ my $wifi;
  my @interfaces = `ls /sys/class/net | /usr/bin/grep -vx lo`;
  foreach (@interfaces)
     {
@@ -276,10 +291,18 @@ sub networks_info
       # Its connection may have any name ("Wired connection 1"): ask by UUID.
       my $uuid = `/usr/bin/nmcli -g GENERAL.CON-UUID device show $device 2>/dev/null` // "";
       if ($uuid =~ /^([0-9a-fA-F-]{36})$/m) {
-       $nmcli = `/usr/bin/nmcli -g ipv4.method con show uuid $1 2>/dev/null` // "";
+       $uuid = $1;
+       $nmcli = `/usr/bin/nmcli -g ipv4.method con show uuid $uuid 2>/dev/null` // "";
        ($method)=split(" ",$nmcli);
+       if (($type // "") eq "wifi") {      # the network it is on, by name
+        $wifi = `/usr/bin/nmcli -g 802-11-wireless.ssid con show uuid $uuid 2>/dev/null` // "";
+        chomp $wifi;
+        $wifi =~ s/\\(.)/$1/g;             # nmcli's : and \
+        $wifi = text_of($wifi);
+       }
       }
-      $networks{$device}=[$device,$type,$state,$ipv4,$ip,$subnet,$gateway,$dns1,$dns2,$domain,$method];
+      $networks{$device}=[$device,$type,$state,$ipv4,$ip,$subnet,$gateway,$dns1,$dns2,$domain,$method,$wifi];
+      $wifi=undef;
       $device="";
       $type="";
       $state="";
@@ -782,6 +805,15 @@ sub root_feed_do
     my $ok = $? == 0 ? 1 : 0;
     chomp $out;
     return ($ok, $out);
+}
+
+# The same, with the helper's exit status, which can say what went wrong:
+# (1 or 0, status, what it said).
+sub root_feed_status
+{
+    my ($text, @args) = @_;
+    my ($ok, $out) = root_feed_do("$text\n", @args);
+    return ($ok, $? >> 8, $out);
 }
 
 # Mount points, from the kernel (no root needed).
