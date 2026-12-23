@@ -74,7 +74,8 @@ sub apps {
 ##### what this administrator sees #####
 # The widgets and apps in their order, each with "on" (and a widget with
 # "size"). One that is in neither of the saved lists is new since then: a
-# widget is shown last (but a spare one), an app while the row has room.
+# widget is shown last (but a spare one). An app is there only once this
+# administrator put it there: the menu has them all.
 sub layout {
   my ($saved, $w, $order, $apps) = @_;
   $saved //= {};
@@ -90,9 +91,7 @@ sub layout {
   push @widgets, map { +{ %{ $w->{$_} }, on => $hidden{$_} || $SPARE{$_} ? 0 : 1, size => 'small' } } grep { !$seen{$_}++ } @$order;
 
   my (@row, %have);
-  for my $n (grep { defined && !ref } $list->('apps')) { push @row, $app{$n} if $app{$n} && !$have{$n}++ }
-  my %off = map { $_ => 1 } grep { defined && !ref } $list->('noapps');
-  push @row, grep { !$have{$_->{name}} && !$off{$_->{name}} } @$apps;
+  for my $n (grep { defined && !ref } $list->('favourites')) { push @row, $app{$n} if $app{$n} && !$have{$n}++ }
   splice(@row, $APPS) if @row > $APPS;
   my %on = map { $_->{name} => 1 } @row;
   my @shown = map { +{ %$_, on => 1 } } @row;
@@ -118,9 +117,8 @@ sub save ($self) {
                  grep { ref eq 'ARRAY' && defined $_->[0] && $w->{$_->[0]} && !$seen{$_->[0]}++ } $list->('widgets')];
   $l{hidden}  = $names->('hidden', $w);
   %seen = ();
-  $l{apps}    = $names->('apps', \%app);
-  splice(@{ $l{apps} }, $APPS) if @{ $l{apps} } > $APPS;
-  $l{noapps}  = $names->('noapps', \%app);
+  $l{favourites} = $names->('favourites', \%app);
+  splice(@{ $l{favourites} }, $APPS) if @{ $l{favourites} } > $APPS;
   $self->render(json => { ok => home_layout_save($user, \%l) });
 }
 

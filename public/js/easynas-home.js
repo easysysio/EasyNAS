@@ -284,7 +284,7 @@
   function save() {
     post({ layout: JSON.stringify({
       widgets: visible('widget').map(function (w) { return [w.getAttribute('data-name'), w.getAttribute('data-size')]; }),
-      hidden: names('widget', true), apps: names('app', false), noapps: names('app', true) }) });
+      hidden: names('widget', true), favourites: names('app', false) }) });
   }
   function button(icon, label, does) {
     var b = el('button');
@@ -326,6 +326,7 @@
     var t = KIND[k].tray, out = all(KIND[k].items, KIND[k].box).filter(function (x) { return x.hidden; });
     var full = k === 'app' && visible('app').length >= SAY.max_apps;
     t.textContent = '';
+    if (k === 'app') KIND.app.box.hidden = !visible('app').length;   // no favourites: no line
     if (!out.length) { t.appendChild(el('span', 'text-muted', say('all_there'))); return; }
     out.forEach(function (x) {
       var b = el('button', '', '+ ' + x.getAttribute('data-title'));

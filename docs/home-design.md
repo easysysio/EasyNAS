@@ -60,9 +60,9 @@ not shown until someone adds it.
 `/etc/easynas/home.json` (the web interface's, 0600), by user name:
 
 - `widgets`: `[[name, "small" or "wide"], ...]` in order, and `hidden`.
-- `apps`: the favourites in order (at most 7), and `noapps`.
+- `favourites`: the apps in the row, in order (at most 7).
 
-What is in neither list came since: a widget is shown, an app too while the
-row has room. `POST /home` saves it (`layout=<JSON>`) or forgets it
+A widget in neither list came since, and is shown. The row starts empty, and is
+not there at all until an administrator adds an app: the menu has them all. `POST /home` saves it (`layout=<JSON>`) or forgets it
 (`reset=1`), and keeps only names that exist. A broken file gives the standard
 Home. A factory reset deletes it.

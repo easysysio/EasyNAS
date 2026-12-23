@@ -402,7 +402,7 @@ sub notice_agree
 # What each administrator chose to see on Home, by name, in home.json (the web
 # interface's own file; a factory reset deletes it):
 #   widgets [[name, small|wide], ...] and hidden [name, ...]
-#   apps    [program, ...]            and noapps [program, ...]
+#   favourites [program, ...]         the apps in the row
 # What is in neither list is new since (an add-on installed): the Dashboard
 # decides. undef for one who never changed anything.
 my $home_file = "$conf_dir/home.json";

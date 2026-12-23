@@ -87,10 +87,11 @@ my $sees = sub { my ($q) = @_; join ' ', @{ $t->get_ok('/')->status_is(200)->tx-
 my $STANDARD = 'storage network cloudbackup download disks cpu memory people messages';
 is $sees->('.widget'), $STANDARD, 'the standard widgets';
 $t->element_exists('#widget-system[hidden]', '...System, which is CPU and Memory in one, is there to be added');
-my $apps = $sees->('.app[data-name]');
-is scalar(split ' ', $apps), 7, 'as many apps as the row holds';
-unlike $apps, qr/\b(?:addons|samba|settings|users)\b/, '...apps only';
-$t->element_exists('#all-apps a[href="/addons"]', '...and the way to all of them');
+is $sees->('.app[data-name]'), '', 'no app is a favourite by itself';
+$t->element_exists('#home-apps[hidden]', '...so there is no line of them');
+my @can = map { $_->attr('data-name') } @{ $t->tx->res->dom->find('.app[data-name][hidden]')->to_array };
+is_deeply [grep { my $n = $_; !grep { $_ eq $n } @can } qw(files cloudbackup download jellyfin mariadb lxc)], [], '...the apps are there to be added';
+is_deeply [grep { /\A(?:addons|samba|settings|users)\z/ } @can], [], '...apps only';
 my $say = decode_json(Mojo::Util::encode('UTF-8', $t->tx->res->dom->at('#home-say')->text));
 is_deeply [grep { !defined $say->{$_} || $say->{$_} eq '' } sort keys %$say], [], 'every text of the script is there';
 my $js = slurp("$root/public/js/easynas-home.js");
@@ -215,18 +216,18 @@ $t->get_ok("/?action=status&part=$_")->status_is(404, "\"$_\": no such part") fo
 # ---- Edit Home
 my $save = sub { my ($l) = @_; $t->post_ok('/home' => form => { layout => to_json($l) })->status_is(200)->json_is('/ok' => 1) };
 $save->({ widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'huge'], ['storage', 'wide'], ['nonsense', 'small'], 'x', [undef]],
-          hidden => ['people', 'messages', 'storage', '<b>', {}], apps => ['jellyfin', 'mariadb', 'samba', 'jellyfin'], noapps => ['files', 'mariadb'] });
+          hidden => ['people', 'messages', 'storage', '<b>', {}], favourites => ['jellyfin', 'mariadb', 'samba', 'jellyfin'] });
 is_deeply decode_json(slurp("$conf/home.json")), { admin => { widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'small']], hidden => ['people', 'messages'],
-  apps => ['jellyfin', 'mariadb'], noapps => ['files'] } }, 'saved: only what there is, once each';
+  favourites => ['jellyfin', 'mariadb'] } }, 'saved: only what there is, once each';
 is sprintf('%04o', (stat "$conf/home.json")[2] & 07777), '0600', '...in a file of its own';
 is $sees->('.widget'), 'system storage network cloudbackup download disks cpu memory', 'shown in that order; those in neither list are new: last';
 is $t->tx->res->dom->at('#widget-system')->attr('data-size'), 'wide', '...with their size';
 $t->element_exists('#widget-people[hidden]', '...the others there to be added again');
-like $sees->('.app[data-name]'), qr/^jellyfin mariadb /, 'the apps in that order';
-unlike $sees->('.app[data-name]'), qr/files/, '...without the one taken away';
+is $sees->('.app[data-name]'), 'jellyfin mariadb', 'the favourites in that order, and no others';
+$t->element_exists_not('#home-apps[hidden]', '...in a line of their own')->element_exists('#all-apps a[href="/addons"]');
 $user = 'bob';
 is $sees->('.widget'), $STANDARD, 'another administrator: their own';
-$save->({ widgets => [['disks', 'small']], hidden => [split ' ', $STANDARD =~ s/ disks//r], apps => [], noapps => [] });
+$save->({ widgets => [['disks', 'small']], hidden => [split ' ', $STANDARD =~ s/ disks//r], favourites => [] });
 is $sees->('.widget'), 'disks', '...changed';
 $t->post_ok('/home' => form => { reset => 1 })->json_is('/ok' => 1);
 is $sees->('.widget'), $STANDARD, '...and back to the standard one';
@@ -236,10 +237,11 @@ $t->post_ok('/home' => form => { layout => $_ })->status_is(400, 'not a layout: 
 like $sees->('.widget'), qr/^system storage /, '...and nothing lost';
 put("$conf/home.json", 'broken{');
 is $sees->('.widget'), $STANDARD, 'a broken file: the standard Home';
-put("$conf/home.json", encode_json({ admin => { widgets => 'x', hidden => { a => 1 }, apps => [[1]], noapps => 3 } }));
+put("$conf/home.json", encode_json({ admin => { widgets => 'x', hidden => { a => 1 }, favourites => [[1]] } }));
 is $sees->('.widget'), $STANDARD, '...so with nonsense in it';
-put("$conf/home.json", encode_json({ admin => { widgets => [], hidden => [], noapps => [], apps => [] } }));
-$t->post_ok('/home' => form => { layout => to_json({ apps => [qw(files dlna download iscsi jellyfin mariadb phpmyadmin radius)] }) });
+put("$conf/home.json", encode_json({ admin => { widgets => [], hidden => [], apps => [qw(files dlna)], noapps => [] } }));
+is $sees->('.app[data-name]'), '', 'a row an earlier test build had filled by itself: gone';
+$t->post_ok('/home' => form => { layout => to_json({ favourites => [qw(files dlna download iscsi jellyfin mariadb phpmyadmin radius)] }) });
 is scalar(split ' ', $sees->('.app[data-name]')), 7, 'no more apps than the row holds';
 
 done_testing;
