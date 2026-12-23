@@ -910,8 +910,9 @@ sub get_lang_text
 # and a group with nothing installed is not in the menu. A <type> nobody knows
 # goes under Services, so every page can be reached.
 my @menu_groups = ([storage    => 'fa-hard-drive'], [sharing  => 'fa-folder'],
-                   [realm      => 'fa-users'],      [multimedia => 'fa-film'],
-                   [services   => 'fa-cubes'],      [system   => 'fa-sliders']);
+                   [realm      => 'fa-users'],      [backup   => 'fa-shield-halved'],
+                   [multimedia => 'fa-film'],       [services => 'fa-cubes'],
+                   [system     => 'fa-sliders']);
 # Which pages come first; the others follow by name.
 my @menu_first   = qw(filesystem volume disk files samba nfs users groups directory settings addons network);
 

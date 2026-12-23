@@ -293,4 +293,6 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
   .dock > a, .dock > button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px 2px; font-size: 11px; }
   .dock .badge { right: 4px; }
 }
+/* every group in use on a narrow phone: eight names side by side */
+@media (max-width: 400px) { .dock > a, .dock > button { padding: 6px 0; font-size: 10px; letter-spacing: -.02em; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

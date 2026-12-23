@@ -97,7 +97,8 @@ sub view ($self) {
   my $flag="";
   # Category = the package group code (fs/mm/srv/stg); the template maps it
   # to a friendly label (File Sharing / Multimedia / Service / Storage).
-  my $cat = $group;
+  # Backup has no code of its own: its packages are named otherwise.
+  my $cat = $name eq 'cloudbackup' ? 'backup' : $group;
   # Shown by the package's name, or by a better one (addons_name_* in the main
   # catalog, as the about_* texts, so it is there before the add-on is).
   my $tile={ pkg=>$package, name=>($TEXT{"addons_name_$name"} // $name), icon=>$icon, flag=>$flag, cat=>$cat,
