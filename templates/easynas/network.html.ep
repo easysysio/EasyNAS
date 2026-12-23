@@ -53,8 +53,17 @@
                                                  %}
 						 </td>
 						  <td><a href="?action=editmenu&interface=<%= $network %>"><%= $network %></a></td>
-						    <td><%= $networks->{$network}[1] %></td>
-						    <td><%= $networks->{$network}[2] %></td>
+						    <td><%= $networks->{$network}[1] eq "wifi" ? $TEXT->{'wifi'} : $networks->{$network}[1] %></td>
+						    <td><%= $networks->{$network}[2] %>
+						     %if ($networks->{$network}[1] eq "wifi") {
+						      <BR>
+						      %if (($networks->{$network}[11] // "") ne "") {
+						      <b><%= $networks->{$network}[11] %></b>
+						      %} else {
+						      <a href="?action=editmenu&interface=<%= $network %>"><%= ($TEXT->{'wifi_choose'}) %></a>
+						      %}
+						     %}
+						    </td>
 						    <td><%= $networks->{$network}[3] %></td>
 						    <td>
 						    <a href="?action=editmenu&interface=<%= $network %>"><i class="fa fa-pencil fa-2x" title="<%= ($TEXT->{'network_edit'}) %>"></i>&nbsp;</a>
