@@ -42,6 +42,11 @@
 #       ("nofail", see fstab-nofail.pl) and lxc.service, which requires the
 #       bind, doesn't.
 #       There is no way back to the system disk; only to another volume.
+#       Refused (exit code 4) while the filesystem they are on now isn't
+#       mounted: they could not be copied.
+#   lxc-helper.sh detach
+#       Keep containers on no volume, as before the first one: only while there
+#       are none. The volume can then be deleted, with its filesystem.
 #       The volume (and the filesystem above it) must be root's and not
 #       writable by anyone else: whoever can replace <volume>/lxc decides
 #       which containers root starts, and a container's config can run
@@ -83,11 +88,15 @@ safe_dir() {
     st=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
     [ "${st%% *}" = "$(id -u)" ] && [ $(( 0${st#* } & 0022 )) -eq 0 ]
 }
+# <volume>/lxc, from our fstab line, or nothing; and the filesystem it is on.
+source_now() { sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" 2>/dev/null | head -1; }
+fs_of()      { rest_of=${1#"$MNT"/}; echo "$MNT/${rest_of%%/*}"; }
+
 # The volume the containers are kept on, if there is one: it, its filesystem
 # and the lxc directory in it must be safe_dir. (None yet: nothing to check;
 # "create" refuses that on its own.)
 storage_ok() {
-    src=$(sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" 2>/dev/null | head -1)
+    src=$(source_now)
     [ -n "$src" ] || return 0
     vol=$(dirname "$src")
     safe_dir "$src" && safe_dir "$vol" && safe_dir "$(dirname "$vol")"
@@ -253,6 +262,13 @@ storage)
     done
     grep -qs creating "$STATE"/* && die "a container is still being created"
 
+    cur_src=$(source_now)
+    if [ -n "$cur_src" ] && ! mountpoint -q "$(fs_of "$cur_src")"; then
+        log "the containers are on $cur_src, and that filesystem is not mounted: nothing to copy them from"
+        echo "the filesystem the containers are on is not mounted" >&2
+        exit 4
+    fi
+
     # Everything that can refuse comes before anything changes: a refused or
     # failed move must leave the bind line (and the mount) as they were.
     dir="$target/lxc"
@@ -269,7 +285,6 @@ storage)
     mkdir -p "$LXCPATH" || die "cannot make $LXCPATH"
 
     # The bind line there is now, kept whole so a failed move can put it back.
-    cur_src=$(sed -n "s%^\([^ ]*\) $LXCPATH .*$MARKER%\1%p" "$FSTAB" | head -1)
     old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
     if mountpoint -q "$LXCPATH"; then
         umount "$LXCPATH" || die "cannot unmount $LXCPATH (in use?)"
@@ -304,6 +319,25 @@ storage)
     log "storage: $dir"
     ;;
 
+detach)
+    [ $# -eq 0 ] || die "detach takes nothing"
+    src=$(source_now)
+    [ -n "$src" ] || exit 0
+    for c in "$LXCPATH"/*/config; do
+        [ -e "$c" ] && die "there are still containers: delete them, or move them to another volume"
+    done
+    grep -qs creating "$STATE"/* && die "a container is still being created"
+    if mountpoint -q "$LXCPATH"; then
+        umount "$LXCPATH" || die "cannot unmount $LXCPATH (in use?)"
+    fi
+    sed -i "\%$MARKER%d" "$FSTAB"
+    rm -f "$DROPIN"
+    systemctl daemon-reload
+    # Ours, and empty (rmdir removes nothing else).
+    [ -L "$src" ] || rmdir "$src" 2>/dev/null
+    log "storage: none any more (was $src)"
+    ;;
+
 attach)
     name="${1:-}"; need_name "$name"
     running "$name" || die "$name is not running. Start it, then open the terminal again."
@@ -312,7 +346,7 @@ attach)
     ;;
 
 *)
-    echo "usage: lxc-helper.sh net|apparmor|list|stop|start|create-bg|create|delete|autostart|storage|attach ..." >&2
+    echo "usage: lxc-helper.sh net|apparmor|list|stop|start|create-bg|create|delete|autostart|storage|detach|attach ..." >&2
     exit 2
     ;;
 esac

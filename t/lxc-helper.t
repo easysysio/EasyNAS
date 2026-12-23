@@ -204,6 +204,50 @@ like slurp("$d/fstab"), qr{^/dev/sda1 /mnt/pool}m, 'other lines kept';
   like $calls, qr{^mount \Q$d\E/never$}m, '...and the volume shown there';
   put("$d/fstab", $was);
 }
+# the file system they are on now isn't mounted: nothing to copy from
+{
+  my ($was, $drop) = (slurp("$d/fstab"), slurp("$d/dropin/easynas-storage.conf"));
+  unlink "$d/mounted";
+  mkdir "$d/mnt/pool/data4"; chmod 0755, "$d/mnt/pool/data4";
+  ($rc, $calls) = run('storage', "$d/mnt/pool/data4");
+  is $rc, 4, 'storage: refused while the file system they are on is not mounted';
+  unlike $calls, qr/^(?:cp|mount|umount|systemctl) /m, '...nothing changed';
+  like $calls, qr{^mountpoint -q \Q$d\E/mnt/pool$}m, '...it is that file system that is looked at';
+  ok !-e "$d/mnt/pool/data4/lxc", '...nothing made on the new one';
+  is slurp("$d/fstab"), $was, '...the bind line stays';
+  put("$d/mounted", '');
+
+  # detach: only while there are none
+  mkdir "$d/lxc/web"; put("$d/lxc/web/config", "x\n");
+  ($rc, $calls) = run('detach');
+  is $rc, 1, 'detach: refused while there is a container';
+  is slurp("$d/fstab"), $was, '...the bind line stays';
+  unlike $calls, qr/^umount /m;
+  local $ENV{EASYNAS_LXCPATH} = "$d/lxc-none";
+  mkdir "$d/lxc-none";
+  put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n$d/mnt/pool/data4/lxc $d/lxc-none none bind 0 0 # easynas-lxc-storage\n");
+  mkdir "$d/mnt/pool/data4/lxc";
+  put("$d/state/new", "creating\n");
+  is((run('detach'))[0], 1, 'detach: refused while one is being created');
+  unlink "$d/state/new";
+  put("$d/fail-umount", '');
+  is((run('detach'))[0], 1, 'detach: it cannot be unmounted');
+  unlink "$d/fail-umount";
+  like slurp("$d/fstab"), qr/easynas-lxc-storage/, '...the bind line stays';
+  is((run('detach', 'x'))[0], 1, 'detach takes nothing');
+  ($rc, $calls) = run('detach');
+  is $rc, 0, 'detach: none left';
+  like $calls, qr{^umount \Q$d\E/lxc-none$}m, '...unmounted';
+  is slurp("$d/fstab"), "/dev/sda1 /mnt/pool btrfs defaults 0 0\n", '...only its line gone';
+  ok !-e "$d/dropin/easynas-storage.conf", '...and the drop-in';
+  ok !-e "$d/mnt/pool/data4/lxc", '...and the empty directory';
+  ok -d "$d/mnt/pool/data4", '...not the volume';
+  ($rc, $calls) = run('detach');
+  is "$rc$calls", '0', 'detach: again: nothing to do';
+  put("$d/fstab", $was); put("$d/dropin/easynas-storage.conf", $drop);
+  system('rm', '-r', "$d/lxc/web") if -d "$d/lxc/web";
+  mkdir "$d/lxc/web"; put("$d/lxc/web/config", "x\n");
+}
 ($rc, $calls) = run('storage', 'internal');
 is $rc, 1, 'storage: no going back to the system disk';
 like slurp("$d/fstab"), qr/easynas-lxc-storage/, '...the bind line stays';

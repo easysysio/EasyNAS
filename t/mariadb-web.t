@@ -108,6 +108,13 @@ for my $case ([3, qr{The file system two must belong to root.*chown root:root /m
     ->content_like(qr{The volume pool/data must belong to root.*chown root:root /mnt/pool/data; chmod 755 /mnt/pool/data}s, 'refused, a volume others can change: says so');
 }
 
+{
+  local $RC = 6;
+  local $FSTAB = $bound;
+  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'two' })->element_exists('.alert-danger')
+    ->content_like(qr{Nothing was moved\. The databases are on pool/data, and its file system is not mounted}, 'refused, their file system is not mounted: says so');
+}
+
 # ---- on a volume, running
 $FSTAB = $bound;
 $easynas::ACTIVE = 1;

@@ -167,6 +167,18 @@ like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/mariadb/mariadb }m, '...moved onto i
 ($rc, $calls) = run("$d/mnt/pool/data2");
 is $rc, 0, 'a volume picked';
 like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...moved there';
+# the databases' own filesystem was unmounted under them: nothing to copy from
+{
+  my $was = slurp("$d/fstab");
+  put("$d/mounted", ''); unlink "$d/fs-mounted";
+  for my $to ("$d/mnt/pool/data", 'pool') {
+    ($rc, $calls) = run($to);
+    is $rc, 6, "their filesystem is not mounted: 6 ($to)";
+    unlike $calls, qr/^(?:systemctl|umount|mount|cp|chown|btrfs) /m, '...nothing run';
+    is slurp("$d/fstab"), $was, '...the bind line stays';
+  }
+  unlink "$d/mounted"; put("$d/fs-mounted", '');
+}
 # a volume on a filesystem not mounted, or the system's
 unlink "$d/fs-mounted";
 ($rc, $calls) = run("$d/mnt/pool/data");

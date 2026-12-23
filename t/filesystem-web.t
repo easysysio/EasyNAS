@@ -127,4 +127,27 @@ is_deeply \@easynas::DID, ['fs check-every data never'], 'refused: goes no furth
 
 is_deeply easynas::fs_check('../../etc/x'), { every => 'monthly', time => 0, fixed => 0, damaged => 0, files => [] }, 'not a uuid: nothing is read';
 
+# ---- deleting one: not while something is kept on it
+$easynas::OK = 1;
+my $delete = sub { @easynas::DID = (); $t->post_ok('/filesystem' => form => {action => 'deletefs', fs => 'data', uuid => $u}) };
+for my $case (['lxc', qr/Virtualization \(the containers' volume/], ['mariadb', qr/MariaDB \(its databases/], ["download\njellyfin", qr/Download Station .*, Jellyfin /], ['haveged', qr/in use by: haveged\./]) {
+  $easynas::Q{'using data'} = "$case->[0]\n";
+  $delete->()->element_exists('.alert-danger');
+  like $t->tx->res->dom->at('.alert-danger')->all_text, qr/Nothing was changed\..*data.*$case->[1]/s, "in use ($case->[0]): says by what" =~ s/\n/, /r;
+  is_deeply \@easynas::DID, [], '...before anything is unmounted';
+}
+delete $easynas::Q{'using data'};
+$easynas::Q{'subvolumes /mnt/data'} = "ID 256 gen 7 top level 5 path films\n";
+$delete->()->element_exists('.alert-danger');
+is_deeply \@easynas::DID, [], 'folders on it: refused';
+delete $easynas::Q{'subvolumes /mnt/data'};
+$easynas::OK = 0;
+$easynas::Q{'holders /mnt/data'} = "smbd(1234)\n";
+$delete->();
+like $t->tx->res->dom->at('.alert-danger')->all_text, qr/Failed unmounting.*smbd\(1234\)/s, 'open files: whose';
+is_deeply \@easynas::DID, ['fs umount data'], '...and it goes no further';
+$easynas::OK = 1;
+$delete->()->element_exists('.alert-success');
+is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in the way: unmounted, then wiped';
+
 done_testing;

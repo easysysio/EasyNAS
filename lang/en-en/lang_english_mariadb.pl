@@ -57,6 +57,7 @@ $TEXT{'mariadb_storage_confirm'} = "Move the database now? The service will rest
 $TEXT{'mariadb_storage_saved'} = "The databases are on %s.";
 $TEXT{'mariadb_storage_failed'} = "The databases could not be moved. The reason is in the system log (journalctl -u easynas).";
 $TEXT{'mariadb_bad_vol'} = "Please choose a file system or a volume.";
+$TEXT{'mariadb_old_away'} = "Nothing was moved. The databases are on %s, and its file system is not mounted, so they can't be copied. Mount it on the File System page first.";
 $TEXT{'mariadb_fs_not_mounted'} = "The file system %s is not mounted.";
 $TEXT{'mariadb_fs_not_root'} = "The file system %s must belong to root, and no one else may write in it, or someone could swap the databases' volume. To fix it, as root: chown root:root %s; chmod 755 %s";
 $TEXT{'mariadb_move'} = "Move them there";

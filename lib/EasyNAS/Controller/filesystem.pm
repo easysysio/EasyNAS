@@ -120,6 +120,19 @@ sub fs_do {
  return 0;
 }
 
+####### in_use #######
+# 1, and the message says by what, while an add-on keeps something on the file
+# system or a program still has it mounted (beside /mnt/<fs> itself).
+sub in_use {
+ my $fs=shift;
+ my @who=grep { /\S/ } map { s/\s+\z//r } root_query('using',$fs);
+ return 0 unless @who;
+ write_log("filesystem","WARNING","$fs is still in use by: @who");
+ $result="fail";
+ $msg=sprintf($TEXT{'fs_used_by'}, $fs, join(', ', map { $TEXT{"fs_user_$_"} // $_ } @who));
+ return 1;
+}
+
 ####### fs_op_info #######
 # The background operation on a filesystem, as (type, percent, paused):
 # ("balance", 42, 0), ("scrub", 10, 0), ("replace", 55, 0), or () when idle.
@@ -463,6 +476,10 @@ sub deletefs($self) {
 	return;
     }
 
+    # Something is kept on it, or still has it open: said before anything is
+    # unmounted, not once it is.
+    return if in_use($fs);
+
     my @volumes    = (mounted($fs) eq "Mounted") ? root_query('subvolumes',"$mount_dir/$fs") : ();
 
     if (@volumes)
@@ -475,15 +492,20 @@ sub deletefs($self) {
     {
 	# Plain umount, NOT lazy: wiping member devices while open files keep
 	# the super alive would corrupt a filesystem that is still in use.
-	return unless fs_do("deletefs: umount $mount_dir/$fs",$TEXT{'fs_failed_unmounting_fs'},'fs','umount',$fs);
+	if (!fs_do("deletefs: umount $mount_dir/$fs",$TEXT{'fs_failed_unmounting_fs'},'fs','umount',$fs))
+	{
+	    # Who has a file open on it, as unmounting it says.
+	    my @holders = map { s/\s+\z//r } root_query('holders',"$mount_dir/$fs");
+	    $msg .= " ".join(', ',@holders) if (@holders);
+	    return;
+	}
     }
     # Refuse while the super is still active in the kernel (lazy-unmount
     # zombie: clean mount table, devices still claimed) -- wipefs would fail
     # or, worse, tear signatures out from under a live filesystem.
     if (-e "/sys/fs/btrfs/".lc($uuid))
     {
-	$result="fail";
-	$msg=$TEXT{'fs_busy'};
+	in_use($fs) or ($result,$msg)=("fail",$TEXT{'fs_busy'});
 	return;
     }
     # The helper wipes the btrfs signature off every member device.
@@ -1041,8 +1063,7 @@ sub changename($self) {
   # active exactly when /sys/fs/btrfs/<uuid> exists.
   if (defined $uuid && $uuid ne "" && -e "/sys/fs/btrfs/$uuid")
   {
-   $result="fail";
-   $msg=$TEXT{'fs_busy'};
+   in_use($fs) or ($result,$msg)=("fail",$TEXT{'fs_busy'});
    return;
   }
 

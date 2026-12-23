@@ -9,7 +9,8 @@
 #
 # Exit codes: 2 a bad request, 3 the filesystem does not belong to root or
 # others can write in it, 4 it is not mounted, 5 the volume does not belong to
-# root or others can write in it, 1 anything else.
+# root or others can write in it, 6 the databases are on a filesystem that was
+# unmounted under them, so they could not be copied, 1 anything else.
 #
 # Relocate MariaDB's data onto an EasyNAS volume (so it survives a firmware
 # update, which wipes the root filesystem). There is no way back to the system
@@ -62,6 +63,16 @@ safe_dir() {
 
 target="${1:-}"
 [ $# -eq 1 ] && [ -n "$target" ] || { echo "usage: mariadb-storage.sh <filesystem> | <volume-path>" >&2; exit 2; }
+
+# Where the live data is on now (its volume), from our fstab line. While it is
+# still shown at $DATADIR but its filesystem isn't mounted any more, there would
+# be nothing to copy from, and new, empty databases would take its place.
+cur_src=$(sed -n "s%^\([^ ]*\) $DATADIR .*$MARKER%\1%p" "$FSTAB" | head -1)
+if [ -n "$cur_src" ] && mountpoint -q "$DATADIR"; then
+    cur_fs=${cur_src#"$MNT"/}
+    mountpoint -q "$MNT/${cur_fs%%/*}" \
+      || { log "the databases are on $cur_src, and that filesystem is not mounted"; exit 6; }
+fi
 
 # A filesystem: its volume for the databases, in $target.
 case "$target" in
@@ -128,9 +139,7 @@ mkdir -p "$DATADIR" || die "cannot make $DATADIR"
 
 systemctl stop "$SERVICE" 2>/dev/null
 
-# Current bind source (the volume the live data is on now), from our fstab line,
-# kept whole so a failed switch can put it back.
-cur_src=$(sed -n "s%^\([^ ]*\) $DATADIR .*$MARKER%\1%p" "$FSTAB" | head -1)
+# Our fstab line, kept whole so a failed switch can put it back.
 old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
 
 # Detach any existing volume binding and our persisted config; added again
