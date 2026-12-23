@@ -29,7 +29,6 @@ $TEXT{'samba_not_null'} = "Samba settings can't be null";
 $TEXT{'samba_name'} = "Share Name";
 $TEXT{'samba_vol'} = "Folder Name";
 $TEXT{'samba_path'} = "Path";
-$TEXT{'samba_on_off'} = "ON / OFF";
 $TEXT{'samba_settings'} = "Settings";
 $TEXT{'samba_delete'} = "Delete";
 $TEXT{'samba_shared_vol'} = "Shared folders";

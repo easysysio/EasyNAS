@@ -7,28 +7,9 @@
 <div class="row">
  <div class="col-lg-8">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'rsyncd'
    <div class="panel-body">
-    <ul class="nav nav-tabs">
-     <li class="active"><a href="#tabs-1" data-toggle="tab"><%= ($TEXT->{'rsyncd_on_off'} || 'On / Off') %></a></li>
-     <li><a href="#tabs-2" data-toggle="tab"><%= ($TEXT->{'rsyncd_shared_vol'} || 'Modules') %></a></li>
-    </ul>
-   <div class="tab-content">
-    <div class="tab-pane fade in active" id="tabs-1">
-    <br>
     <p class="text-muted"><%= $TEXT->{'about_rsyncd'} %></p>
-    <label><%= ($TEXT->{$addon->{'description'}}) %></label>
-    <br>
-    %if ($service_active) {
-     <a data-post href="?action=rsyncdoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
-    %}
-    %else {
-     <a data-post href="?action=rsyncdon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
-    %}
-</div><!-- end of #tab1 -->
-<div class="tab-pane fade" id="tabs-2">
 <table class="table table-bordered table-striped">
  <thead>
   <tr><th><%= ($TEXT->{'rsyncd_share_name'} || 'Module') %></th><th><%= ($TEXT->{'rsyncd_path'} || 'Path') %></th><th><%= ($TEXT->{'rsyncd_readonly'} || 'Read only') %></th><th><%= ($TEXT->{'rsyncd_actions'} || 'Actions') %></th></tr>
@@ -46,6 +27,7 @@
 </table>
 <br>
 <a href="?action=createmenu">[<%= ($TEXT->{'rsyncd_add'} || 'Add Module') %>]</a>
-</div><!-- end of #tab2 -->
- </div><!-- end of .tab_container -->
- </div></div></div></div>
+   </div>
+  </div>
+ </div>
+</div>

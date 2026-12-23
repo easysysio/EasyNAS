@@ -1,0 +1,11 @@
+%# The head of a service's page: its name, and on the right the switch that
+%# turns it on or off. on: whether it is; turn: its action without the "on" or
+%# "off" ("samba"); no_switch: when there is nothing to turn on yet.
+   <div class="panel-heading service-head">
+    <span><%= $name %></span>
+% unless (stash 'no_switch') {
+%  my $do = $on ? ($TEXT->{'service_turn_off'} || 'Turn off') : ($TEXT->{'service_turn_on'} || 'Turn on');
+    <a data-post id="service-switch" role="switch" aria-checked="<%= $on ? 'true' : 'false' %>" aria-label="<%= $name %>"
+       href="?action=<%= $turn . ($on ? 'off' : 'on') %>" title="<%= $do %>"><%= $on ? ($TEXT->{'service_on'} || 'On') : ($TEXT->{'service_off'} || 'Off') %> <i class="fa fa-toggle-<%= $on ? 'on' : 'off' %>" aria-hidden="true"></i></a>
+% }
+   </div>

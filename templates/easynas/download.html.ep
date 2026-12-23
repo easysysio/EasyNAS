@@ -13,16 +13,7 @@
 <div class="row">
  <div class="col-lg-12">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}} || 'Download Station') %>
-    <span class="pull-right">
-    % if ($service_active) {
-     <a data-post href="?action=downloadoff" title="<%= ($TEXT->{'download_turn_off'} || 'Turn off') %>"><i class="fa fa-toggle-on fa-lg"></i></a>
-    % } else {
-     <a data-post href="?action=downloadon" title="<%= ($TEXT->{'download_turn_on'} || 'Turn on') %>"><i class="fa fa-toggle-off fa-lg"></i></a>
-    % }
-    </span>
-   </div>
+%= include 'easynas/service_head', name => ($TEXT->{$addon->{'description'}} || 'Download Station'), on => $service_active, turn => 'download'
    <div class="panel-body">
     <ul class="nav nav-tabs">
      <li class="active"><a href="#tabs-downloads" data-toggle="tab"><%= ($TEXT->{'download_list'} || 'Downloads') %></a></li>

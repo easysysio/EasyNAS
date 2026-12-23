@@ -206,6 +206,20 @@ hr { border-color: var(--line); }
 .panel > .table:last-child, .panel > .table-responsive:last-child { border-radius: 0 0 15px 15px; }
 .well { border: 1px solid var(--line); border-radius: 14px; background: var(--soft); box-shadow: none; }
 
+/* A page's box is as wide as the tabs above it; what is typed in is not. */
+@media (min-width: 992px) {
+  .window > .row > [class*="col-"]:only-child { float: none; width: 100%; }
+  .window .backgrounds { grid-template-columns: repeat(4, 1fr); }
+}
+.window .panel-body form:not(.form-inline):not(:has(table)) { max-width: 760px; }
+.window .panel > form > .panel-body > .form-group { max-width: 730px; }
+.window .panel-body #background-form { max-width: none; }
+/* A service's page: the switch that turns it on or off, at the right */
+.service-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#service-switch { display: inline-flex; align-items: center; gap: 8px; margin: -4px 0; padding: 4px 0; color: var(--mut); text-decoration: none; }
+#service-switch[aria-checked="true"] { color: var(--acc); }
+#service-switch .fa { font-size: 26px; }
+
 .btn { border-radius: 10px; font-weight: 600; font-size: 14px; padding: 8px 14px; }
 .btn-lg { padding: 11px 18px; font-size: 16px; }
 .btn-sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }

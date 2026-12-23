@@ -18,7 +18,6 @@
 
 #### iSCSI ####
 $TEXT{'iscsi'} = "iSCSI";
-$TEXT{'iscsi_on_off'} = "ON/OFF";
 $TEXT{'iscsi_settings'} = "Settings";
 $TEXT{'iscsi_tid'} = "Target ID";
 $TEXT{'iscsi_target'} = "iSCSI Target Name";

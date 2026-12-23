@@ -21,7 +21,6 @@
 
 #### SVR_MINIDLNA #####
 $TEXT{'dlna'} = "DLNA";
-$TEXT{'dlna_on_off'} ="ON / OFF";
 $TEXT{'dlna_settings'} = "Settings";
 $TEXT{'dlna_not_installed'} = "DLNA not installed";
 $TEXT{'dlna_port'}="HTTP Port";

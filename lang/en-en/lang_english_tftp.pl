@@ -21,7 +21,6 @@
 #### SVR_TFTP ####
 $TEXT{'tftp'} = "TFTP";
 $TEXT{'tftp_not_installed'} = "TFTP not installed";
-$TEXT{'tftp_on_off'} = "ON/OFF";
 $TEXT{'tftp_settings'} = "Settings";
 $TEXT{'tftp_shared_vol'} = "Shared folders";
 $TEXT{'tftp_add'} = "Add TFTP Share";

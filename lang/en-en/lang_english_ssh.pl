@@ -19,7 +19,6 @@
 
 #### SVR_SSH ####
 $TEXT{'ssh'} = "SSH";
-$TEXT{'ssh_on_off'} = "ON/OFF";
 $TEXT{'ssh_settings'} = "Settings";
 $TEXT{'ssh_demo'} = "Can not disable ssh in a demo site";
 $TEXT{'ssh_not_installed'} = "SSH not installed";

@@ -7,29 +7,15 @@
 <div class="row">
  <div class="col-lg-8">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'dlna'
    <div class="panel-body">
+    <p class="text-muted"><%= $TEXT->{'about_dlna'} %></p>
     <ul class="nav nav-tabs">
-     <li class="active"><a href="#tabs-1" data-toggle="tab"><%= ($TEXT->{'dlna_on_off'} || 'On / Off') %></a></li>
-     <li><a href="#tabs-2" data-toggle="tab"><%= ($TEXT->{'dlna_media'} || 'Media') %></a></li>
+     <li class="active"><a href="#tabs-2" data-toggle="tab"><%= ($TEXT->{'dlna_media'} || 'Media') %></a></li>
      <li><a href="#tabs-3" data-toggle="tab"><%= ($TEXT->{'dlna_settings'} || 'Settings') %></a></li>
     </ul>
    <div class="tab-content">
-    <div class="tab-pane fade in active" id="tabs-1">
-    <br>
-    <p class="text-muted"><%= $TEXT->{'about_dlna'} %></p>
-    <label><%= ($TEXT->{$addon->{'description'}}) %></label>
-    <br>
-    %if ($service_active) {
-     <a data-post href="?action=dlnaoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
-    %}
-    %else {
-     <a data-post href="?action=dlnaon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
-    %}
-</div><!-- end of #tab1 -->
-<div class="tab-pane fade" id="tabs-2">
+<div class="tab-pane fade in active" id="tabs-2">
 <br>
 <p><b><%= ($TEXT->{'dlna_current'} || 'Serving') %>:</b> <%= $cfg->{media_dir} || '-' %></p>
 <form role="form" method="post" action="/dlna">

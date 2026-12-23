@@ -854,6 +854,7 @@ EOF
 /easynas/templates/easynas/dashboard*
 /easynas/templates/easynas/logs.html.ep
 /easynas/templates/easynas/settings*
+/easynas/templates/easynas/service_head.html.ep
 /easynas/templates/easynas/addons*
 /easynas/templates/easynas/users*
 /easynas/templates/easynas/profile.html.ep
@@ -974,7 +975,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        15
+Release:        16
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1002,7 +1003,7 @@ fi
 ##### phpMyAdmin #####
 %package        srv-phpmyadmin
 Version:        %{version}
-Release:        2
+Release:        3
 Summary:        phpMyAdmin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1049,7 +1050,7 @@ fi
 ##### TFTP #####
 %package        fs-tftp
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        TFTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1111,7 +1112,7 @@ and act with its permissions.
 ##### FTP ####
 %package        fs-ftp
 Version:        %{version}
-Release:        9
+Release:        10
 Summary:        FTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1176,7 +1177,7 @@ fi
 ##### NFS ####
 %package        fs-nfs
 Version:        %{version}
-Release:        13
+Release:        14
 Summary:        NFS addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1205,7 +1206,7 @@ fi
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        17
+Release:        18
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1247,7 +1248,7 @@ fi
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1278,7 +1279,7 @@ fi
 #### DLNA ####
 %package        mm-dlna
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        DLNA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1329,7 +1330,7 @@ fi
 # the core, which sudoers names).
 %package        mm-download
 Version:        %{version}
-Release:        5
+Release:        6
 Summary:        Download Station addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1370,7 +1371,7 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        3
+Release:        4
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1454,7 +1455,7 @@ fi
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        RSyncd addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1504,7 +1505,7 @@ fi
 #### Radius ####
 %package        srv-radius
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        Radius addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1549,7 +1550,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        15
+Release:        16
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

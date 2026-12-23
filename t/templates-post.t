@@ -74,4 +74,30 @@ close $l;
 like $layout, qr/matches\('a\[data-post\]'\)/, 'layout turns data-post links into POST forms';
 like $layout, qr/composedPath\(\)/, '...found on the click\'s path, even after an onclick changed the link';
 
+# The switch at the top right of a service's page (service_head.html.ep) puts
+# its actions together itself, so the check above can't see them: each has to
+# be one that the page's controller knows, and sent by POST.
+my %turn;
+for my $file (glob "$root/templates/easynas/*.ep") {
+  my ($page) = $file =~ m{/(\w+)\.html\.ep$} or next;
+  open(my $t, '<', $file) or die "$file: $!";
+  my $s = do { local $/; <$t> };
+  close $t;
+  my ($does) = $s =~ m{include 'easynas/service_head'[^\n]*\bturn => '(\w+)'} or next;
+  $turn{$page} = $does;
+}
+is join(' ', sort keys %turn),
+  'dlna download ftp iscsi jellyfin mariadb nfs phpmyadmin radius rsyncd samba ssh tftp',
+  'every service has the switch in its heading';
+my @unknown;
+for my $page (sort keys %turn) {
+  open(my $c, '<', "$root/lib/EasyNAS/Controller/$page.pm") or die "$page.pm: $!";
+  my $s = do { local $/; <$c> };
+  close $c;
+  push @unknown, grep { $s !~ /['"]\Q$_\E['"]/ } map { "$turn{$page}$_" } qw(on off);
+}
+is "@unknown", '', '...and its controller knows both actions';
+open(my $h, '<', "$root/templates/easynas/service_head.html.ep") or die $!;
+like do { local $/; <$h> }, qr/<a data-post id="service-switch"/, '...sent by POST';
+
 done_testing;

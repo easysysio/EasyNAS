@@ -11,22 +11,15 @@
 <div class="row">
  <div class="col-lg-8">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'pma'
    <div class="panel-body">
     <p class="text-muted"><%= $TEXT->{'about_phpmyadmin'} %></p>
 % unless ($mariadb_active) {
     <div class="alert alert-warning"><i class="fa fa-exclamation-triangle"></i>
      <%= $TEXT->{'phpmyadmin_no_mariadb'} %> <a href="/mariadb" class="alert-link">MariaDB</a></div>
 % }
-    <label><%= ($TEXT->{$addon->{'description'}}) %></label>
-    <br>
 % if ($service_active) {
-    <a data-post href="?action=pmaoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
     <p><a class="btn btn-primary" href="<%= $url %>" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> <%= $TEXT->{'phpmyadmin_open'} %></a></p>
-% } else {
-    <a data-post href="?action=pmaon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
 % }
     <p><%= $TEXT->{'phpmyadmin_sign_in'} %></p>
     <p class="text-muted"><%= $TEXT->{'phpmyadmin_certificate'} %></p>

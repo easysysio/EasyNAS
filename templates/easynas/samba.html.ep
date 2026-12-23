@@ -7,28 +7,9 @@
 <div class="row">
  <div class="col-lg-8">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'samba'
    <div class="panel-body">
-    <ul class="nav nav-tabs">
-     <li class="active"><a href="#tabs-1" data-toggle="tab"><%= ($TEXT->{'samba_on_off'}) %></a></li>
-     <li><a href="#tabs-2" data-toggle="tab"><%= ($TEXT->{'samba_shared_vol'}) %></a></li>
-    </ul>
-   <div class="tab-content">
-    <div class="tab-pane fade in active" id="tabs-1">
-    <br>
     <p class="text-muted"><%= $TEXT->{'about_samba'} %></p>
-    <label><%= ($TEXT->{$addon->{'description'}}) %></label>
-    <br>
-    %if ($service_active) {
-     <a data-post href="?&action=sambaoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
-    %}
-    %else {
-     <a data-post href="?&action=sambaon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
-    %}
-</div><!-- end of #tab1 -->
-<div class="tab-pane fade" id="tabs-2">
 <table class="table table-bordered table-striped">
  <thead>
   <tr><th><%= ($TEXT->{'samba_share_name'}) %></th><th><%= ($TEXT->{'samba_path'}) %></th><th><%= ($TEXT->{'samba_owner'} || 'Owner') %></th><th><%= ($TEXT->{'samba_delete'}) %></th></tr>
@@ -49,6 +30,7 @@
 </table>
 <p class="text-muted"><small><%= ($TEXT->{'samba_owner_note'} || "Who can open a share is set for its folder, on the Shared folders page.") %></small></p>
 <a href="?action=createmenu">[<%= ($TEXT->{'samba_add_smb'}) %>]</a>
-</div><!-- end of #tab2 -->
- </div><!-- end of .tab_container -->
- </div></div></div></div>
+   </div>
+  </div>
+ </div>
+</div>

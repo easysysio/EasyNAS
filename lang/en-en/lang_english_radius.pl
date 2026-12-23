@@ -22,7 +22,6 @@
 ##### Radius #####
 $TEXT{'radius'} = "Radius";
 $TEXT{'radius_not_installed'} = "Radius not installed";
-$TEXT{'radius_on_off'} = "ON/OFF";
 $TEXT{'radius_settings'} = "Settings";
 $TEXT{'radius_clients'} = "Clients";
 $TEXT{'radius_add'} = "Add Radius Client";

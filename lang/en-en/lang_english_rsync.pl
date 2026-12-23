@@ -18,7 +18,6 @@
 
 #### SVR_RSYNCD ####
 $TEXT{'rsyncd'} = "RSYNC";
-$TEXT{'rsyncd_on_off'} = "ON/OFF";
 $TEXT{'rsyncd_settings'} = "Settings";
 $TEXT{'rsyncd_shared_vol'} = "Shared folders";
 $TEXT{'rsyncd_not_installed'} = "RSYNC not installed";

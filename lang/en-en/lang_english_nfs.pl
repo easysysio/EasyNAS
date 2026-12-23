@@ -19,7 +19,6 @@
 
 #### SVR_NFS ####
 $TEXT{'nfs'} = "NFS";
-$TEXT{'nfs_on_off'} = "ON/OFF";
 $TEXT{'nfs_settings'} = "Settings";
 $TEXT{'nfs_shared_vol'} = "Shared folders";
 $TEXT{'nfs_vol_name'} = "Folder Name";

@@ -19,9 +19,7 @@
 <div class="row">
  <div class="col-lg-8">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'jellyfin', no_switch => $busy || $jelly->{volume} eq '' || $jelly->{version} eq ''
    <div class="panel-body">
     <p class="text-muted"><%= $TEXT->{'about_jellyfin'} %></p>
 % if ($busy) {
@@ -70,11 +68,8 @@
 %  if ($jelly->{version} ne "") {
     <p><b><%= $TEXT->{'jellyfin_version'} %>:</b> <%= $jelly->{version} %> &nbsp; <b><%= $TEXT->{'jellyfin_port'} %>:</b> <%= $port %></p>
 %   if ($service_active) {
-    <a data-post href="?action=jellyfinoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
     <p><a class="btn btn-primary" id="jellyfin-open" href="<%= $url %>" target="_blank" rel="noopener"><i class="fa fa-external-link"></i> <%= $TEXT->{'jellyfin_open'} %></a></p>
     <p><%= $TEXT->{'jellyfin_first_use'} %> <code>/media</code></p>
-%   } else {
-    <a data-post href="?action=jellyfinon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
 %   }
 %  }
     <hr>

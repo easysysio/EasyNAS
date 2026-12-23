@@ -3,29 +3,10 @@
 <div class="row">
  <div class="col-lg-6">
   <div class="panel panel-default">
-   <div class="panel-heading">
-    <%= ($TEXT->{$addon->{'description'}}) %>    
-   </div>
+%= include 'easynas/service_head', name => $TEXT->{$addon->{'description'}}, on => $service_active, turn => 'ssh'
    <div class="panel-body">
-    <ul class="nav nav-tabs">
-     <li class="active"><a href="#tabs-1" data-toggle="tab"><%= ($TEXT->{'ssh_on_off'}) %></a></li>
-     <li><a href="#tabs-2" data-toggle="tab"><%= ($TEXT->{'ssh_settings'}) %></a></li>
-    </ul>
-   <div class="tab-content">
-    <div class="tab-pane fade in active" id="tabs-1">
-    <br>
     <p class="text-muted"><%= $TEXT->{'about_ssh'} %></p>
-    <label><%= ($TEXT->{'ssh'}) %></label> 
-    <br>
-    %if ($service_active) {
-     <a data-post href="?&action=sshoff"><i class="fa fa-toggle-on fa-3x"></i>&nbsp;</a>
-    %}
-    %else {
-     <a data-post href="?&action=sshon"><i class="fa fa-toggle-off fa-3x"></i>&nbsp;</a>
-    %}
-</div><!-- end of #tab1 -->
-<div class="tab-pane fade" id="tabs-2">
-<br>
-</div><!-- end of #tab2 -->
- </div><!-- end of .tab_container -->
- </div></div></div></div>
+   </div>
+  </div>
+ </div>
+</div>

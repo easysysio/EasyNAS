@@ -992,6 +992,11 @@ $TEXT{'enter_ip_or_network'} = "Enter the IP address or network from with the co
 $TEXT{'error_security_demo'} = "Can't change ACL in a demo site";
 
 #### Addon descriptions (addons grid (i) + each addon's page) ####
+# The switch at the top right of a service's page
+$TEXT{'service_on'} = "On";
+$TEXT{'service_off'} = "Off";
+$TEXT{'service_turn_on'} = "Turn on";
+$TEXT{'service_turn_off'} = "Turn off";
 $TEXT{'about_easynas'} = "The EasyNAS core: web interface, storage management and the update system.";
 $TEXT{'about_samba'} = "Windows-compatible file sharing (SMB/CIFS): share folders with Windows, macOS and Linux clients.";
 $TEXT{'about_nfs'} = "NFS exports for Linux/UNIX clients: share folders over the network file system.";
