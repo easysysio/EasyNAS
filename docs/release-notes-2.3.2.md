@@ -13,6 +13,7 @@ EasyNAS can now use Wi-Fi.
 ## Fixed
 
 - **Download Station:** the list of downloads no longer stays empty after you save its settings.
+- **Setup wizard:** on a new NAS it now also opens when you were already signed in as you agreed to the first notice.
 
 A cable is still better for a NAS: it is faster and steadier. With both
 connected, EasyNAS uses the cable.
