@@ -127,7 +127,6 @@ $TEXT{'home_wide'} = "Make %s wide";
 $TEXT{'home_small'} = "Make %s small";
 $TEXT{'home_not_saved'} = "Your change was not saved.";
 $TEXT{'home_apps'} = "Your favourite apps";
-$TEXT{'home_all_apps'} = "All apps";
 $TEXT{'home_updates'} = "Updates are ready to install: %d";
 $TEXT{'home_checking'} = "Checking the NAS...";
 $TEXT{'home_no_answer'} = "The NAS is not answering";

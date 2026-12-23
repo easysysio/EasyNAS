@@ -149,7 +149,7 @@ hr { border-color: var(--line); }
 .app-icon { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 18px; background: #3f51b5; color: #fff; font-size: 30px; }
 .app > a:hover .app-icon, .app > a:focus .app-icon { box-shadow: var(--shadow); }
 .app-multimedia { background: #7a3f9d; } .app-download { background: #1d7a72; } .app-cloudbackup { background: #2468a8; }
-.app-services { background: #8a5300; } .app-all { background: #4b5268; }
+.app-services { background: #8a5300; }
 
 /* "Edit Home" */
 .home-tools { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; padding: 18px 20px; border: 1px solid var(--line2); border-radius: 20px; background: var(--card); }
@@ -160,7 +160,7 @@ hr { border-color: var(--line); }
 .home-add button:hover { background: var(--accbg); color: var(--acc); }
 .home-add button:disabled { opacity: .5; }
 .home-done { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.home-editing .widget, .home-editing .app:not(#all-apps) { cursor: grab; }
+.home-editing .widget, .home-editing .app { cursor: grab; }
 .home-editing .widget { border-style: dashed; border-color: var(--acc); }
 .home-editing .widget h2 a { pointer-events: none; }
 .home-editing .widget h2 a::after { display: none; }

@@ -224,7 +224,7 @@ is $sees->('.widget'), 'system storage network cloudbackup download disks cpu me
 is $t->tx->res->dom->at('#widget-system')->attr('data-size'), 'wide', '...with their size';
 $t->element_exists('#widget-people[hidden]', '...the others there to be added again');
 is $sees->('.app[data-name]'), 'jellyfin mariadb', 'the favourites in that order, and no others';
-$t->element_exists_not('#home-apps[hidden]', '...in a line of their own')->element_exists('#all-apps a[href="/addons"]');
+$t->element_exists_not('#home-apps[hidden]', '...in a line of their own')->element_exists_not('#home-apps a[href="/addons"]', '...with nothing in it but those');
 $user = 'bob';
 is $sees->('.widget'), $STANDARD, 'another administrator: their own';
 $save->({ widgets => [['disks', 'small']], hidden => [split ' ', $STANDARD =~ s/ disks//r], favourites => [] });

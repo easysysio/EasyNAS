@@ -46,7 +46,6 @@
 % for my $a (@$apps) {
     <div class="app" data-name="<%= $a->{name} %>" data-title="<%= $a->{title} %>"<%== $a->{on} ? '' : ' hidden' %>><a href="/<%= $a->{name} %>"><span class="app-icon app-<%= $a->{kind} %>" aria-hidden="true"><i class="fa <%= $a->{icon} %>"></i></span><%= $a->{title} %></a></div>
 % }
-    <div class="app" id="all-apps"><a href="/addons"><span class="app-icon app-all" aria-hidden="true"><i class="fa fa-table-cells-large"></i></span><%= $TEXT->{home_all_apps} %></a></div>
 </nav>
 
 <script type="application/json" id="home-say"><%== $say_json %></script>
