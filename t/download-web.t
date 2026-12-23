@@ -106,7 +106,7 @@ is_deeply helps(), [], '...none of them reach the helper';
 $HELP_RC = 1;
 $t->post_ok('/download' => form => { action => 'setsettings', volume => 'pool/x', max_active => 3, down_limit => 0, up_limit => 0, seed_ratio => 0, bt_port => 6881 })
   ->content_like(qr/were not saved: the volume pool\/x must be writable/, 'the helper refused: says why')
-  ->content_like(qr/\$\('#tab-settings'\)\.tab\('show'\)/, '...on the Settings tab');
+  ->content_like(qr/addEventListener\('DOMContentLoaded', function \(\) \{ \$\('#tab-settings'\)\.tab\('show'\)/, '...on the Settings tab, once jQuery is there');
 $HELP_RC = 0;
 @HELP = ();
 $HELP_OUT = $STATUS =~ s/writable=yes/writable=no/r;

@@ -1320,7 +1320,7 @@ fi
 # the core, which sudoers names).
 %package        mm-download
 Version:        %{version}
-Release:        2
+Release:        3
 Summary:        Download Station addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

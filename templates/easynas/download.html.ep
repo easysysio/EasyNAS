@@ -153,7 +153,8 @@
 <script>
 (function () {
 % if ($open_tab eq 'settings') {
-  $('#tab-settings').tab('show');
+  // (jQuery comes at the end of the page)
+  document.addEventListener('DOMContentLoaded', function () { $('#tab-settings').tab('show'); });
 % }
   var rows = document.getElementById('dl-rows');
   if (!rows) return;
