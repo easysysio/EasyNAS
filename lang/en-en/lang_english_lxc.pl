@@ -18,6 +18,11 @@
 
 #### lxc ####
 $TEXT{'virtualization'} = "Virtualization";
+$TEXT{'home_lxc_none'} = "None running";
+$TEXT{'home_lxc_none_sub'} = "No container is running.";
+$TEXT{'home_lxc_1'} = "1 running";
+$TEXT{'home_lxc'} = "%d running";
+$TEXT{'home_lxc_cpu'} = "%s CPU";
 $TEXT{'lxc_on_off'} = "ON/OFF";
 $TEXT{'lxc_settings'} = "Settings";
 $TEXT{'lxc_name'} = "Name";

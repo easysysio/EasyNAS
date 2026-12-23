@@ -114,6 +114,46 @@ sub list ($self) {
 }
 
 # Where a folder can be: the mounted file systems. { name, free, quota }
+# ---- What Home shows (docs/home-design.md): how many there are and are
+# shared, and those that take the most space, with their limit. The sizes are
+# what the file system counts (quotas; none without them): to add up the files,
+# as the list does, takes too long for Home.
+# (1.5 GB, as the rest of Home)
+sub home_size { return EasyNAS::Controller::Dashboard::size_of(@_) }
+sub home_widget {
+  my @smb_conf = smb_ready() ? root_lines(get_addon_info('samba')->{config}) : ();
+  my $exports  = nfs_ready() ? root_read(get_addon_info('nfs')->{config}) // '' : '';
+  my (@f, $all);
+  my $shared = 0;
+  for my $fs (map { $_->{name} } places()) {
+    my $dir = get_mount_dir() . "/$fs";
+    my $q = fs_quotas($dir) || {};
+    for (root_query('subvolumes', $dir)) {
+      my ($id, $vol) = /^ID (\d+) .* path (\S+)$/ or next;
+      next unless $vol =~ /\A$VOL_RE\z/;
+      my $is = (@smb_conf && EasyNAS::Controller::Samba::shares_of("$fs/$vol", @smb_conf))
+            || ($exports ne '' && EasyNAS::Controller::Nfs::exported("$fs/$vol", $exports)) ? 1 : 0;
+      $shared += $is;
+      my ($size, $limit) = @{ $q->{$id} // [] };
+      $all += $size if defined $size;
+      my $percent = $limit ? int(100 * $size / $limit) : undef;
+      $percent = 100 if defined $percent && $percent > 100;
+      push @f, { name => $vol, size => $size // -1, full => defined $percent && $percent >= 90 ? 1 : 0,
+                 defined $percent ? (percent => $percent) : (),
+                 text => !defined $size ? $TEXT{$is ? 'home_folders_is_shared' : 'home_folders_private'}
+                       : $limit ? sprintf($TEXT{'home_folders_of'}, home_size($size), home_size($limit)) : home_size($size) };
+    }
+  }
+  return { big => $TEXT{'home_folders_none'}, sub => $TEXT{'home_folders_none_sub'} } unless @f;
+  @f = sort { $b->{full} <=> $a->{full} || $b->{size} <=> $a->{size} || lc $a->{name} cmp lc $b->{name} } @f;
+  my @sub = $f[0]{full} ? (sprintf($TEXT{'home_folders_full'}, $f[0]{name}))
+                        : (sprintf($TEXT{'home_folders_shared'}, $shared), $all ? sprintf($TEXT{'home_folders_in'}, home_size($all)) : ());
+  return { big => @f == 1 ? $TEXT{'home_folders_1'} : sprintf($TEXT{'home_folders'}, scalar @f), sub => join(', ', @sub),
+           level => $f[0]{full} ? 'warn' : '',
+           rows => [map { my $f = $_; { name => $f->{name}, text => $f->{text}, level => $f->{full} ? 'warn' : '',
+                                        exists $f->{percent} ? (percent => $f->{percent}) : () } } @f] };
+}
+
 sub places {
   my %fs = fs_info();
   return map { { name => $_, free => $fs{$_}[4] // '' } }

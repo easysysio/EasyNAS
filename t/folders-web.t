@@ -370,4 +370,34 @@ $t->get_ok('/folders?action=foldermenu&fs=data&vol=gone')->status_is(200)->text_
 $t->get_ok('/folders?action=delete&fs=data&vol=work')->status_is(200);
 is_deeply [$did->('')], [], 'a GET changes nothing';
 
+# ---- what Home shows
+require "$root/lib/EasyNAS/Controller/dashboard.pm";
+my $home = \&EasyNAS::Controller::Folders::home_widget;
+my $row = sub { my ($h, $n) = @_; my ($r) = grep { $_->{name} eq $n } @{ $h->{rows} }; $r };
+{
+  no warnings 'redefine';
+  my (@SUB, $Q, @ASKED);
+  local *EasyNAS::Controller::Folders::root_query = sub { push @ASKED, $_[0]; $_[0] eq 'subvolumes' && $_[1] =~ m{/data$} ? @SUB : () };
+  local *EasyNAS::Controller::Folders::fs_quotas  = sub { $_[0] =~ m{/data$} ? $Q : undef };
+  is_deeply $home->(), { big => 'None yet', sub => 'Make one to keep files on the NAS.' }, 'Home: no folder yet';
+  @SUB = map { "ID $_->[0] gen 9 top level 5 path $_->[1]\n" } [256, 'old'], [257, 'big'], [258, 'small'], [259, '@'], [260, '.easynas-snapshots/old/@GMT-2026.12.16-08.00.00'], [261, 'old/inside'];
+  my $h = $home->();
+  is_deeply [@$h{qw(big sub level)}], ['3 folders', '1 shared', ''], '...how many, and how many are shared; not snapshots or what is inside one';
+  is_deeply [map { "$_->{name}: $_->{text}" } @{ $h->{rows} }], ['big: Private', 'old: Shared', 'small: Private'], '...no quotas, no sizes';
+  $Q = { 256 => [3 * 1024**3, undef], 257 => [1024**4, 2 * 1024**4], 258 => [0, 1024**3] };
+  $h = $home->();
+  is $h->{sub}, '1 shared, 1.0 TB in all' =~ s/1\.0/1/r, 'with quotas: how much they hold';
+  is_deeply [map { $_->{name} } @{ $h->{rows} }], [qw(big old small)], '...the biggest first';
+  is_deeply $row->($h, 'big'), { name => 'big', text => '1 TB of 2 TB', level => '', percent => 50 }, '...with its limit';
+  is_deeply $row->($h, 'old'), { name => 'old', text => '3 GB', level => '' }, '...or none';
+  $Q->{258}[0] = 0.95 * 1024**3;
+  $h = $home->();
+  is_deeply [@$h{qw(sub level)}, $h->{rows}[0]{name}, $h->{rows}[0]{level}], ['small is nearly full', 'warn', 'small', 'warn'], 'nearly at its limit: said first';
+  $Q->{258}[0] = 5 * 1024**3;
+  is $home->()->{rows}[0]{percent}, 100, '...over it: a full bar, no more';
+  pop @SUB while @SUB > 1;
+  is $home->()->{big}, '1 folder', 'one';
+  ok !(grep { $_ ne 'subvolumes' } @ASKED), 'the files are never added up for it (du)';
+}
+
 done_testing;

@@ -249,7 +249,8 @@
   part('messages', 30, function () { return shown('messages'); });
   all('.widget[data-addon]').forEach(function (w) {
     var n = w.getAttribute('data-name');
-    part(n, 15, function () { return shown(n); });
+    // (The folders change slowly, and asking takes a few steps.)
+    part(n, n === 'folders' ? 60 : 15, function () { return shown(n); });
   });
 
   // The Messages widget opens the bell.

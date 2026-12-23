@@ -6,6 +6,7 @@ use Mojo::IOLoop::Stream;
 use Mojo::JSON qw(from_json);
 use Mojo::Util qw(encode);
 use POSIX ();
+use Time::HiRes ();
 
 my $addon = get_addon_info("lxc");
 my %TEXT = get_lang_text($addon->{'name'});
@@ -57,6 +58,78 @@ sub images {
   }
   close $fh;
   return %img;
+}
+
+########## home_widget ##########
+# What Home shows of it (docs/home-design.md): the running containers and how
+# much of the processor each takes, of all its cores. All of it is read from
+# the kernel, which needs no root: LXC runs container "web" in the control
+# group lxc.payload.web, and the group's cpu.stat counts the time it used.
+our $CGROUP = '/sys/fs/cgroup';
+our $PROC_STAT = '/proc/stat';
+my %CPU;     # name => [when it was read, the count then, percent]
+
+# The running containers: name => their control group. It is at the top, or in
+# the group of whoever started them.
+sub running {
+  my %in;
+  my $dirs = sub { my ($d) = @_; opendir(my $h, $d) or return (); return grep { !/^\./ && -d "$d/$_" } readdir $h };
+  my @top = $dirs->($CGROUP);
+  for my $d (map({ [$CGROUP, $_] } @top), map { my $t = $_; map { ["$CGROUP/$t", $_] } $dirs->("$CGROUP/$t") } grep { !/^lxc\./ } @top) {
+    my ($name) = $d->[1] =~ /^lxc\.payload\.(.+)$/ or next;
+    next unless $name =~ $NAME_RE;
+    # (One that is stopped can leave its group behind, with nothing in it.)
+    open(my $fh, '<', "$d->[0]/$d->[1]/cgroup.events") or next;
+    $in{$name} //= "$d->[0]/$d->[1]" if grep { /^populated 1$/ } <$fh>;
+  }
+  return %in;
+}
+
+sub cpu_used {
+  my ($dir) = @_;
+  open(my $fh, '<', "$dir/cpu.stat") or return undef;
+  while (<$fh>) { return $1 if /^usage_usec (\d+)$/ }
+  return undef;
+}
+
+# name => percent, since each was last read (Home asks every 15 seconds). One
+# not read lately is read twice, a moment apart.
+sub cpu_percents {
+  my (%in) = @_;
+  my $cores = 0;
+  if (open(my $fh, '<', $PROC_STAT)) { $cores = grep { /^cpu\d/ } <$fh> }
+  $cores ||= 1;
+  delete @CPU{grep { !$in{$_} } keys %CPU};
+  my $measure = sub {
+    my ($name) = @_;
+    my ($now, $used, $was) = (Time::HiRes::time(), cpu_used($in{$name}), $CPU{$name});
+    return delete $CPU{$name} unless defined $used;
+    my $percent;
+    if ($was && $now > $was->[0] && $now - $was->[0] < 90 && $used >= $was->[1]) {
+      return if defined $was->[2] && $now - $was->[0] < 1;      # (two Homes at once)
+      $percent = 100 * ($used - $was->[1]) / 1e6 / ($now - $was->[0]) / $cores;
+      $percent = 100 if $percent > 100;
+    }
+    $CPU{$name} = [$now, $used, $percent];
+  };
+  $measure->($_) for keys %in;
+  if (my @new = grep { $CPU{$_} && !defined $CPU{$_}[2] } keys %in) {
+    Time::HiRes::sleep(0.25);
+    $measure->($_) for @new;
+  }
+  return map { $_ => $CPU{$_} ? $CPU{$_}[2] // 0 : 0 } keys %in;
+}
+
+sub home_widget {
+  my %p = cpu_percents(running());
+  my @names = sort { $p{$b} <=> $p{$a} || lc $a cmp lc $b } keys %p;
+  return { big => $TEXT{home_lxc_none}, sub => $TEXT{home_lxc_none_sub} } unless @names;
+  my $say = sub { my ($n) = @_; ($n >= 10 ? int($n + 0.5) : sprintf('%.1f', $n) =~ s/\.0$//r) . '%' };
+  my $sum = 0; $sum += $_ for values %p;
+  return { big => @names == 1 ? $TEXT{home_lxc_1} : sprintf($TEXT{home_lxc}, scalar @names),
+           sub => join(', ', map { "$_ " . $say->($p{$_}) } @names),
+           percent => int(($sum > 100 ? 100 : $sum) + 0.5),
+           rows => [map { { name => $_, text => sprintf($TEXT{home_lxc_cpu}, $say->($p{$_})), percent => int($p{$_} + 0.5) } } @names] };
 }
 
 ########## systems_list ##########

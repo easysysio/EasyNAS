@@ -6,4 +6,5 @@
  <type>sharing</type>
  <icon>fa-folder-tree</icon>
  <program>folders</program>
+ <widget>yes</widget>
 </addon>

@@ -84,7 +84,7 @@ $t->get_ok('/')->status_is(200)->text_is('title', 'Home - EasyNAS')
   ->element_exists('#home-edit')->element_exists('h1#home-title')->element_exists_not('#home-updates')
   ->element_exists('script[src^="/js/easynas-home.js?v="]');
 my $sees = sub { my ($q) = @_; join ' ', @{ $t->get_ok('/')->status_is(200)->tx->res->dom->find($q)->grep(sub { !exists $_->attr->{hidden} })->map(attr => 'data-name')->to_array } };
-my $STANDARD = 'storage network cloudbackup download disks cpu memory people messages';
+my $STANDARD = 'storage network cloudbackup download folders lxc disks cpu memory people messages';
 is $sees->('.widget'), $STANDARD, 'the standard widgets';
 $t->element_exists('#widget-system[hidden]', '...System, which is CPU and Memory in one, is there to be added');
 is $sees->('.app[data-name]'), '', 'no app is a favourite by itself';
@@ -220,7 +220,7 @@ $save->({ widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'hug
 is_deeply decode_json(slurp("$conf/home.json")), { admin => { widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'small']], hidden => ['people', 'messages'],
   favourites => ['jellyfin', 'mariadb'] } }, 'saved: only what there is, once each';
 is sprintf('%04o', (stat "$conf/home.json")[2] & 07777), '0600', '...in a file of its own';
-is $sees->('.widget'), 'system storage network cloudbackup download disks cpu memory', 'shown in that order; those in neither list are new: last';
+is $sees->('.widget'), 'system storage network cloudbackup download folders lxc disks cpu memory', 'shown in that order; those in neither list are new: last';
 is $t->tx->res->dom->at('#widget-system')->attr('data-size'), 'wide', '...with their size';
 $t->element_exists('#widget-people[hidden]', '...the others there to be added again');
 is $sees->('.app[data-name]'), 'jellyfin mariadb', 'the favourites in that order, and no others';

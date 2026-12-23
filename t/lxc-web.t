@@ -253,4 +253,57 @@ $t->get_ok('/lxc?action=create&name=box&image=debian:trixie');
 $t->get_ok('/lxc?action=terminal&name=web');
 is_deeply [grep { $_->[1] ne '/usr/bin/curl' } @SYS], [], 'GETs ran nothing';
 
+# ---- what Home shows: the running containers and their CPU, from the kernel
+{
+  my $cg = $stub->child('cgroup')->make_path;
+  $EasyNAS::Controller::Lxc::CGROUP = "$cg";
+  $EasyNAS::Controller::Lxc::PROC_STAT = $stub->child('stat').'';
+  put_file($EasyNAS::Controller::Lxc::PROC_STAT, "cpu  9 9\ncpu0 1 1\ncpu1 1 1\ncpu2 1 1\ncpu3 1 1\nintr 5\n");
+  my $home = \&EasyNAS::Controller::Lxc::home_widget;
+  my $group = sub { my ($g, $used, $in) = @_; my $dir = $cg->child(split m{/}, $g)->make_path;
+    put_file($dir->child('cpu.stat'), "usage_usec $used\nuser_usec 1\nsystem_usec 1\n") if defined $used;
+    put_file($dir->child('cgroup.events'), 'populated ' . ($in // 1) . "\nfrozen 0\n") };
+  my ($now, $slept, $during) = (1000, 0, undef);
+  no warnings 'redefine';
+  local *Time::HiRes::time  = sub { $now };
+  local *Time::HiRes::sleep = sub { $slept++; $now += $_[0]; $during->() if $during };
+  @SYS = ();
+  is_deeply $home->(), { big => 'None running', sub => 'No container is running.' }, 'Home: none';
+  $group->('lxc.payload.web', 5_000_000);
+  $group->('lxc.payload.gone', 9_000_000, 0);
+  $group->('lxc.monitor.web', 1);
+  $group->('lxc.payload.web/lxc.payload.nested', 1);
+  $group->('system.slice', 1);
+  $during = sub { $group->('lxc.payload.web', 5_500_000) };
+  my $h = $home->();
+  is_deeply $h, { big => '1 running', sub => 'web 50%', percent => 50, rows => [{ name => 'web', text => '50% CPU', percent => 50 }] },
+    'one: how much it took in a moment, of 4 cores; not one that has stopped, nor what runs inside it';
+  is $slept, 1;
+  $during = sub { $group->('system.slice/lxc.payload.db', 1_010_000) };
+  $group->('system.slice/lxc.payload.db', 1_000_000);
+  $group->('lxc.payload.web', 11_500_000);
+  $now += 14.75;
+  $h = $home->();
+  is_deeply [@$h{qw(big sub percent)}], ['2 running', 'web 10%, db 1%', 11], 'the next time: since the last one, the busiest first; a new one, in another group, is measured';
+  is $slept, 2;
+  $group->('lxc.payload.web', 11_500_000);
+  $group->('system.slice/lxc.payload.db', 1_010_000);
+  $now += 0.05;
+  is $home->()->{sub}, 'web 10%, db 1%', 'asked twice at once: the same answer';
+  $now += 15;
+  is $home->()->{sub}, 'db 0%, web 0%', 'idle';
+  is $slept, 2, '...with no wait';
+  $group->('lxc.payload.web', 100);
+  $now += 15;
+  $during = sub { $group->('lxc.payload.web', 10_100) };
+  is $home->()->{sub}, 'web 1%, db 0%', 'started again: its count begins anew';
+  $now += 3600;
+  $during = undef;
+  is $home->()->{sub}, 'db 0%, web 0%', 'not asked for an hour: measured now, not over the hour';
+  is $slept, 4;
+  $group->('lxc.payload.web', undef, 0); $group->('system.slice/lxc.payload.db', undef, 0);
+  is $home->()->{big}, 'None running', 'all stopped';
+  is_deeply \@SYS, [], '...and nothing was run for any of it';
+}
+
 done_testing;

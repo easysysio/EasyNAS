@@ -1103,6 +1103,16 @@ $TEXT{'about_cloudbackup'} = "Cloud backup: back up folders to Google Drive, Box
 
 #### Scheduled snapshots (2.2.0) ####
 $TEXT{'folders_manager'} = "Shared folders";
+$TEXT{'home_folders_none'} = "None yet";
+$TEXT{'home_folders_none_sub'} = "Make one to keep files on the NAS.";
+$TEXT{'home_folders_1'} = "1 folder";
+$TEXT{'home_folders'} = "%d folders";
+$TEXT{'home_folders_shared'} = "%d shared";
+$TEXT{'home_folders_in'} = "%s in all";
+$TEXT{'home_folders_of'} = "%s of %s";
+$TEXT{'home_folders_full'} = "%s is nearly full";
+$TEXT{'home_folders_is_shared'} = "Shared";
+$TEXT{'home_folders_private'} = "Private";
 $TEXT{'folders_about'} = "A shared folder keeps files on the NAS. Choose who can open it and how they reach it, or keep it private.";
 $TEXT{'folders_new'} = "New shared folder";
 $TEXT{'folders_none'} = "There are no shared folders yet.";

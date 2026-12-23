@@ -8,4 +8,5 @@
  <program>lxc</program>
  <service>lxc.service</service>
  <icon>fa-desktop</icon>
+ <widget>yes</widget>
 </addon>

@@ -15,7 +15,7 @@ part by itself, so a slow one holds up nothing else:
 | `/?action=stats` | processor, memory, network counters | 3 s |
 | `/?action=status&part=people` | Connected now | 15 s |
 | `/?action=status&part=messages` | Messages | 30 s |
-| `/?action=status&part=<program>` | an add-on's widget | 15 s |
+| `/?action=status&part=<program>` | an add-on's widget (Shared folders is one too) | 15 s (folders: 60 s) |
 
 Each is asked for once when the page opens. After that, nothing is while the
 page is in the background (what came due is, as soon as it is looked at again),
@@ -29,7 +29,11 @@ not from the level that was asked for.
 
 **Widgets only show.** They change nothing and need no new right of root.
 "Connected now" reads the kernel's list of connections (`/proc/net/tcp`),
-which has addresses; the names of the users would take root.
+which has addresses; the names of the users would take root. Virtualization
+reads each container's control group (`/sys/fs/cgroup/lxc.payload.<name>`:
+`cpu.stat`, `cgroup.events`), so it lists the running ones only, with their
+share of all the cores. Shared folders shows the sizes the file system counts
+(quotas), never `du`.
 
 ## An add-on's widget
 
