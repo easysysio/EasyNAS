@@ -49,10 +49,8 @@ my $ip=`curl -s --connect-timeout 5 --max-time 10 https://ifconfig.io/ip`;
 chop($ip);
 my $arc=`/usr/bin/uname -m`;
 chop($arc);
-my $uuid=`/usr/sbin/dmidecode -s system-uuid 2>/dev/null`;
-# Only the UUID: empty on a board that gives none.
-my ($serial)=$uuid =~ /^([0-9A-Fa-f-]{36})$/m;
-$serial //= "";
+my $serial=`/usr/sbin/dmidecode -s system-uuid 2>/dev/null`;
+chomp($serial);
 `curl -s --connect-timeout 5 --max-time 10 https://repo.easysys.io/api/stats.pl -H "Content-Type: application/x-www-form-urlencoded" -d "arc=$arc&ver=$version&ip=$ip&serial=$serial"`;
 
 ####### Refresh Repo #######
