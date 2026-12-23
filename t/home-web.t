@@ -84,8 +84,9 @@ $t->get_ok('/')->status_is(200)->text_is('title', 'Home - EasyNAS')
   ->element_exists('#home-edit')->element_exists('h1#home-title')->element_exists_not('#home-updates')
   ->element_exists('script[src^="/js/easynas-home.js?v="]');
 my $sees = sub { my ($q) = @_; join ' ', @{ $t->get_ok('/')->status_is(200)->tx->res->dom->find($q)->grep(sub { !exists $_->attr->{hidden} })->map(attr => 'data-name')->to_array } };
-my $STANDARD = 'storage network cloudbackup download disks people system messages';
-is $sees->('.widget'), $STANDARD, 'the standard widgets, two lines of four';
+my $STANDARD = 'storage network cloudbackup download disks cpu memory people messages';
+is $sees->('.widget'), $STANDARD, 'the standard widgets';
+$t->element_exists('#widget-system[hidden]', '...System, which is CPU and Memory in one, is there to be added');
 my $apps = $sees->('.app[data-name]');
 is scalar(split ' ', $apps), 7, 'as many apps as the row holds';
 unlike $apps, qr/\b(?:addons|samba|settings|users)\b/, '...apps only';
@@ -218,7 +219,7 @@ $save->({ widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'hug
 is_deeply decode_json(slurp("$conf/home.json")), { admin => { widgets => [['system', 'wide'], ['storage', 'small'], ['network', 'small']], hidden => ['people', 'messages'],
   apps => ['jellyfin', 'mariadb'], noapps => ['files'] } }, 'saved: only what there is, once each';
 is sprintf('%04o', (stat "$conf/home.json")[2] & 07777), '0600', '...in a file of its own';
-is $sees->('.widget'), 'system storage network cloudbackup download disks', 'shown in that order; those in neither list are new: last';
+is $sees->('.widget'), 'system storage network cloudbackup download disks cpu memory', 'shown in that order; those in neither list are new: last';
 is $t->tx->res->dom->at('#widget-system')->attr('data-size'), 'wide', '...with their size';
 $t->element_exists('#widget-people[hidden]', '...the others there to be added again');
 like $sees->('.app[data-name]'), qr/^jellyfin mariadb /, 'the apps in that order';

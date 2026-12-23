@@ -38,6 +38,7 @@
     w.querySelector('.widget-sub').textContent = d.sub || '';
     var more = w.querySelector('.widget-more'), rows = wide(w) && d.rows ? d.rows : [];
     more.textContent = '';
+    if (d.hist && d.hist.length) more.appendChild(wide(w) ? percents(d) : small(d.hist, d.graph, 100));
     if (rows.length) rows.slice(0, 8).forEach(function (r) {
       var row = el('div', 'widget-row'), line = el('div');
       line.appendChild(el('span', '', r.name));
@@ -46,7 +47,7 @@
       if (number(r.percent)) row.appendChild(bar(+r.percent, r.level));
       more.appendChild(row);
     });
-    else if (number(d.percent)) more.appendChild(bar(+d.percent, d.level));
+    else if (number(d.percent) && !d.hist) more.appendChild(bar(+d.percent, d.level));
   }
 
   // ---- the line on top
@@ -133,12 +134,13 @@
     return steps[i] * unit;
   }
   var SVG = 'http://www.w3.org/2000/svg';
-  function graph(h, t, height, grid) {
-    var svg = document.createElementNS(SVG, 'svg'), most = top(Math.max.apply(null, h.map(function (v) { return Math.max(v[0], v[1]); }).concat(0)));
+  // (max: the top, for one line of percents; else speeds, in and out)
+  function graph(h, t, height, grid, label, max) {
+    var svg = document.createElementNS(SVG, 'svg'), most = max || top(Math.max.apply(null, h.map(function (v) { return Math.max(v[0], v[1]); }).concat(0)));
     svg.setAttribute('viewBox', '0 0 200 ' + height);
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', say('net_graph'));
+    svg.setAttribute('aria-label', label);
     function add(tag, attrs) {
       var e = document.createElementNS(SVG, tag);
       attrs.fill = 'none'; attrs['vector-effect'] = 'non-scaling-stroke';
@@ -146,11 +148,32 @@
       svg.appendChild(e);
     }
     if (grid) add('path', { d: 'M0 1H200M0 25H200M0 49H200M0 0V50M50 0V50M100 0V50M150 0V50M200 0V50', stroke: '#999', 'stroke-opacity': '0.35' });
-    [1, 0].forEach(function (k) {
+    (max ? [0] : [1, 0]).forEach(function (k) {
       add('polyline', { 'class': k ? 'net-out-line' : 'net-in-line', 'stroke-width': '2', 'stroke-linejoin': 'round',
         points: h.map(function (v) { return (200 * (1 - (t - v[2]) / NET_SECS)).toFixed(1) + ',' + (height - 1 - (height - 2) * v[k] / most).toFixed(1); }).join(' ') });
     });
     return { svg: svg, most: most };
+  }
+  // A small one, and one with the values up the side and the minutes below.
+  function small(h, label, max) {
+    var g = graph(h, h[h.length - 1][2], 40, false, label, max);
+    g.svg.setAttribute('class', 'net-line');
+    return g.svg;
+  }
+  function boxed(h, label, text, max) {
+    var one = el('div', 'net-one'), box = el('div', 'net-graph'), side = el('div', 'net-speeds'), axis = el('div', 'net-axis');
+    var g = graph(h, h[h.length - 1][2], 50, true, label, max);
+    [text(g.most), text(g.most / 2), text(0)].forEach(function (s) { side.appendChild(el('span', '', s)); });
+    [say('net_ago', 2), say('net_ago', 1), say('net_now')].forEach(function (s) { axis.appendChild(el('span', '', s)); });
+    box.appendChild(side); box.appendChild(g.svg);
+    one.appendChild(box); one.appendChild(axis);
+    return one;
+  }
+  function percents(d) { return boxed(d.hist, d.graph, function (n) { return n + '%'; }, 100); }
+  // One more value: [in or percent, out, time]; none older than the graph.
+  function keep(h, v) {
+    h.push(v);
+    while (h.length > 1 && v[2] - h[1][2] >= NET_SECS) h.shift();
   }
   function arrows(v) {
     var p = el('span');
@@ -171,40 +194,33 @@
       var v = p ? [Math.max(0, (c.rx - p.rx) / dt), Math.max(0, (c.tx - p.tx) / dt), t] : [0, 0, t];
       NET.now[n] = c.speed;
       all_[0] += v[0]; all_[1] += v[1];
-      keep(n, v);
+      keep(NET.hist[n] = NET.hist[n] || [], v);
     });
     Object.keys(NET.hist).forEach(function (n) { if (n !== '' && !(n in cur)) delete NET.hist[n]; });
-    keep('', [all_[0], all_[1], t]);                // all of them together
+    keep(NET.hist[''] = NET.hist[''] || [], [all_[0], all_[1], t]);   // all of them together
     network();
-    function keep(n, v) {
-      var h = NET.hist[n] = NET.hist[n] || [];
-      h.push(v);
-      while (h.length > 1 && t - h[1][2] >= NET_SECS) h.shift();
-    }
   }
   function network() {
     var w = widget('network'), h = NET.hist[''], names = Object.keys(NET.now);
     if (!w || w.hidden || !h) return;
-    var v = h[h.length - 1], t = v[2], more = w.querySelector('.widget-more');
+    var v = h[h.length - 1], more = w.querySelector('.widget-more');
     w.querySelector('.widget-big').textContent = names.length ? say('net_in', rate(v[0])) : say('net_none');
     w.querySelector('.widget-sub').textContent = names.length ? say('net_out', rate(v[1])) : '';
     more.textContent = '';
     if (!names.length) return;
-    if (!wide(w)) { var g = graph(h, t, 40); g.svg.setAttribute('class', 'net-line'); more.appendChild(g.svg); return; }
+    if (!wide(w)) { more.appendChild(small(h, say('net_graph'))); return; }
     names.forEach(function (n) {
-      var one = el('div', 'net-one'), hn = NET.hist[n], line = el('div'), box = el('div', 'net-graph'), speeds = el('div', 'net-speeds'), axis = el('div', 'net-axis'), gn = graph(hn, t, 50, true);
+      var hn = NET.hist[n], line = el('div'), one = boxed(hn, say('net_graph'), function (s) { return s ? rate(s) : '0'; });
       line.appendChild(el('strong', '', n));
       line.appendChild(document.createTextNode((NET.now[n] ? ' (' + link(NET.now[n]) + ')' : '') + '\u2003'));
       line.appendChild(arrows(hn[hn.length - 1]));
-      [rate(gn.most), rate(gn.most / 2), '0'].forEach(function (s) { speeds.appendChild(el('span', '', s)); });
-      [say('net_ago', 2), say('net_ago', 1), say('net_now')].forEach(function (s) { axis.appendChild(el('span', '', s)); });
-      box.appendChild(speeds); box.appendChild(gn.svg);
-      one.appendChild(line); one.appendChild(box); one.appendChild(axis);
+      one.insertBefore(line, one.firstChild);
       more.appendChild(one);
     });
   }
   function unit(s) { return String(s).replace(/\s*([KMGTP])$/, ' $1B'); }
-  function system(c, m) {
+  var CPU = [], MEMORY = [];
+  function system(c, m, t) {
     var hot = function (n) { return n > 90 ? 'warn' : ''; };
     var rows = [{ name: say('cpu') + ': ' + c.model, text: c.usage + '%', percent: c.usage, level: hot(c.usage) },
                 { name: say('memory'), text: unit(m.used) + ' / ' + unit(m.total), percent: m.percentage, level: hot(m.percentage) }];
@@ -212,12 +228,18 @@
     if (c.load1) rows.push({ name: say('load'), text: [c.load1, c.load5, c.load15].join('  ') });
     draw('system', { big: say('busy', c.usage), sub: say('memory_used', unit(m.used), unit(m.total)), percent: m.percentage,
                      level: hot(Math.max(c.usage, m.percentage)), rows: rows });
+    // The same in two widgets, each with its last 2 minutes.
+    keep(CPU, [+c.usage || 0, 0, t]); keep(MEMORY, [+m.percentage || 0, 0, t]);
+    draw('cpu', { big: say('busy', c.usage), sub: say('cores', c.cores, c.load1 || '-'), level: hot(c.usage), hist: CPU, graph: say('cpu_graph'),
+                  rows: [{ name: c.model, text: '' }].concat(rows.slice(m.has_swap ? 3 : 2)) });
+    draw('memory', { big: say('memory_big', unit(m.used)), sub: say('memory_free', unit(m.available), unit(m.total)), level: hot(m.percentage), hist: MEMORY, graph: say('memory_graph'),
+                     rows: rows.slice(1, m.has_swap ? 3 : 2) });
   }
   (function stats() {
     var first = !NET.last;
     if (document.hidden && !first) { due.push(stats); return; }
-    if (!(shown('network') || shown('system'))) { setTimeout(stats, 3000); return; }
-    ask('/?action=stats').then(function (d) { system(d.cpu, d.memory); measure(d.net, d.time); })
+    if (!['network', 'cpu', 'memory', 'system'].some(shown)) { setTimeout(stats, 3000); return; }
+    ask('/?action=stats').then(function (d) { system(d.cpu, d.memory, d.time); measure(d.net, d.time); })
       .catch(function () {}).then(function () { setTimeout(stats, first && NET.last ? 1000 : 3000); });
   })();
   if (widget('network')) widget('network').querySelector('.widget-sub').textContent = say('net_waiting');

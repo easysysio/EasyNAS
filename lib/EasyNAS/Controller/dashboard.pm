@@ -29,9 +29,12 @@ our $CLOUD_STATE = '/var/lib/easynas/cloudbackup';
 our $APPS = 7;       # how many favourite apps fit in the row
 my $FULL  = 90;      # % used: nearly full (as startup/notify.pl)
 
-# EasyNAS's own widgets, in the standard order: [name, where it leads].
-my @WIDGETS = (['storage', '/filesystem'], ['network', '/network'], ['disks', '/disk'],
-               ['people', ''], ['system', ''], ['messages', '#bell']);
+# EasyNAS's own widgets, in the standard order: [name, where it leads]. Those
+# in %SPARE are not shown until they are added in "Edit Home" (System is CPU
+# and Memory in one).
+my @WIDGETS = (['storage', '/filesystem'], ['network', '/network'], ['disks', '/disk'], ['cpu', ''],
+               ['memory', ''], ['people', ''], ['messages', '#bell'], ['system', '']);
+my %SPARE = (system => 1);
 
 ##### the widgets and the apps there are #####
 # Those of EasyNAS and of the add-ons that have one: { name => {name, title,
@@ -71,7 +74,7 @@ sub apps {
 ##### what this administrator sees #####
 # The widgets and apps in their order, each with "on" (and a widget with
 # "size"). One that is in neither of the saved lists is new since then: a
-# widget is shown last, an app while the row has room.
+# widget is shown last (but a spare one), an app while the row has room.
 sub layout {
   my ($saved, $w, $order, $apps) = @_;
   $saved //= {};
@@ -84,7 +87,7 @@ sub layout {
     push @widgets, { %{ $w->{$n} }, on => 1, size => ($size // '') eq 'wide' ? 'wide' : 'small' };
   }
   my %hidden = map { $_ => 1 } grep { defined && !ref } $list->('hidden');
-  push @widgets, map { +{ %{ $w->{$_} }, on => $hidden{$_} ? 0 : 1, size => 'small' } } grep { !$seen{$_}++ } @$order;
+  push @widgets, map { +{ %{ $w->{$_} }, on => $hidden{$_} || $SPARE{$_} ? 0 : 1, size => 'small' } } grep { !$seen{$_}++ } @$order;
 
   my (@row, %have);
   for my $n (grep { defined && !ref } $list->('apps')) { push @row, $app{$n} if $app{$n} && !$have{$n}++ }
@@ -397,7 +400,7 @@ sub view ($self) {
   my ($widgets, $apps) = layout(home_layout($self->session('user')), $w, $order, [apps(\%addons, \%TEXT)]);
   # What the script says.
   my %say = map { $_ => $TEXT{"home_$_"} } qw(all_there apps_full hide before after wide small not_saved reset_ask no_answer no_answer_text
-    see part_failed busy memory_used cpu memory swap load net_waiting net_none net_in net_out net_graph net_ago net_now);
+    see part_failed busy memory_used cpu memory swap load cores memory_big memory_free cpu_graph memory_graph net_waiting net_none net_in net_out net_graph net_ago net_now);
   $self->render(template => 'easynas/dashboard',
 		addon => $addon,
 		TEXT =>\%TEXT,

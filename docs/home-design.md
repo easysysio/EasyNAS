@@ -52,7 +52,8 @@ local service; no `zypper`, no other computer. If it dies, the widget says
 name, and the widget leads to its page.
 
 A new widget is shown last to an administrator who arranged their own Home,
-and goes when the add-on is removed.
+and goes when the add-on is removed. System (CPU and Memory in one) is spare:
+not shown until someone adds it.
 
 ## What each administrator chose
 
