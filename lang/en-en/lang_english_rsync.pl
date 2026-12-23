@@ -20,7 +20,7 @@
 $TEXT{'rsyncd'} = "RSYNC";
 $TEXT{'rsyncd_on_off'} = "ON/OFF";
 $TEXT{'rsyncd_settings'} = "Settings";
-$TEXT{'rsyncd_shared_vol'} = "Shared Volumes";
+$TEXT{'rsyncd_shared_vol'} = "Shared folders";
 $TEXT{'rsyncd_not_installed'} = "RSYNC not installed";
 $TEXT{'rsyncd_user_not_null'} = "User or Password missing";
 $TEXT{'rsyncd_username'} = "Username";
@@ -30,7 +30,7 @@ $TEXT{'rsyncd_reset'} = "Reset";
 $TEXT{'rsyncd_add'} = "Add RSYNC Share";
 $TEXT{'rsyncd_exists'} = "Share name allready exists";
 $TEXT{'rsyncd_missing_name'} = "Missing rsync share name";
-$TEXT{'rsyncd_vol'} = "Volume";
+$TEXT{'rsyncd_vol'} = "Folder";
 $TEXT{'rsyncd_share_name'} = "Share Name";
 $TEXT{'rsyncd_path'} = "Path";
 $TEXT{'rsyncd_actions'} = "Actions";
@@ -38,11 +38,11 @@ $TEXT{'rsyncd_delete'} = "Delete";
 $TEXT{'rsyncd_delete_share'} = "Delete Share ?";
 $TEXT{'rsyncd_cred'} = "Credential";
 $TEXT{'rsyncd_help'} = "
-Rsyncd service will allow you to sync from a remote system any of the volumes available on EasyNAS via Rsync deamon.<br><br>
+Rsyncd service will allow you to sync from a remote system any of the folders available on EasyNAS via Rsync deamon.<br><br>
 ON / OFF:  Start or stop the Rsyncd service<br>
-Username:  The user you will use to connect to the volume<br>
-Password:  The password you will use to connect to the volume<br>
-Shared Volumes: view and delete the volumes that have Rsyncd share";
+Username:  The user you will use to connect to the folder<br>
+Password:  The password you will use to connect to the folder<br>
+Shared Folders: view and delete the folders that have Rsyncd share";
 $TEXT{'rsyncd_failed'} = "The rsync share could not be saved.";
 
 $TEXT{'rsyncd_readonly'} = "Read only";

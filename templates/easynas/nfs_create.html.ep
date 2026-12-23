@@ -24,7 +24,7 @@
            <option value="ro"><%= ($TEXT->{'nfs_readonly'}) %></option>
           </select>
          </div>
-         <p class="text-muted"><small><%= ($TEXT->{'nfs_owner_note'} || 'Ownership and permissions come from the volume (set in Volume settings); the export serves the directory as-is.') %></small></p>
+         <p class="text-muted"><small><%= ($TEXT->{'nfs_owner_note'} || "NFS goes by the folder's own permissions, set on the Shared folders page.") %></small></p>
    </div>
    <div class="panel-footer">
    <center>

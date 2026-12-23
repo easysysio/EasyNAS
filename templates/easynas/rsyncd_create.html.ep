@@ -14,7 +14,7 @@
           <input class="form-control" name="name">
          </div>
          <div class="form-group">
-          <label><%= ($TEXT->{'rsyncd_vol'} || 'Volume') %></label>
+          <label><%= ($TEXT->{'rsyncd_vol'} || 'Folder') %></label>
           <select class="form-control" name="vol">
 % foreach my $vol (sort keys %$volumes) {
            <option value="<%= $vol %>"><%= $vol %></option>

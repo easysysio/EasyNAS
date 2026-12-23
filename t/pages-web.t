@@ -439,12 +439,12 @@ sub collect { my ($at, $dom) = @_;
 }
 
 # Some pages' lists, so a test appliance that shows nothing is noticed.
-my %SHOWS = ('/' => qr/widget-storage/, '/filesystem' => qr/fs=data/, '/volume' => qr/vol=music/, '/samba' => qr/share=music/,
+my %SHOWS = ('/' => qr/widget-storage/, '/filesystem' => qr/fs=data/, '/folders' => qr/vol=music/, '/samba' => qr/share=music/,
   '/nfs' => qr/vol=music/, '/rsyncd' => qr/share=m\b/, '/radius' => qr/client=ap/, '/iscsi' => qr/iqn\.2026/,
   '/users' => qr/alice/, '/groups' => qr/staff/, '/network' => qr/eth0/, '/disk' => qr/sdb/);
 # A service's own account is no person: systemd's for the DLNA add-on's run
 # (DynamicUser, uid 63120) was on the Users page (2.1.99).
-for my $page ('/users', '/groups', '/volume?action=createvolmenu') {
+for my $page ('/users', '/groups', '/folders?action=newmenu') {
   $t->get_ok($page)->status_is(200);
   unlike $t->tx->res->body, qr/easynas-minidlna/, "$page: not systemd's account for a service";
 }

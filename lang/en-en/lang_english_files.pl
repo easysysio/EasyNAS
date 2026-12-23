@@ -20,7 +20,7 @@
 
 #### File Manager ####
 $TEXT{'files'} = "File Manager";
-$TEXT{'files_volumes'} = "Volumes";
+$TEXT{'files_volumes'} = "Shared folders";
 $TEXT{'files_up'} = "Up one level";
 $TEXT{'files_refresh'} = "Refresh";
 $TEXT{'files_new_folder'} = "New folder";
@@ -41,7 +41,7 @@ $TEXT{'files_permissions'} = "Permissions";
 $TEXT{'files_sign_out'} = "Sign out";
 $TEXT{'files_empty'} = "This folder is empty.";
 $TEXT{'files_selected'} = "%d selected";
-$TEXT{'files_protected_note'} = "Open a volume to add or change files.";
+$TEXT{'files_protected_note'} = "Open a folder to add or change files.";
 $TEXT{'files_read_only_note'} = "You can't change this folder.";
 $TEXT{'files_no_access'} = "You don't have access to this.";
 $TEXT{'files_bad_name'} = "This name isn't valid text, so it can only be changed over SMB or SSH.";
@@ -68,8 +68,8 @@ $TEXT{'files_err_denied'} = "permission denied";
 $TEXT{'files_err_notfound'} = "not found";
 $TEXT{'files_err_exists'} = "something with that name already exists";
 $TEXT{'files_err_nospace'} = "not enough free space";
-$TEXT{'files_err_protected'} = "pools and volumes are managed under Storage";
-$TEXT{'files_err_outside'} = "outside the volumes";
+$TEXT{'files_err_protected'} = "file systems and shared folders have their own pages";
+$TEXT{'files_err_outside'} = "outside the shared folders";
 $TEXT{'files_err_badname'} = "not a valid name";
 $TEXT{'files_err_badpath'} = "not a valid path";
 $TEXT{'files_err_intoitself'} = "a folder can't go inside itself";

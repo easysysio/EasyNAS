@@ -1,6 +1,5 @@
 % layout 'default';
 %# One shared folder: a new one, or the settings of one that is there.
-% my $q = "fs=$f->{fs}&vol=$f->{name}";
 %= include 'easynas/folders_message'
 <p><a href="/folders"><i class="fa fa-arrow-left"></i> <%= $TEXT->{'folders_back'} %></a></p>
 <h2 class="folder-title"><%= $new ? $TEXT->{'folders_new'} : $f->{name} %></h2>
@@ -59,7 +58,7 @@
  <p class="alert alert-warning" id="who-app"><%= $TEXT->{'folders_app'} %></p>
 % }
 % my @who = (($f->{who} eq 'keep' ? ['keep', sprintf($TEXT->{'folders_keep'}, $who), $TEXT->{$access && $access->{list} ? 'folders_keep_list' : 'folders_keep_mode'}] : ()),
-%            map { [$_, $TEXT->{"folders_is_$_"}, $TEXT->{"folders_is_${_}_help"}] } qw(all read some));
+%            map { [$_, $TEXT->{"folders_is_$_"}, $TEXT->{"folders_is_${_}_help"}] } qw(all read some none));
 % for my $w (@who) {
  <label class="choice"><input type="radio" name="who" value="<%= $w->[0] %>"<%= $f->{who} eq $w->[0] ? ' checked' : '' %>>
   <span><b><%= $w->[1] %></b><small><%= $w->[2] %></small></span></label>
@@ -107,6 +106,15 @@
  <legend><%= $TEXT->{'folders_safe'} %></legend>
  <label class="choice"><input type="checkbox" name="scheduled" value="1"<%= $f->{scheduled} ? ' checked' : '' %>>
   <span><b><%= $TEXT->{'folders_snap'} %></b><small><%= $TEXT->{'folders_snap_help'} %></small></span></label>
+ <div id="keep">
+  <div class="folder-keep">
+% for my $p (qw(hourly daily weekly)) {
+   <div class="form-group"><label for="f-<%= $p %>"><%= $TEXT->{"vol_snap_$p"} %></label>
+    <input type="number" class="form-control" id="f-<%= $p %>" name="<%= $p %>" min="0" max="<%= $keep_max->{$p} %>" value="<%= $f->{$p} %>"></div>
+% }
+  </div>
+  <p class="help-block"><%= $TEXT->{'vol_snap_keep_help'} %></p>
+ </div>
 % if ($new ? (grep { $_->{quota} } @$places) : $quota) {
  <div class="form-group form-inline folder-limit">
   <label for="f-limit"><%= $TEXT->{'vol_limit'} %></label>
@@ -117,6 +125,10 @@
 %  }
   </select>
  </div>
+ <p class="help-block" id="limit-help"><% if (!$new) { %><%= sprintf($TEXT->{'vol_limit_counted'}, $counted) %> <% } %><%= $TEXT->{'vol_limit_help'} %></p>
+% } elsif (!$new) {
+ <p class="text-muted" id="limit-off"><%= sprintf($TEXT->{'vol_limit_needs_quota'}, $f->{fs}) %>
+  <a href="/filesystem?action=settingsmenu&fs=<%= $f->{fs} %>#tab-quota"><%= $TEXT->{'fs_quota'} %></a></p>
 % }
 </fieldset>
 
@@ -124,7 +136,70 @@
  <a class="btn btn-default" href="/folders"><%= $TEXT->{'folders_cancel'} %></a></p>
 </form>
 % if (!$new) {
-<p><a href="/volume?action=settingsmenu&<%= $q %>"><%= $TEXT->{'folders_more'} %></a></p>
+%# Its snapshots: those there, and one now.
+% my $this = begin
+<input type="hidden" name="fs" value="<%= $f->{fs} %>"><input type="hidden" name="vol" value="<%= $f->{name} %>">
+% end
+<section class="panel panel-default folder-more" id="snapshots">
+ <div class="panel-heading"><b><%= $TEXT->{'vol_snapshots'} %></b></div>
+ <div class="panel-body">
+  <p class="text-muted"><%= $TEXT->{'vol_snap_about'} %></p>
+  <form method="post" action="/folders" id="snap-take"><%= $this->() %>
+   <button type="submit" name="action" value="snaptake" class="btn btn-default"><i class="fa fa-camera"></i> <%= $TEXT->{'vol_snap_take'} %></button>
+   <p class="help-block"><%= $TEXT->{'vol_snap_take_help'} %></p>
+  </form>
+% if (!@$snapshots) {
+  <p class="text-muted" id="snap-none"><%= $TEXT->{'vol_snap_none'} %></p>
+% } else {
+  <div class="table-responsive"><table class="table" id="snap-list">
+   <thead><tr><th><%= $TEXT->{'vol_snap_time'} %></th><th></th></tr></thead>
+   <tbody>
+%  for my $sn (@$snapshots) {
+    <tr>
+     <td><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $sn->[1]) %><% if ($sn->[2]) { %> <span class="chip snap-manual"><%= $TEXT->{'vol_snap_manual'} %></span><% } %></td>
+     <td class="snap-do"><form method="post" action="/folders"><%= $this->() %><input type="hidden" name="snapshot" value="<%= $sn->[0] %>">
+%   for my $b (['snaprollback', 'vol_snap_rollback', 'undo'], ['snapcopy', 'vol_snap_copy', 'copy'], ['snapdelete', 'vol_snap_delete', 'trash']) {
+      <button type="submit" name="action" value="<%= $b->[0] %>" class="btn btn-default btn-sm" data-ask="<%= $TEXT->{"$b->[1]?"} %>"><i class="fa fa-<%= $b->[2] %>"></i> <%= $TEXT->{$b->[1]} %></button>
+%   }
+     </form></td>
+    </tr>
+%  }
+   </tbody></table></div>
+% }
+ </div>
+</section>
+
+%# For who needs them: a Unix owner and permissions, in place of the list.
+<details class="folder-more" id="advanced">
+ <summary><%= $TEXT->{'folders_advanced'} %></summary>
+ <p class="text-muted"><%= $TEXT->{'folders_owner_help'} %></p>
+ <form method="post" action="/folders" id="owner-form" data-ask="<%= $access && $access->{list} ? $TEXT->{'folders_owner?'} : '' %>"><%= $this->() %>
+  <input type="hidden" name="action" value="owner">
+  <div class="folder-pair">
+% for my $w (['user', 'vol_user_owner', $owned->{users}], ['group', 'vol_group_owner', $owned->{groups}]) {
+   <div class="form-group"><label for="o-<%= $w->[0] %>"><%= $TEXT->{$w->[1]} %></label>
+    <select class="form-control" id="o-<%= $w->[0] %>" name="<%= $w->[0] %>">
+%  for my $n (@{ $w->[2] }) {
+     <option<%= $n eq $owned->{$w->[0]} ? ' selected' : '' %>><%= $n %></option>
+%  }
+    </select></div>
+% }
+  </div>
+  <div class="table-responsive"><table class="table folder-perm">
+   <thead><tr><th></th><th><%= $TEXT->{'vol_read&write'} %></th><th><%= $TEXT->{'vol_readonly'} %></th><th><%= $TEXT->{'vol_deny'} %></th></tr></thead>
+   <tbody>
+% for my $w (['user_perm', 'vol_user'], ['group_perm', 'vol_group'], ['others_perm', 'vol_others']) {
+    <tr><th scope="row"><%= $TEXT->{$w->[1]} %></th>
+%  for my $o (['read&write', 'vol_read&write'], ['read', 'vol_readonly'], ['deny', 'vol_deny']) {
+     <td><input type="radio" name="<%= $w->[0] %>" value="<%= $o->[0] %>"<%= $owned->{$w->[0]} eq $o->[0] ? ' checked' : '' %> aria-label="<%= $TEXT->{$w->[1]} %>: <%= $TEXT->{$o->[1]} %>"></td>
+%  }
+    </tr>
+% }
+   </tbody></table></div>
+  <button type="submit" class="btn btn-default"><%= $TEXT->{'folders_owner_save'} %></button>
+ </form>
+</details>
+
 <form method="post" action="/folders" id="folder-delete" data-ask="<%= sprintf($TEXT->{'folders_delete?'}, $f->{name}) %>">
  <input type="hidden" name="action" value="delete"><input type="hidden" name="fs" value="<%= $f->{fs} %>"><input type="hidden" name="vol" value="<%= $f->{name} %>">
  <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> <%= $TEXT->{'folders_delete'} %></button>
@@ -133,14 +208,22 @@
 <script>
 (function () {
   var form = document.getElementById('folder-form'), people = document.getElementById('people'),
-      smb = form.elements.smb, tm = form.elements.timemachine, del = document.getElementById('folder-delete');
+      e = form.elements, smbReady = !e.smb.disabled, nfsReady = !e.nfs.disabled;
   function show() {
-    var who = form.elements.who.value;
+    var who = e.who.value, closed = who === 'none';   // one for only administrators isn't shared
     people.hidden = who !== 'some' && who !== 'read';
-    if (!smb.disabled) tm.disabled = !smb.checked;
+    e.smb.disabled = closed || !smbReady;
+    e.nfs.disabled = closed || !nfsReady;
+    e.timemachine.disabled = e.smb.disabled || !e.smb.checked;
+    document.getElementById('keep').hidden = !e.scheduled.checked;
   }
   form.addEventListener('change', show);
   show();
-  if (del) del.addEventListener('submit', function (e) { if (!confirm(del.getAttribute('data-ask'))) e.preventDefault(); });
+  // What can't be undone, or changes more than it seems, asks first: a form,
+  // or the one button of it.
+  document.addEventListener('submit', function (ev) {
+    var ask = (ev.submitter && ev.submitter.getAttribute('data-ask')) || ev.target.getAttribute('data-ask');
+    if (ask && !confirm(ask)) ev.preventDefault();
+  });
 })();
 </script>

@@ -100,15 +100,15 @@ $t->get_ok('/lxc?action=createlxcmenu')->status_is(200)
   ->element_exists('button[type="submit"]:not([disabled])');
 {
   local %easynas::VOL = ();
-  $t->get_ok('/lxc?action=createlxcmenu')->element_exists('#lxc-storage a[href="/volume"]', 'no volume at all: says to make one')
+  $t->get_ok('/lxc?action=createlxcmenu')->element_exists('#lxc-storage a[href="/folders"]', 'no volume at all: says to make one')
     ->element_exists('button[type="submit"][disabled]', '...and can\'t create');
 }
 
 # ---- create: the first one picks the volume
 @SYS = ();
-$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie' })->content_like(qr/Pick a volume/);
-$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/nope' })->content_like(qr/Pick a volume/);
-$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => '../../etc' })->content_like(qr/Pick a volume/);
+$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie' })->content_like(qr/Pick a folder/);
+$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/nope' })->content_like(qr/Pick a folder/);
+$t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => '../../etc' })->content_like(qr/Pick a folder/);
 is scalar(@SYS), 0, 'not a volume: nothing ran';
 @RC = (256);
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/data' })
@@ -116,7 +116,7 @@ $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'deb
 is_deeply $helper->(), [['storage', '/mnt/pool/data']];
 @RC = (3 << 8);
 $t->post_ok('/lxc' => form => { action => 'create', name => 'box', image => 'debian:trixie', vol => 'pool/data' })
-  ->content_like(qr/volume must belong to root/, 'refused over its owner: says what to change')
+  ->content_like(qr/choose Only administrators/, 'refused over its owner: says what to change')
   ->content_unlike(qr/Stop every container/);
 ok !grep({ ($_->[2] // '') eq 'create-bg' } @SYS), '...and creates nothing';
 @SYS = ();
@@ -156,9 +156,9 @@ is_deeply $helper->(), [['delete', 'db'], ['autostart', 'db', 1], ['start', 'db'
 @RC = (256);
 $t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_like(qr/reason is in \/var\/log\/easynas\/lxc\.log/, 'a failed start says where to look');
 @RC = (3 << 8);
-$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_like(qr/volume must belong to root/, 'a start refused over the volume says what to change');
+$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_like(qr/choose Only administrators/, 'a start refused over the volume says what to change');
 @RC = (256);
-$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_unlike(qr/volume must belong to root/, '...and only then');
+$t->post_ok('/lxc' => form => { action => 'start', name => 'db' })->content_unlike(qr/choose Only administrators/, '...and only then');
 @RC = (256);
 $t->post_ok('/lxc' => form => { action => 'delete', name => 'db' })->content_like(qr/That did not work/, 'a failure is reported');
 
@@ -167,9 +167,9 @@ $t->get_ok('/lxc?action=storagemenu')->status_is(200)->element_exists('select[na
   ->element_exists_not('input[value="internal"]', 'only volumes on offer');
 @SYS = ();
 $t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->content_like(qr/storage changed/);
-$t->post_ok('/lxc' => form => { action => 'setstorage', vol => '../etc' })->content_like(qr/Pick a volume/);
-$t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/nope' })->content_like(qr/Pick a volume/);
-$t->post_ok('/lxc' => form => { action => 'setstorage', radio_sel => 'internal' })->content_like(qr/Pick a volume/, 'no going back to the system disk');
+$t->post_ok('/lxc' => form => { action => 'setstorage', vol => '../etc' })->content_like(qr/Pick a folder/);
+$t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/nope' })->content_like(qr/Pick a folder/);
+$t->post_ok('/lxc' => form => { action => 'setstorage', radio_sel => 'internal' })->content_like(qr/Pick a folder/, 'no going back to the system disk');
 is_deeply $helper->(), [['storage', '/mnt/pool/media']], 'storage targets';
 
 # ---- terminal

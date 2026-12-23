@@ -191,7 +191,7 @@ while [[ true ]] ; do
 	    echo "  - how often the file systems are checked (every month)"
 	    echo "and leaves a Windows domain (its computer account stays in the domain)"
 	    echo
-	    echo "Kept: the file systems, volumes and files (with databases and containers),"
+	    echo "Kept: the file systems, shared folders and files (with databases and containers),"
 	    echo "the installed add-ons, the host name and the root password."
 	    echo
 	    read -r -p "Type RESET to continue: " ANSWER

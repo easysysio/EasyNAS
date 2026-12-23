@@ -5,13 +5,16 @@ use easynas;
 use POSIX qw(strftime);
 use Time::Local qw(timegm);
 
+# What is done to a volume -- a Btrfs subvolume, which the pages call a shared
+# folder: make it, delete it, its owner and permissions, its size limit and
+# its snapshots. It has no page of its own: the Shared folders page
+# (folders.pm) and the setup wizard (wizard.pm) call these, each with its form
+# as the request's parameters.
 
-# The outcome of the last action, also read by the setup wizard (wizard.pm),
-# which runs the same create functions.
+# The outcome of the last action.
 our $msg;
 our $result;
-my $addon = get_addon_info("volume");
-my %TEXT=get_lang_text($addon->{'name'});
+my %TEXT=get_lang_text("volume");
 my $mount_dir=get_mount_dir();
 my $conf_cron=get_conf_cron();
 
@@ -21,7 +24,7 @@ our $SNAP_CONF = '/etc/easynas/snapshots';
 my $FS_RE  = qr/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/;
 my $VOL_RE = qr/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}/;
 my $STAMP_RE = qr/\@GMT-(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d)/;
-my %KEEP_MAX = (hourly => 168, daily => 366, weekly => 260);
+our %KEEP_MAX = (hourly => 168, daily => 366, weekly => 260);
 
 # The volume's snapshots, newest first: [name, time, taken by hand].
 sub snapshots_of {
@@ -85,212 +88,6 @@ sub owners (%known) {
   return [(grep { $_ ne 'root' && (ref $known{$_} ? $known{$_}[-1] // '' : '') ne 'missing' } sort keys %known), 'root'];
 }
 
-sub view ($self) {
-  if (!($self->session('is_auth'))) {
-        $self->redirect_to('login');
-  }
-  my $action=$self->param('action'); 
-  $msg="";
-  $result="";
-  
-
-  $self->stash(addon => $addon,
-               TEXT =>\%TEXT);
-
-##### createvol #######	     
- if (defined $action && $action eq "createvol")
- {
-   createvol($self);
- }
-
-##### savevol #####
- if (defined $action && $action eq "savevol")
- {
-   savevol($self);
- }
-
-####### deletevol ######
- if (defined $action && $action eq "deletevol") 
- {
-  deletevol($self);
- }
-
-####### the volume's size limit (its quota) ######
- if (defined $action && $action eq "savelimit")
- {
-  $action=save_limit($self) ? "settingsmenu" : "";
- }
-
-####### snapshots: the schedule, take one now, delete one, copy one ######
-# (The volume's settings page again, with what happened; the camera in the
-# list takes one and stays on the list.)
- if (defined $action && $action =~ /^snap(?:save|delete|copy|take|rollback)$/)
- {
-  # (A volume that can't be one: the list, with why.)
-  my $back=($self->param('back') // '') eq 'list';
-  $action=snap_action($self,$action) && !$back ? "settingsmenu" : "";
- }
-
- 
-
- ###### createvolmenu #######
- if (defined $action && $action eq "createvolmenu") 
- {
-   my %users=users_info();
-   my %groups=groups_info();
-   my %fs=fs_info();
-   
-   if (keys %fs) {
-    # Those with quotas: a new volume there can be given a size limit.
-    my %quotas;
-    for my $f (keys %fs) {
-     $quotas{$f}=1 if $f ne "ROOT" && $f =~ /^$FS_RE$/ && (mounted($f) // "") eq "Mounted" && fs_quotas("$mount_dir/$f");
-    }
-    # A new volume starts as the setup wizard makes one: root's, shared
-    # (read and write) by "users", everyone on this NAS.
-    $self->stash(users => owners(%users),
-	        groups => owners(%groups),
-	        group_default => get_group_default(),
-		quota_fs => \%quotas,
-		keep_max => \%KEEP_MAX,
-		filesystems => \%fs);
-    $self->render(template => 'easynas/volume_create');
-    return;
-   }
-   else {
-    $result="fail";
-    $msg=$TEXT{'vol_no_fs'};
-   }
- }
-
-
-##### settings #####
- if (defined $action && $action eq "settingsmenu")
- {
-  my %users=users_info();
-  my %groups=groups_info();
-  my $vol=$self->param("vol");
-  my $fs=$self->param("fs");
-  if (!defined $vol || !defined $fs || $vol !~ /^$VOL_RE$/ || $fs !~ /^$FS_RE$/) {
-   $self->redirect_to('/volume');
-   return;
-  }
-  my $location;
-  my $dir;
-  my $userp;
-  my $groupp;
-  my $otherp;
-  my $uowner;
-  my $gowner;
-  my $userid;
-  my $groupid;
-  my $dirname = "$mount_dir/$fs/$vol";
-  my $perm    = sprintf '%04o', (stat($dirname))[2] & 07777;
-
-  ### get current permmision ###
-    if (substr($perm, 1, 1) eq 7 || substr($perm, 1, 1) eq 6 )
-    {
-	$userp = "read&write";
-    }
-    if (substr($perm, 1, 1) eq 5 || substr($perm, 1, 1) eq 4 )
-    {
-	$userp = "read";
-    }
-    if (substr($perm, 1, 1) eq 0 )
-    {
-	$userp = "deny";
-    }
-    if (substr($perm, 2, 1) eq 7 || substr($perm, 2, 1) eq 6 )
-    {
-	$groupp = "read&write";
-    }
-    if (substr($perm, 2, 1) eq 5 || substr($perm, 2, 1) eq 4  )
-    {
-	$groupp = "read";
-    }
-    if (substr($perm, 2, 1) eq 0 )
-    {
-	$groupp = "deny";
-    }
-    if (substr($perm, 3, 1) eq 7 || substr($perm, 3, 1) eq 6)
-    {
-	$otherp = "read&write";
-    }
-    if (substr($perm, 3, 1) eq 5 || substr($perm, 3, 1) eq 4 )
-    {
-	$otherp = "read";
-    }
-    if (substr($perm, 3, 1) eq 0 )
-    {
-	$otherp = "deny";
-    }
-
-    ### get current owner ###
-    $userid  = (stat($dirname))[4];
-    $groupid = (stat($dirname))[5];
-    $uowner  = (getpwuid $userid)[0] // '';
-    $gowner  = (getgrgid $groupid)[0] // '';
-    # An owner the list doesn't have (a deleted user's number): root, rather
-    # than whoever happens to be first.
-    $uowner  = 'root' unless $users{$uowner};
-    $gowner  = 'root' unless $groups{$gowner};
-
-
-  my %schedule=schedule_of($fs,$vol);
-  my $scheduled=grep { $_ } values %schedule;
-  # Off: what is offered when it is turned on.
-  %schedule=(hourly => 24, daily => 14, weekly => 8) unless $scheduled;
-  my $quota=quota_of($fs,$vol);
-  my ($limit,$unit)=('','GB');
-  if ($quota && $quota->[1]) {
-   $unit=$quota->[1] >= $UNIT{TB} && $quota->[1] % ($UNIT{TB}/1024) == 0 ? 'TB' : 'GB';
-   ($limit=sprintf('%.2f',$quota->[1]/$UNIT{$unit})) =~ s/\.?0+$//;
-  }
-  $self->stash(quota => $quota,
-               quota_counted => $quota ? size_text($quota->[0]) : '',
-               limit => $limit,
-               limit_unit => $unit);
-  $self->stash(snapshots => [snapshots_of($fs,$vol)],
-               scheduled => $scheduled,
-               schedule => \%schedule,
-               keep_max => \%KEEP_MAX,
-               result => $result,
-               msg => $msg);
-  # Who may open it is set on the Shared folders page: its owner and
-  # permissions would take the list's place (&owner=1: that is wanted).
-  my $access=folder_access($fs,$vol);
-  $self->stash(listed => $access && $access->{list} && !$self->param('owner') ? 1 : 0);
-  $self->stash(vol =>$vol,
-  	       fs =>$fs,
-       	       users => owners(%users),
-               groups => owners(%groups),
-       	       uowner => $uowner,
-	       gowner => $gowner,
-       	       userp => $userp,
-	       groupp => $groupp,
-	       otherp => $otherp);
-  $self->render(template => 'easynas/volume_settings');
-  return;
- 
- }
-
-##### menu #######
-  my %volumes=vol_info();
-  # Each volume's limit, where its file system has quotas: "1.2G of 10G".
-  my (%limits,%q);
-  for my $k (keys %volumes) {
-   my ($id,$fs)=@{$volumes{$k}}[0,2];
-   $q{$fs}=fs_quotas("$mount_dir/$fs") || 0 unless exists $q{$fs};
-   my $l=$q{$fs} ? $q{$fs}{$id} : undef;
-   $limits{$k}=sprintf($TEXT{'vol_limit_of'} // '%s of %s', size_text($l->[0]), size_text($l->[1])) if $l && $l->[1];
-  }
-  $self->stash(volumes =>\%volumes);
-  $self->stash(limits =>\%limits);
-  $self->stash(result => $result);
-  $self->stash(msg => $msg);	
-  $self->render(template => 'easynas/volume');
-}
-
 ########### createvol ###############
 sub createvol($self) {
  my $vol=$self->param("name");
@@ -320,7 +117,7 @@ sub createvol($self) {
  if ($vol !~ /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/ || $fs !~ /^[A-Za-z0-9_-]{1,64}$/)
  {
   $result="fail";
-  $msg=$TEXT{'vol_bad_name'} || "A volume name has letters, digits, '.', '_' and '-', and starts with a letter, digit or '_'.";
+  $msg=$TEXT{'vol_bad_name'} || "A folder name has letters, digits, '.', '_' and '-', and starts with a letter, digit or '_'.";
   return;
  }
  # Its size limit, if any, and its snapshot schedule: checked before
@@ -378,7 +175,7 @@ sub createvol($self) {
  {
    write_log("volume","ERROR","volume $fs/$vol not created: $out");
    $result="fail";
-   $msg=$TEXT{'vol_not_created'} || "The volume was not created. Is the filesystem mounted, and is the name free?";
+   $msg=$TEXT{'vol_not_created'} || "The folder was not created. Is the filesystem mounted, and is the name free?";
  }
  else 
  {
@@ -446,11 +243,12 @@ sub savevol($self) {
  if (!$ok) {
   write_log("volume","ERROR","volume $fs/$vol: owner not set: $out");
   $result="fail";
-  $msg=$TEXT{'vol_not_saved'} || "The volume's owner and permissions were not changed.";
+  $msg=$TEXT{'vol_not_saved'} || "The folder's owner and permissions were not changed.";
   return;
  }
  $result="success";
  $msg=$TEXT{'vol_saved'};
+ write_log("volume","INFO","volume $fs/$vol: owner $user, group $group, mode ".sprintf("%03d",$permission));
  return;
 }
 
@@ -497,17 +295,6 @@ sub snap_keep {
  }
  $on=0 unless grep { $_ } @k;
  return ($on,@k);
-}
-sub snap_action {
- my ($self,$action)=@_;
- my $vol=$self->param("vol") // '';
- my $fs=$self->param("fs") // '';
- if ($vol !~ /^$VOL_RE$/ || $fs !~ /^$FS_RE$/ || $fs eq 'ROOT' || $fs eq 'BOOT') {
-  $result="fail"; $msg=$TEXT{'vol_bad_name'};
-  return 0;
- }
- snap_do($self,$action,$fs,$vol);
- return 1;
 }
 sub snap_do {
  my ($self,$action,$fs,$vol)=@_;

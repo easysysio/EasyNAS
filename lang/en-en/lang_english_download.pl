@@ -31,4 +31,4 @@ $TEXT{'home_dl_left'} = "%s left";
 $TEXT{'home_dl_failed'} = "%d failed";
 $TEXT{'home_dl_done'} = "%d finished";
 $TEXT{'download'} = "Download Station";
-$TEXT{'about_download'} = "Downloads links (http, https, FTP), torrents and magnet links into a volume on the NAS. They go on with the browser closed.";
+$TEXT{'about_download'} = "Downloads links (http, https, FTP), torrents and magnet links into a folder on the NAS. They go on with the browser closed.";

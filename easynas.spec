@@ -49,8 +49,9 @@ Provides:       easynas(user-layout)
 # lxc-helper.sh: 7 adds list, stop and create-bg (the page no longer runs lxc-ls,
 # lxc-stop or systemd-run itself) and a volume that only root can change
 Provides:       easynas(lxc-helper) = 7
-# jellyfin-helper.sh, which the sudoers rule below names
-Provides:       easynas(jellyfin-helper) = 2
+# jellyfin-helper.sh, which the sudoers rule below names. 3: folders shared with
+# every user of the NAS by an access list
+Provides:       easynas(jellyfin-helper) = 3
 # cloudbackup-helper.sh (the Cloud Backup add-on's root side), which the sudoers rule names
 Provides:       easynas(cloudbackup-helper) = 1
 # download-helper.sh (the Download Station add-on's root side), which the sudoers rule names
@@ -818,7 +819,6 @@ EOF
 /easynas/addons/profile.easynas
 /easynas/addons/scheduler.easynas
 /easynas/addons/users.easynas
-/easynas/addons/volume.easynas
 /easynas/addons/sync.easynas
 /easynas/addons/power.easynas
 /easynas/addons/logs.easynas
@@ -849,7 +849,6 @@ EOF
 /easynas/templates/layouts
 /easynas/templates/easynas/disk*
 /easynas/templates/easynas/filesystem*
-/easynas/templates/easynas/volume*
 /easynas/templates/easynas/dashboard*
 /easynas/templates/easynas/logs.html.ep
 /easynas/templates/easynas/settings*
@@ -920,7 +919,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        18
+Release:        19
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -973,7 +972,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1048,7 +1047,7 @@ fi
 ##### TFTP #####
 %package        fs-tftp
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        TFTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1081,7 +1080,7 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        7
+Release:        8
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1110,7 +1109,7 @@ and act with its permissions.
 ##### FTP ####
 %package        fs-ftp
 Version:        %{version}
-Release:        8
+Release:        9
 Summary:        FTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1175,7 +1174,7 @@ fi
 ##### NFS ####
 %package        fs-nfs
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        NFS addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1204,7 +1203,7 @@ fi
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        16
+Release:        17
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1277,7 +1276,7 @@ fi
 #### DLNA ####
 %package        mm-dlna
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        DLNA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1328,7 +1327,7 @@ fi
 # the core, which sudoers names).
 %package        mm-download
 Version:        %{version}
-Release:        4
+Release:        5
 Summary:        Download Station addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1369,12 +1368,12 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        2
+Release:        3
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 Requires:       easynas(root-helper) >= 1
-Requires:       easynas(jellyfin-helper) >= 2
+Requires:       easynas(jellyfin-helper) >= 3
 Requires:       podman
 # The kernel has AppArmor on: Podman loads its container profile with it
 Requires:       apparmor-parser
@@ -1414,7 +1413,7 @@ fi
 # startup/cloudbackup-helper.sh (in the core, which sudoers names).
 %package        stg-cloudbackup
 Version:        %{version}
-Release:        5
+Release:        6
 Summary:        Cloud Backup addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1453,7 +1452,7 @@ fi
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        RSyncd addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1548,7 +1547,7 @@ fi
 #### iSCSI ####
 %package        stg-iscsi
 Version:        %{version}
-Release:        14
+Release:        15
 Summary:        iSCSI Initiator addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

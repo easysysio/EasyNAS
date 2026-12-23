@@ -4,19 +4,23 @@ use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
 
 # Shared folders: a volume, who may open it, how they reach it and how it is
-# kept safe, in one form. The Volumes, Samba and NFS pages stay for the rest.
+# kept safe, in one form; its snapshots, and its owner and permissions for
+# who needs them. (The Samba and NFS pages stay for the rest of theirs.) There
+# is no other page for volumes: every one of them is a folder here, one that
+# only administrators and apps can open too.
 #
 # Who may open it is a list kept on the volume itself (easynas-root vol
 # access: POSIX ACLs), so Samba, the file manager, SSH and FTP all hold to it.
 # Everything else is done by the functions of the pages it belongs to
-# (createvol, add_share, add_export, snap_do, save_limit), called as the setup
-# wizard calls them.
+# (createvol, savevol, snap_do and save_limit in volume.pm, add_share,
+# add_export), called as the setup wizard calls them.
 
 my $addon = get_addon_info("folders") || { name => "folders", program => "folders" };
 my %TEXT  = get_lang_text($addon->{'name'});
 my $FS_RE  = qr/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/;
 my $VOL_RE = qr/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}/;
-my @KEEP   = (hourly => 24, daily => 14, weekly => 8);     # when they are turned on
+my @EVERY  = qw(hourly daily weekly);
+my %KEEP   = (hourly => 24, daily => 14, weekly => 8);     # when they are turned on
 
 sub call { return EasyNAS::Controller::Wizard::call(@_) }
 sub volume_do ($self, $fn, %form) {
@@ -33,8 +37,10 @@ sub view ($self) {
   $self->stash(addon => $addon, TEXT => \%TEXT,
                result => $self->flash('result') // '', msg => $self->flash('msg') // '');
 
-  if ($self->req->method eq 'POST' && $action =~ /^(?:create|save|delete)$/) {
-    my ($res, $msg, $to) = $action eq 'create' ? create($self) : $action eq 'save' ? save($self) : remove($self);
+  my %do = ('create' => \&create, 'save' => \&save, 'delete' => \&remove, 'owner' => \&owner,
+            'snaptake' => \&snapshot, 'snaprollback' => \&snapshot, 'snapcopy' => \&snapshot, 'snapdelete' => \&snapshot);
+  if ($self->req->method eq 'POST' && $do{$action}) {
+    my ($res, $msg, $to) = $do{$action}->($self);
     if (defined $to) {       # done: the page again by a GET, so a reload never repeats it
       $self->flash(result => $res, msg => $msg);
       $self->redirect_to($to);
@@ -58,6 +64,9 @@ sub named ($self) {
   my ($fs, $vol) = map { $self->param($_) // '' } qw(fs vol);
   return $fs =~ /\A$FS_RE\z/ && $fs ne 'ROOT' && $fs ne 'BOOT' && $vol =~ /\A$VOL_RE\z/ ? ($fs, $vol) : ();
 }
+
+# Only administrators (root) and what runs as root can open it.
+sub closed ($a) { return $a && !@{ $a->{who} } && !$a->{others} ? 1 : 0 }
 
 # ---- who may open it, in words: "Everyone", "alice, bob", "3 people and groups"
 sub who_text ($a) {
@@ -85,20 +94,20 @@ sub list ($self) {
   my %fs   = map { $_->{name} => 1 } places();
   my @smb_conf = smb_ready() ? root_lines(get_addon_info('samba')->{config}) : ();
   my $exports  = nfs_ready() ? root_read(get_addon_info('nfs')->{config}) // '' : '';
-  my @f;
+  my (@f, %quotas);
   for my $k (sort { lc $a cmp lc $b } keys %vols) {
-    my (undef, $vol, $fs, $size) = @{ $vols{$k} };
+    my ($id, $vol, $fs, $size) = @{ $vols{$k} };
     next unless $fs{$fs} && $vol =~ /\A$VOL_RE\z/;
+    my $q = $quotas{$fs} //= fs_quotas(get_mount_dir()."/$fs") || {};
     my $access = folder_access($fs, $vol);
     my @smb = @smb_conf ? EasyNAS::Controller::Samba::shares_of($k, @smb_conf) : ();
     my %keep = EasyNAS::Controller::Volume::schedule_of($fs, $vol);
-    push @f, { fs => $fs, vol => $vol, size => $size // '', who => who_text($access),
-               # only root: an app (containers, a database) may keep its files there
-               app => ($access && !@{ $access->{who} } && !$access->{others}) ? 1 : 0,
+    push @f, { fs => $fs, vol => $vol, size => $size // '', who => who_text($access), closed => closed($access),
+               limit => $q->{$id} && $q->{$id}[1] ? size_text($q->{$id}[1]) : '',
                smb => @smb ? 1 : 0,
                timemachine => (grep { $_->{timemachine} eq 'yes' } @smb) ? 1 : 0,
                nfs => ($exports ne '' && EasyNAS::Controller::Nfs::exported($k, $exports)) ? 1 : 0,
-               every => (grep { $keep{$_} } qw(hourly daily weekly))[0] // '' };
+               every => (grep { $keep{$_} } @EVERY)[0] // '' };
   }
   $self->stash(web => ref get_addon_info('files') ? 1 : 0, folders => \@f, places => scalar keys %fs);
   $self->render(template => 'easynas/folders');
@@ -120,11 +129,11 @@ sub form ($self) {
   }
   my $again = $self->req->method eq 'POST';
   $_->{quota} = fs_quotas(get_mount_dir()."/$_->{name}") ? 1 : 0 for @places;
-  my %f = map { $_ => $self->param($_) // '' } qw(name fs limit unit who smb timemachine nfs scheduled);
-  %f = (%f, who => 'all', smb => smb_ready(), scheduled => 1) unless $again;
+  my %f = map { $_ => $self->param($_) // '' } qw(name fs limit unit who smb timemachine nfs scheduled), @EVERY;
+  %f = (%f, who => 'all', smb => smb_ready(), scheduled => 1, %KEEP) unless $again;
   # (what only a folder that is there has: the template names them all)
-  $self->stash($_ => undef) for qw(access who only_root guest smb_on nfs_on size quota host path joined);
-  $self->stash(gone => [], shares => []);
+  $self->stash($_ => undef) for qw(access who only_root guest smb_on nfs_on size quota counted host path joined owned);
+  $self->stash(gone => [], shares => [], snapshots => [], keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX);
   $self->stash(new => 1, f => \%f, places => \@places, people(chosen($self)), smb_ready => smb_ready(), nfs_ready => nfs_ready());
   $self->render(template => 'easynas/folders_form');
 }
@@ -135,23 +144,43 @@ sub folder ($self, $fs, $vol, $info) {
   my $access = folder_access($fs, $vol);
   my @smb    = smb_ready() ? EasyNAS::Controller::Samba::shares_of($k) : ();
   my %keep   = EasyNAS::Controller::Volume::schedule_of($fs, $vol);
+  my $on     = (grep { $_ } values %keep) ? 1 : 0;
   my $quota  = EasyNAS::Controller::Volume::quota_of($fs, $vol);
   my %f = (name => $vol, fs => $fs, who => shape($access), smb => scalar @smb,
            timemachine => (@smb && $smb[0]{timemachine} eq 'yes') ? 1 : 0,
            nfs => (nfs_ready() && EasyNAS::Controller::Nfs::exported($k)) ? 1 : 0,
-           scheduled => (grep { $_ } values %keep) ? 1 : 0, limit_text($quota));
+           scheduled => $on, ($on ? %keep : %KEEP), limit_text($quota));
   my %has = map { ("$_->[0]:$_->[1]" => $_->[2]) } $access ? @{ $access->{who} } : ();
   $self->stash(new => 0, f => \%f, places => [], people(%has), smb_ready => smb_ready(), nfs_ready => nfs_ready(),
-               access => $access, who => who_text($access), only_root => ($access && !@{ $access->{who} } && !$access->{others}) ? 1 : 0,
+               access => $access, who => who_text($access), only_root => closed($access),
                gone => [grep { /:\d+\z/ } sort keys %has],
-               shares => \@smb, keep => \%keep, quota => $quota, size => $info->[3] // '',
+               shares => \@smb, snapshots => [EasyNAS::Controller::Volume::snapshots_of($fs, $vol)],
+               keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX, owned => owned($fs, $vol, $access),
+               quota => $quota, counted => $quota ? size_text($quota->[0]) : '', size => $info->[3] // '',
                guest => (grep { $_->{guest} eq 'yes' } @smb) ? 1 : 0, smb_on => running('samba'), nfs_on => running('nfs'),
                host => $self->req->url->to_abs->host // '', path => get_mount_dir()."/$k", joined => directory_joined());
   $self->render(template => 'easynas/folders_form');
 }
-# Which of the form's choices a list is: all, read, some; keep (as it is) for
-# an owner and permissions, which the Volumes page sets.
+# Its owner and permissions, and the accounts that can have it: the NAS's
+# users and groups, then root. With an access list the permissions are only
+# part of the answer: what is offered in its place lets nobody else in.
+sub owned ($fs, $vol, $access) {
+  my %users  = users_info();
+  my %groups = groups_info();
+  my ($mode, $uid, $gid) = (stat(get_mount_dir()."/$fs/$vol"))[2, 4, 5];
+  my $may = sub ($bits) { $bits & 2 ? 'read&write' : $bits & 4 ? 'read' : 'deny' };
+  $mode = 0700 if !defined $mode || ($access && $access->{list});
+  my $user  = defined $uid ? (getpwuid $uid)[0] // '' : '';
+  my $group = defined $gid ? (getgrgid $gid)[0] // '' : '';
+  return { users => EasyNAS::Controller::Volume::owners(%users), groups => EasyNAS::Controller::Volume::owners(%groups),
+           # (one the list doesn't have, a deleted user's number: root, not the first on it)
+           user => $users{$user} ? $user : 'root', group => $groups{$group} ? $group : 'root',
+           user_perm => $may->($mode >> 6 & 7), group_perm => $may->($mode >> 3 & 7), others_perm => $may->($mode & 7) };
+}
+# Which of the form's choices a list is: all, read, some, none (only
+# administrators); keep (as it is) for any other owner and permissions.
 sub shape ($a) {
+  return 'none' if closed($a);
   return 'keep' unless $a && $a->{list};
   my ($all) = grep { $_->[0] eq 'group' && $_->[1] eq get_group_default() } @{ $a->{who} };
   return !$all ? 'some' : $all->[2] eq 'rw' && @{ $a->{who} } == 1 ? 'all' : $all->[2] eq 'ro' ? 'read' : 'keep';
@@ -183,7 +212,8 @@ sub chosen ($self) {
   return %h;
 }
 # The access list the form asks for, as vol access takes it: undef for "as it
-# is", an empty list when it is for nobody.
+# is" and for only administrators (that takes no list), an empty list when
+# nobody was chosen.
 sub wanted ($self) {
   my $who = $self->param('who') // '';
   my $all = 'group:' . get_group_default();
@@ -195,6 +225,10 @@ sub wanted ($self) {
   return (grep { !/:no\z/ } @e) ? \@e : [];
 }
 
+sub private ($self) { return ($self->param('who') // '') eq 'none' ? 1 : 0 }
+# How many snapshots the form keeps; a number it doesn't have: the usual one.
+sub kept ($self) { return map { $_ => $self->param($_) // $KEEP{$_} } @EVERY }
+
 ##### a new folder #####
 # ('fail', message) before anything is made; else (result, message, page).
 sub create ($self) {
@@ -203,9 +237,9 @@ sub create ($self) {
   return ('fail', $TEXT{'folders_bad_name'}) if $name !~ /\A$VOL_RE\z/ || $name =~ /\A(?:global|homes|printers)\z/i;
   return ('fail', $TEXT{'folders_no_place'}) unless grep { $_->{name} eq $fs } places();
   my $who = wanted($self);
-  return ('fail', $TEXT{'folders_nobody'}) unless $who && @$who;
+  return ('fail', $TEXT{'folders_nobody'}) unless private($self) || ($who && @$who);
   my $k   = "$fs/$name";
-  my $smb = $self->param('smb') && smb_ready() ? 1 : 0;
+  my $smb = $self->param('smb') && smb_ready() && !private($self) ? 1 : 0;
   return ('fail', sprintf($TEXT{'folders_share_taken'}, $name)) if $smb && taken($name);
 
   my $limit = $self->param('limit') // '';
@@ -214,11 +248,11 @@ sub create ($self) {
   # Closed until its list is set.
   my $on = $self->param('scheduled') ? 1 : 0;
   my ($res, $msg) = volume_do($self, 'createvol', name => $name, fs => $fs, user => 'root', group => 'root',
-    user_perm => 'read&write', group_perm => 'deny', others_perm => 'deny', scheduled => $on, @KEEP);
+    user_perm => 'read&write', group_perm => 'deny', others_perm => 'deny', scheduled => $on, kept($self));
   return ('fail', $msg) unless $res eq 'success';
   my @bad = $msg eq ($TEXT{'vol_created'} // '') ? () : ($msg);
-  push @bad, $TEXT{'folders_access_failed'} unless set_access($fs, $name, $who);
-  push @bad, reach($self, $k, $smb, 1);
+  push @bad, $TEXT{'folders_access_failed'} unless !$who || set_access($fs, $name, $who);
+  push @bad, reach($self, $k, 1);
   my $page = "/folders?action=foldermenu&fs=$fs&vol=$name";
   return @bad ? ('fail', join(' ', sprintf($TEXT{'folders_made_but'}, $name), @bad), $page)
               : ('success', sprintf($TEXT{'folders_made'}, $name), $page);
@@ -234,9 +268,11 @@ sub set_access ($fs, $vol, $who) {
   return $ok;
 }
 
-# Shared as the form says, over Samba and NFS. What failed, in words.
-sub reach ($self, $k, $smb, $access_changed) {
+# Shared as the form says, over Samba and NFS (one for only administrators
+# is not). What failed, in words.
+sub reach ($self, $k, $access_changed) {
   my ($name, @bad) = $k =~ m{/(.+)\z};
+  my ($smb, $nfs) = map { $self->param($_) && !private($self) ? 1 : 0 } qw(smb nfs);
   if (smb_ready()) {
     my @have = EasyNAS::Controller::Samba::shares_of($k);
     my $tm   = $self->param('timemachine') ? 'yes' : 'no';
@@ -266,7 +302,6 @@ sub reach ($self, $k, $smb, $access_changed) {
     }
   }
   if (nfs_ready()) {
-    my $nfs = $self->param('nfs') ? 1 : 0;
     my $has = EasyNAS::Controller::Nfs::exported($k);
     if ($nfs && !$has) {
       EasyNAS::Controller::Nfs::nfs_start();
@@ -288,10 +323,20 @@ sub save ($self) {
   return ('fail', $TEXT{'folders_nobody'}) if $who && !@$who;
   my ($limit, $unit) = map { $self->param($_) } qw(limit unit);
   return ('fail', $TEXT{'vol_limit_bad'}) if defined $limit && !defined EasyNAS::Controller::Volume::limit_bytes($limit, $unit // 'GB');
+  my %kept = kept($self);
+  my @keep;
+  call('EasyNAS::Controller::Volume', sub { @keep = EasyNAS::Controller::Volume::snap_keep($_[0]) }, $self, %kept);
+  return ('fail', $TEXT{'vol_snap_bad'}) unless defined $keep[0];
 
   my (@bad, $changed);
-  if ($who) {
-    my $a   = folder_access($fs, $vol);
+  my $a = folder_access($fs, $vol);
+  if (private($self) && !closed($a)) {
+    my ($res, $msg) = volume_do($self, 'savevol', fs => $fs, vol => $vol, user => 'root', group => 'root',
+                                user_perm => 'read&write', group_perm => 'deny', others_perm => 'deny');
+    $changed = $res eq 'success';
+    push @bad, $msg unless $changed;
+  }
+  elsif ($who) {
     # (An account that can't be found is a number there and isn't on the form.
     # While the domain can't be reached that is every domain user's: nobody
     # loses access by a change of something else.)
@@ -301,14 +346,12 @@ sub save ($self) {
       push @bad, $TEXT{'folders_access_failed'} unless $changed;
     }
   }
-  push @bad, reach($self, $k, $self->param('smb') ? 1 : 0, $changed);
+  push @bad, reach($self, $k, $changed);
 
-  my %keep = EasyNAS::Controller::Volume::schedule_of($fs, $vol);
-  my $had  = (grep { $_ } values %keep) ? 1 : 0;
-  my $on   = $self->param('scheduled') ? 1 : 0;
-  if ($had != $on) {
+  my %had = EasyNAS::Controller::Volume::schedule_of($fs, $vol);
+  if ("@had{@EVERY}" ne "@keep[1..3]") {
     my ($res, $msg) = call('EasyNAS::Controller::Volume', sub { EasyNAS::Controller::Volume::snap_do($_[0], 'snapsave', $fs, $vol) },
-                           $self, scheduled => $on, @KEEP);
+                           $self, %kept);
     push @bad, $msg unless $res eq 'success';
   }
   if (defined $limit) {
@@ -321,6 +364,38 @@ sub save ($self) {
   my $page = "/folders?action=foldermenu&fs=$fs&vol=$vol";
   return ('fail', join(' ', @bad), $page) if @bad;
   return ('success', $TEXT{$changed ? 'folders_saved_access' : 'folders_saved'}, $page);
+}
+
+##### an owner and permissions, in place of who may open it #####
+sub owner ($self) {
+  my ($fs, $vol) = there($self) or return ('fail', $TEXT{'folders_gone'});
+  my $page = "/folders?action=foldermenu&fs=$fs&vol=$vol";
+  my %o  = map { $_ => $self->param($_) // '' } qw(user group user_perm group_perm others_perm);
+  my %is = (user => EasyNAS::Controller::Volume::owners(users_info()), group => EasyNAS::Controller::Volume::owners(groups_info()));
+  for my $w (qw(user group)) {
+    return ('fail', $TEXT{'vol_bad_owner'}, $page) unless grep { $_ eq $o{$w} } @{ $is{$w} };
+  }
+  return ('fail', $TEXT{'vol_not_saved'}, $page) if grep { $o{$_} !~ /\A(?:read&write|read|deny)\z/ } qw(user_perm group_perm others_perm);
+  my ($res, $msg) = volume_do($self, 'savevol', fs => $fs, vol => $vol, %o);
+  return ($res, $msg, $page) unless $res eq 'success';
+  # Its Samba shares say who may use them by its group: they are written again.
+  my @smb = smb_ready() ? EasyNAS::Controller::Samba::shares_of("$fs/$vol") : ();
+  my $bad = grep { !EasyNAS::Controller::Samba::change_share($self, "$fs/$vol", $_) } @smb;
+  return $bad ? ('fail', "$msg $TEXT{'folders_smb_failed'}", $page) : ($res, $msg, $page);
+}
+# The folder in the request, when it is there.
+sub there ($self) {
+  my ($fs, $vol) = named($self) or return ();
+  my %vols = vol_info();
+  return $vols{"$fs/$vol"} ? ($fs, $vol) : ();
+}
+
+##### its snapshots: take one now, roll back to one, copy or delete one #####
+sub snapshot ($self) {
+  my ($fs, $vol) = there($self) or return ('fail', $TEXT{'folders_gone'});
+  my $action = $self->param('action');
+  my ($res, $msg) = call('EasyNAS::Controller::Volume', sub { EasyNAS::Controller::Volume::snap_do($_[0], $action, $fs, $vol) }, $self);
+  return ($res, $msg, "/folders?action=foldermenu&fs=$fs&vol=$vol");
 }
 
 ##### delete one, with what is in it #####

@@ -933,6 +933,11 @@ my $L = 'EasyNAS::Controller::Login';
   ok((grep { $_->[1] eq 'WARNING' && $_->[2] =~ m{refused a GET of /nfs asking for action "delete"} } @easynas::LOG), 'logged');
   $ta->get_ok('/?action=reboot')->status_is(302, 'same for the dashboard');
   $ta->get_ok('/firmware')->status_is(302)->header_like(Location => qr{/addons$}, 'the old Firmware page leads to Add-ons');
+  $ta->get_ok('/volume')->status_is(302)->header_like(Location => qr{/folders$}, 'the old Volumes page: every one is a shared folder');
+  $ta->get_ok('/volume?action=settingsmenu&fs=pool&vol=data')->status_is(302)
+     ->header_like(Location => qr{/folders\?action=foldermenu&fs=pool&vol=data$}, '...a volume\'s settings: its page there');
+  $ta->get_ok('/volume?action=createvolmenu')->header_like(Location => qr{/folders\?action=newmenu$}, '...a new one');
+  $ta->get_ok('/volume?fs=a%26b&vol=%0Ax')->status_is(302)->header_like(Location => qr{fs=a%26b&vol=%0Ax$}, '...whatever is asked stays one value');
   @easynas::LOG = ();
   $ta->get_ok('/nfs?action=x%22%0A%3Cb%3E');
   like $easynas::LOG[0][2], qr/action "x\?\?\?b\?"/, 'the logged action is made harmless';

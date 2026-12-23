@@ -7,9 +7,9 @@
    <form role="form" method="post" action="/lxc">
    <input type="hidden" name="action" value="setstorage">
    <div class="panel-body">
-    <p class="text-muted"><%= ($TEXT->{'lxc_storage_help'} || 'Containers are kept on a volume so they survive firmware updates, which wipe the system disk. Existing containers are copied over; stop them all first.') %></p>
+    <p class="text-muted"><%= ($TEXT->{'lxc_storage_help'} || "Containers are kept in a folder so they survive firmware updates, which wipe the system disk. Existing containers are copied over; stop them all first.") %></p>
     <div class="form-group">
-     <label><%= ($TEXT->{'lxc_volume'} || 'Volume') %></label>
+     <label><%= ($TEXT->{'lxc_volume'} || 'Folder') %></label>
      <select class="form-control" name="vol" required>
 % for my $v (sort keys %$volumes) {
       <option value="<%= $v %>" <%= ($v eq $storage_vol) ? "selected" : "" %>><%= $v %></option>
@@ -17,7 +17,7 @@
      </select>
     </div>
 % unless (keys %$volumes) {
-    <p class="text-muted"><%= ($TEXT->{'lxc_no_vol'} || 'No volumes available. Create a volume first.') %></p>
+    <p class="text-muted"><%= ($TEXT->{'lxc_no_vol'} || 'No folders available. Create a folder first.') %></p>
 % }
    </div>
    <div class="panel-footer"><center>

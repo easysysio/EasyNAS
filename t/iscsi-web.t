@@ -56,7 +56,7 @@ $t->get_ok('/iscsi?action=createmenu')->status_is(200)
   ->element_exists_not('option[value="ROOT"]', '...not the system\'s')
   ->element_exists_not('option[value="ROOT/x"]')
   ->element_exists_not('option[value="pool/iscsi"]', '...nor its own volume as one of the admin\'s')
-  ->content_like(qr/A volume of its own \(iscsi\), made on/)
+  ->content_like(qr/A folder of its own \(iscsi\), made on/)
   ->element_exists('#iscsi-nocow input[type=checkbox][name=nocow][value=1]:not([checked])', 'no copy-on-write: offered, off')
   ->text_like('#iscsi-nocow .help-block' => qr/no longer checks this file for damage/, '...with what it costs');
 
@@ -91,7 +91,7 @@ for my $bad (qw(ROOT BOOT ROOT/x -x a/b/c a/.. /a a/), 'a b', '') {
 
 # ---- refused: which place, and how to fix it
 for my $case (['easynas-root: the volume pool/data must belong to root and not be writable by others',
-               qr{The volume pool/data must belong to root.*chown root:root /mnt/pool/data; chmod 755 /mnt/pool/data}s, 'a volume'],
+               qr{The folder pool/data must belong to root.*Shared folders page, or open this one and choose Only administrators}s, 'a volume'],
               ['easynas-root: the file system two must belong to root and not be writable by others',
                qr{The file system two must belong to root.*chown root:root /mnt/two; chmod 755 /mnt/two}s, 'a filesystem'],
               ['easynas-root: the file system two is not mounted', qr/The file system two is not mounted/, 'not mounted'],

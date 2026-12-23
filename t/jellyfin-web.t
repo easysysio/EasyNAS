@@ -68,7 +68,7 @@ is_deeply \@DID, [], 'not signed in: nothing is run';
 $t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-no-fs a[href="/filesystem"]', 'no filesystem: the way to make one')
   ->element_exists_not('form');
 %easynas::FS = (ROOT => [], pool => []);
-$t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-first a[href="/volume"]', 'nothing to play yet: the way to make a volume');
+$t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-first a[href="/folders"]', 'nothing to play yet: the way to make a volume');
 %easynas::VOL = map { ("pool/$_" => [1]) } qw(films music private apps);
 $t->get_ok('/jellyfin')->status_is(200)->element_exists('#jellyfin-first', 'the first form')
   ->element_exists_not('#jellyfin-open')->element_exists_not('a[href*="jellyfinon"]', 'nothing to turn on yet');
@@ -118,6 +118,13 @@ is_deeply $t->tx->res->dom->find('#jellyfin-media input[name=media][checked]')->
   [qw(away/vol pool/films pool/music pool/private)], 'the media it has, with one whose pool is away';
 my $gid = (stat $stub->child('mnt/pool/music')->to_string)[5];
 $t->text_is('#jellyfin-unreadable b', join(', ', 'away/vol', ($gid ? () : 'pool/music'), 'pool/private'), 'the ones it cannot read');
+{ # With an access list (the Shared folders page), those every user can open.
+  no warnings 'redefine';
+  my %who = (films => [['group', 'users', 'ro'], ['user', 'alice', 'rw']], music => [['user', 'alice', 'rw']], private => [['group', 'users', 'rw']]);
+  local *EasyNAS::Controller::Jellyfin::get_group_default = sub { 'users' };
+  local *EasyNAS::Controller::Jellyfin::folder_access = sub { $_[0] eq 'pool' && $who{$_[1]} ? { list => 1, who => $who{$_[1]}, others => '' } : undef };
+  $t->get_ok('/jellyfin')->text_is('#jellyfin-unreadable b', 'away/vol, pool/music', 'with an access list: the ones for only some people');
+}
 
 @DID = ();
 $t->post_ok('/jellyfin' => form => {action => 'setmedia', media => ['pool/films']})->element_exists('.alert-success');

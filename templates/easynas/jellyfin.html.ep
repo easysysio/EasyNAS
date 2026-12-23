@@ -10,7 +10,7 @@
 % }
 % my $media_list = begin
 %  unless (@$media_volumes) {
-     <p><%= $TEXT->{'jellyfin_no_vol'} %> <a href="/volume"><%= $TEXT->{'jellyfin_volumes_page'} %></a></p>
+     <p><%= $TEXT->{'jellyfin_no_vol'} %> <a href="/folders"><%= $TEXT->{'jellyfin_volumes_page'} %></a></p>
 %  }
 %  for my $v (@$media_volumes) {
      <div class="checkbox"><label><input type="checkbox" name="media" value="<%= $v %>"<%= $media->{$v} ? ' checked' : '' %>> <%= $v %></label></div>

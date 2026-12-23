@@ -1,5 +1,5 @@
 % layout 'default';
-%# Shared folders: every volume, who may open it and how it is reached.
+%# Shared folders: every volume there is, who may open it and how it is reached.
 %= include 'easynas/folders_message'
 <div class="folders-top">
  <p><%= $TEXT->{'folders_about'} %></p>
@@ -26,7 +26,7 @@
     <small><%= sprintf($TEXT->{'folders_on'}, $f->{fs}) %></small></th>
    <td><%= $f->{who} %></td>
    <td>
-%  my @from = (($f->{smb} ? 'folders_from_smb' : ()), ($f->{nfs} ? 'folders_from_nfs' : ()), ($f->{timemachine} ? 'folders_from_tm' : ()), ($web && !$f->{app} ? 'folders_from_web' : ()));
+%  my @from = (($f->{smb} ? 'folders_from_smb' : ()), ($f->{nfs} ? 'folders_from_nfs' : ()), ($f->{timemachine} ? 'folders_from_tm' : ()), ($web && !$f->{closed} ? 'folders_from_web' : ()));
 %  for my $w (@from) {
     <span class="chip"><%= $TEXT->{$w} %></span>
 %  }
@@ -34,7 +34,7 @@
     <span class="text-muted"><%= $TEXT->{'folders_from_none'} %></span>
 %  }
    </td>
-   <td><%= $f->{size} %></td>
+   <td><%= $f->{size} %><% if ($f->{limit} ne '') { %> <small class="text-muted"><%= sprintf($TEXT->{'folders_limit'}, $f->{limit}) %></small><% } %></td>
    <td><%= $f->{every} ? $TEXT->{"folders_every_$f->{every}"} : $TEXT->{'folders_every_none'} %></td>
   </tr>
 % }

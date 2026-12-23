@@ -174,7 +174,7 @@ like $t->tx->res->dom->at('#cloud-job-job3 td:nth-child(5)')->all_text, qr/\d{4}
 $t->get_ok('/cloudbackup')->text_is('#cloud-job-job1 .cloud-last .label-warning' => 'Interrupted')
   ->element_exists('#cloud-job-job1 button[name=action][value=run]', '...and can run again');
 all_like($t, '#cloud-job-job1 .cloud-last', qr/most likely because the NAS restarted\. The next backup continues where it stopped\./, 'an interrupted backup says why, and what happens next');
-all_like($t, '#cloud-job-job1 .cloud-last', qr/Delete the restored volume and restore again/, '...a restore too');
+all_like($t, '#cloud-job-job1 .cloud-last', qr/Delete the restored folder and restore again/, '...a restore too');
 unlike $t->tx->res->body, qr/location\.replace/, '...and nothing runs: the page does not look again';
 @ASKED = (); }
 

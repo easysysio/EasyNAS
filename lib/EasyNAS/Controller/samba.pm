@@ -49,7 +49,7 @@ sub share_section {
  # A volume with an access list (the Shared folders page): what is made in it
  # gets the list whole, not cut down by Samba's own permissions for new files.
  $s .= "inherit acls = yes\ncreate mask = 0660\ndirectory mask = 0770\n" if $listed;
- # Previous Versions: the volume's scheduled snapshots (Volumes page), when
+ # Previous Versions: the volume's scheduled snapshots (Shared folders page), when
  # it has any.
  $s .= "vfs objects = ".($timemachine ? "catia fruit streams_xattr " : "")."shadow_copy2".($recycle ? " recycle" : "")."\n";
  $s .= samba_shadow_lines($path);
@@ -143,7 +143,7 @@ sub add_share ($self) {
   }
   elsif (!share_name_ok($share) || !share_vol_ok($vol)) {
    $result="fail";
-   $msg=$TEXT{'samba_bad_name'} || "A share name has letters, digits, '.', '_' and '-'; pick a volume from the list.";
+   $msg=$TEXT{'samba_bad_name'} || "A share name has letters, digits, '.', '_' and '-'; pick a folder from the list.";
   }
   elsif (share_exists($config,$share)) {
    $result="fail";

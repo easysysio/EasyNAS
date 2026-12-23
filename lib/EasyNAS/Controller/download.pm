@@ -198,7 +198,7 @@ sub clear_finished {
 ##### settings #####
 sub set_settings ($self) {
  my %p = map { ($_ => ($self->param($_) // '') =~ s/\A\s+|\s+\z//gr) } qw(volume max_active down_limit up_limit seed_ratio bt_port);
- return fail($TEXT{'download_pick_volume'} || 'Pick the volume to download to.') unless $p{volume} =~ $VOL_RE;
+ return fail($TEXT{'download_pick_volume'} || 'Pick the folder to download to.') unless $p{volume} =~ $VOL_RE;
  return fail($TEXT{'download_bad_settings'} || 'Check the numbers: downloads at once 1 to 20, limits 0 or more (KB/s), seeding ratio 0 to 10, port 1024 to 65535.')
   unless $p{max_active} =~ /\A\d{1,2}\z/ && $p{max_active} >= 1 && $p{max_active} <= 20
       && $p{down_limit} =~ /\A\d{1,7}\z/ && $p{up_limit} =~ /\A\d{1,7}\z/
@@ -258,14 +258,14 @@ sub view ($self) {
    # Saved again first: the volume's group may have changed since.
    my ($rc, $out) = $vol =~ $VOL_RE ? $helper->('set', "volume=$vol") : (1, '');
    if ($vol eq '') {
-    fail($TEXT{'download_pick_volume_first'} || 'Pick the volume to download to first (Settings).');
+    fail($TEXT{'download_pick_volume_first'} || 'Pick the folder to download to first (Settings).');
    } elsif ($rc) {
     fail(($TEXT{'download_not_started'} || 'Download Station was not started:') . ' ' . ($out =~ s/\s+\z//r));
    } elsif (service_ctl('start', $service)) {
     service_ctl('enable', $service);
     write_log($addon->{name}, "INFO", "Download Station started");
    } else {
-    fail($TEXT{'download_start_failed'} || 'Download Station did not start. Check that the volume is writable by its group (Volumes page).');
+    fail($TEXT{'download_start_failed'} || 'Download Station did not start. Check on the Shared folders page that everyone can open its folder.');
    }
   }
   elsif ($action eq 'downloadoff') {

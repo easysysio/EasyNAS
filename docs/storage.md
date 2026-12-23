@@ -133,6 +133,12 @@ filesystem can't be used without the disk: restore it from a backup.
 **Storage → Volume** manages subvolumes on a pool: create, delete, set the owner
 (user/group), and take **snapshots**.
 
+!!! note "From EasyNAS 2.4: Shared folders"
+    There is no Volumes page any more. Every volume is a folder on **Sharing →
+    Shared folders**, and what is described below (snapshots, size limits,
+    owner and permissions) is on the folder's own page. See
+    [Sharing](sharing.md#shared-folders). Nothing changes on the disks.
+
 ### Scheduled snapshots
 
 From EasyNAS 2.2, a volume can take snapshots on a schedule. On its settings

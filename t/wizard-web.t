@@ -161,7 +161,7 @@ $all_like->('#wizard-vol-new' => qr/Only carol/, 'or only the user from step 1')
 $post->({action => 'vol', vol_name => 'x;rm -rf', fs => 'data', access => 'all'});
 $next->(3);
 ok !grep(/subvolume/, @SYS), 'a bad volume name: nothing run';
-$t->get_ok('/wizard?step=3')->text_like('.alert-danger' => qr/volume name/);
+$t->get_ok('/wizard?step=3')->text_like('.alert-danger' => qr/folder name/);
 
 $post->({action => 'vol', vol_name => 'share', fs => 'nope', access => 'all'});
 $next->(3);

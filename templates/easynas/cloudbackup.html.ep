@@ -232,7 +232,7 @@
 %# ===== A new backup =====
 %  if (!@$accounts) {
 %  } elsif (!@$volumes) {
-    <p id="cloud-no-volumes"><%= $T->('cloud_no_volumes') %> <a href="/volume"><%= $T->('cloud_volumes_page') %></a></p>
+    <p id="cloud-no-volumes"><%= $T->('cloud_no_volumes') %> <a href="/folders"><%= $T->('cloud_volumes_page') %></a></p>
 %  } else {
     <hr>
     <h4><%= $T->('cloud_new_backup') %></h4>

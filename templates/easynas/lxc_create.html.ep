@@ -38,20 +38,20 @@
       <%= ($TEXT->{'lxc_network_lan_help'} || 'its own address from your router, like another computer on the network. Other devices can reach it; the NAS itself cannot.') %></label></div>
     </div>
     <div class="form-group" id="lxc-storage">
-     <label><%= ($TEXT->{'lxc_volume'} || 'Volume') %></label>
+     <label><%= ($TEXT->{'lxc_volume'} || 'Folder') %></label>
 % if ($storage_vol ne "") {
      <p class="form-control-static"><i class="fa fa-hdd-o"></i> <b><%= $storage_vol %></b></p>
-     <p class="help-block"><%= ($TEXT->{'lxc_volume_set_help'} || 'Every container is kept on this volume. To move them all to another one, use Change on the containers page.') %></p>
+     <p class="help-block"><%= ($TEXT->{'lxc_volume_set_help'} || "Every container is kept in this folder. To move them all to another one, use Change on the containers page.") %></p>
 % } elsif (keys %$volumes) {
      <select class="form-control" name="vol" required>
 %   for my $v (sort keys %$volumes) {
       <option value="<%= $v %>"><%= $v %></option>
 %   }
      </select>
-     <p class="help-block"><%= ($TEXT->{'lxc_volume_help'} || "Containers are kept on a volume (in its lxc folder), so they survive firmware updates, which wipe the system disk. This container and every one after it go here.") %></p>
+     <p class="help-block"><%= ($TEXT->{'lxc_volume_help'} || "Containers are kept in this folder (under lxc), so they survive firmware updates, which wipe the system disk. This container and every one after it go here.") %></p>
 % } else {
-     <p class="text-danger"><%= ($TEXT->{'lxc_no_vol_create'} || 'Containers are kept on a volume, and there is none yet.') %>
-      <a href="/volume"><%= ($TEXT->{'lxc_create_vol'} || 'Create a volume first') %></a></p>
+     <p class="text-danger"><%= ($TEXT->{'lxc_no_vol_create'} || "Containers are kept in a folder of the NAS, and there is none yet.") %>
+      <a href="/folders"><%= ($TEXT->{'lxc_create_vol'} || 'Create a folder first') %></a></p>
 % }
     </div>
     <div class="checkbox"><label><input type="checkbox" name="autostart" value="1"> <%= ($TEXT->{'lxc_autostart'} || 'Start at boot') %></label></div>

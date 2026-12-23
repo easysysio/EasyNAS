@@ -28,7 +28,7 @@
 # Where it may write: only the volume picked here. The unit sees an empty /mnt
 # with that one volume put back (a drop-in this writes), and aria2 runs with
 # that volume's group as its own, so what it downloads belongs to the group
-# (users, for a volume as the Volumes page makes them) and the NAS's users can
+# (users, for a folder that everyone can open) and the NAS's users can
 # move and delete it. The volume must be writable by its group, and not root's
 # group.
 #
@@ -142,7 +142,7 @@ set)
         case " $KEYS " in *" $k "*) ;; *) die "no setting \"$k\"" ;; esac
         [ "$kv" != "$k" ] && good "$k" "$v" || die "$k: not a value it can be"
         if [ "$k" = volume ]; then
-            vol_ok "$v" || die "the volume $v must be writable by its group, which is not root's (Volumes page: group users, read and write)"
+            vol_ok "$v" || die "the volume $v must be writable by its group, which is not root's (Shared folders page: Everyone)"
         fi
         new="$new $k"
         eval "set_$k=\$v"

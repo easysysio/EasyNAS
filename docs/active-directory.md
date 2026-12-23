@@ -63,6 +63,9 @@ connect again to get the new groups.
 
 ### A share for some people only
 
+From EasyNAS 2.4, choose the people on the folder's own page, under **Sharing →
+Shared folders → Only some people**; no group is needed. In EasyNAS 2.3:
+
 1. On the **Groups** page, create a group, for example `projects`.
 2. In the volume's settings, make `projects` its owner group, with read and
    write.

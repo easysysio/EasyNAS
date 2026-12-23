@@ -23,10 +23,18 @@ itself, so Samba, the file manager, SSH and FTP all follow it, and new files
 get it too. **NFS is different**: it asks for no password and trusts the user
 numbers the client computer sends.
 
-Volumes you made before are on the page as well, and keep their owner and
-permissions until you choose who can open them there. Apps such as MariaDB and
-containers keep their files on volumes that only the system can open: don't
-share those.
+This page takes the place of **Storage → Volume**: a shared folder *is* a
+volume, and every volume you made before is on the page. It keeps its owner and
+permissions until you choose who can open it. A folder's own page also has:
+
+- **Snapshots**: how many to keep, take one now, get files back, roll back (see
+  [Storage](storage.md#scheduled-snapshots)).
+- **Size limit**, when the file system has quotas on.
+- **Advanced: owner and permissions**, for the few folders that need them.
+
+**Only administrators** makes a private folder, which isn't shared. It is what
+MariaDB, containers and iSCSI ask for: whoever can write in their folder could
+swap their files.
 
 ## NFS
 

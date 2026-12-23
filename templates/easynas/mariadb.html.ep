@@ -127,14 +127,14 @@
       <label for="mariadb-to"><%= ($TEXT->{'mariadb_location'} || 'Keep them on') %></label>
       <select class="form-control" name="to" id="mariadb-to">
 %  if (@own) {
-       <optgroup label="<%= ($TEXT->{'mariadb_group_own'} || 'A volume of their own, made on') %>">
+       <optgroup label="<%= ($TEXT->{'mariadb_group_own'} || 'A folder of their own, made on') %>">
 %   for my $f (@own) {
         <option value="<%= $f %>"><%= $f %></option>
 %   }
        </optgroup>
 %  }
 %  if (@vols) {
-       <optgroup label="<%= ($TEXT->{'mariadb_group_vols'} || 'One of your volumes') %>">
+       <optgroup label="<%= ($TEXT->{'mariadb_group_vols'} || 'One of your folders') %>">
 %   for my $v (@vols) {
         <option value="<%= $v %>"><%= $v %></option>
 %   }
@@ -149,8 +149,8 @@
        ><%= $storage_vol ne "" ? ($TEXT->{'mariadb_move'} || 'Move them there') : ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>
 % } else {
-    <p class="text-muted" id="mariadb-nowhere"><%= ($TEXT->{'mariadb_nowhere'} || 'There is nowhere else to move them yet. Make another volume or file system first:') %>
-     <a href="/volume"><%= ($TEXT->{'mariadb_volumes_page'} || 'Volumes') %></a>,
+    <p class="text-muted" id="mariadb-nowhere"><%= ($TEXT->{'mariadb_nowhere'} || 'There is nowhere else to move them yet. Make another folder or file system first:') %>
+     <a href="/folders"><%= ($TEXT->{'mariadb_volumes_page'} || "Shared folders") %></a>,
      <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
 % }
     </div><!-- end of #tab4 -->

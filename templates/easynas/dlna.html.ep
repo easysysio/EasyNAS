@@ -41,7 +41,7 @@
    <option value="<%= $fs %>"><%= $fs %></option>
 % }
   </select></div>
- <div class="radio"><label><input type="radio" name="radio_sel" value="vol" <%= $sel_vol %>><%= ($TEXT->{'dlna_vol'} || 'Volume') %></label>
+ <div class="radio"><label><input type="radio" name="radio_sel" value="vol" <%= $sel_vol %>><%= ($TEXT->{'dlna_vol'} || 'Folder') %></label>
   <select class="form-control" name="vol">
 % foreach my $vol (sort keys %$volumes) {
    <option value="<%= $vol %>"><%= $vol %></option>

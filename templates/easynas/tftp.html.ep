@@ -37,7 +37,7 @@
 <form role="form" method="post" action="/tftp">
  <input type=hidden name="action" value="add">
  <div class="form-group">
-  <label><%= ($TEXT->{'tftp_vol'} || 'Volume to serve') %></label>
+  <label><%= ($TEXT->{'tftp_vol'} || 'Folder to serve') %></label>
   <select class="form-control" name="vol">
 % foreach my $vol (sort keys %$volumes) {
    <option value="<%= $vol %>"><%= $vol %></option>

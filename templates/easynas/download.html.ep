@@ -31,11 +31,11 @@
     <div class="tab-content">
      <div class="tab-pane fade in active" id="tabs-downloads">
       <br>
-      <p class="text-muted"><%= ($TEXT->{'about_download'} || 'Downloads links (http, https, FTP), torrents and magnet links into a volume on the NAS. They go on with the browser closed.') %></p>
+      <p class="text-muted"><%= ($TEXT->{'about_download'} || 'Downloads links (http, https, FTP), torrents and magnet links into a folder on the NAS. They go on with the browser closed.') %></p>
 % if (!$service_active) {
       <div class="alert alert-info" id="dl-off">
        <%= ($cfg->{volume} // '') ne '' ? ($TEXT->{'download_is_off'} || 'Download Station is off: turn it on with the switch above.')
-                                       : ($TEXT->{'download_no_volume'} || 'Pick the volume to download to in Settings, then turn Download Station on with the switch above.') %>
+                                       : ($TEXT->{'download_no_volume'} || 'Pick the folder to download to in Settings, then turn Download Station on with the switch above.') %>
       </div>
 % } else {
       <form role="form" method="post" action="/download" enctype="multipart/form-data">
@@ -106,7 +106,7 @@
       <form role="form" method="post" action="/download" style="max-width:520px">
        <input type="hidden" name="action" value="setsettings">
        <div class="form-group">
-        <label for="dl-volume"><%= ($TEXT->{'download_volume'} || 'Download to the volume') %></label>
+        <label for="dl-volume"><%= ($TEXT->{'download_volume'} || 'Download to the folder') %></label>
         <select class="form-control" id="dl-volume" name="volume">
 % if (($cfg->{volume} // '') eq '') {
          <option value=""><%= ($TEXT->{'download_choose'} || 'Choose one') %></option>
@@ -115,9 +115,9 @@
          <option value="<%= $v %>"<%= ($cfg->{volume} // '') eq $v ? ' selected' : '' %>><%= $v %></option>
 % }
         </select>
-        <p class="help-block"><%= ($TEXT->{'download_volume_help'} || 'It must be writable by its group (the Volumes page makes them with group users, read and write). What is downloaded belongs to that group, so the NAS\'s users can move and delete it.') %></p>
+        <p class="help-block"><%= ($TEXT->{'download_volume_help'} || 'One that everyone can open and change. What is downloaded there is everyone\'s to move and delete.') %></p>
 % if (($cfg->{volume} // '') ne '' && ($cfg->{writable} // '') ne 'yes') {
-        <p class="text-danger"><%= ($TEXT->{'download_not_writable'} || 'Download Station cannot write in this volume now: give it a group other than root, with read and write, on the Volumes page.') %></p>
+        <p class="text-danger"><%= ($TEXT->{'download_not_writable'} || 'Download Station cannot write in this folder now. On the Shared folders page, choose Everyone for who can open it.') %></p>
 % }
        </div>
        <div class="form-group">

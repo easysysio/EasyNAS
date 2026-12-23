@@ -2,7 +2,7 @@
 # Tests for the Shared folders page: one form that makes a volume, says who
 # may open it and shares it, and the same form for one that is there.
 #
-# The page and what it runs (Volumes, Samba, NFS, the setup wizard's call)
+# The page and what it runs (volume.pm, Samba, NFS, the setup wizard's call)
 # are the real ones, against a stub of the easynas helper module that keeps
 # the files and the access lists in memory and records what root is asked.
 #
@@ -63,6 +63,7 @@ sub root_do     {
   if ("@a[0,1]" eq 'vol access') { $ACL{"$a[2]/$a[3]"} = join "\n", 'list', (map { join ' ', split /:/ } @a[4 .. $#a]), '' }
   return (1, '');
 }
+sub size_text      { sprintf '%gG', $_[0] / 1024**3 }
 sub samba_shadow_lines { '' }
 sub samba_previous_versions { $_[0] }
 for my $n (@EXPORT) { no strict 'refs'; *{$n} = sub { return } unless defined &{$n} }
@@ -71,7 +72,11 @@ EOF3
 $stub->child('layouts')->make_path;
 put_file($stub->child('layouts', 'default.html.ep'), '<%= content %>');
 unshift @INC, "$stub";
+# Whoever runs the test owns the directories there are; these say who that is.
+our ($OWNER, $GROUP);
 BEGIN {
+  *CORE::GLOBAL::getpwuid = sub { defined $main::OWNER ? ($main::OWNER) : () };
+  *CORE::GLOBAL::getgrgid = sub { defined $main::GROUP ? ($main::GROUP) : () };
   *CORE::GLOBAL::getpwnam = sub { my %id = (root => 0); wantarray ? ($_[0], 'x', $id{$_[0]}) : $id{$_[0]} };
   *CORE::GLOBAL::getgrnam = sub { my %id = (root => 0); wantarray ? ($_[0], 'x', $id{$_[0]}) : $id{$_[0]} };
 }
@@ -84,6 +89,7 @@ any '/folders' => sub ($c) { $c->session(is_auth => 1, user => 'admin', role => 
 my $t = Test::Mojo->new;
 $t->ua->max_redirects(1);
 
+sub make_conf { my ($k, $s) = @_; my $f = Mojo::File->new("$stub/snapshots/$k"); $f->dirname->make_path; put_file($f, $s) }
 sub reset_nas {
   %easynas::FILE = ('/smb.conf' => "[global]\n", '/exports' => '');
   %easynas::VOL = %easynas::ACL = %easynas::FAIL = %easynas::ON = %easynas::QUOTA = (); @easynas::DID = @easynas::LOG = ();
@@ -203,6 +209,7 @@ is_deeply [map { [@$_{qw(name guest browsable readonly listed)}] } @s], [map { [
   'its shares, under their own names: no guests any more, the list is followed, the rest as it was';
 $easynas::ACL{'data/old'} = "mode\n";
 $t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists('#who-app', 'only root: an app may keep its files there');
+is $who->(), 'none', '...one for only administrators';
 $easynas::ACL{'data/old'} = "mode\nothers ro\n";
 $t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists_not('#who-app', '...not when anyone can open it')->content_like(qr/As it is now: Anyone/);
 $easynas::ACL{'data/old'} = 'broken';
@@ -221,7 +228,8 @@ delete $easynas::FAIL{'/smb.conf'};
 
 # ---- a size limit, with quotas
 %easynas::QUOTA = (on => 1, limit => 500 * 1024**3);
-$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos')->element_exists('#f-limit[value="500"]');
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos')->element_exists('#f-limit[value="500"]')->text_like('#limit-help', qr/Counted now: \S+G/);
+$t->get_ok('/folders')->text_is('tr[data-folder="data/photos"] td:nth-of-type(3) small', 'of 500G', 'the list: the limit too');
 $post->(action => 'save', fs => 'data', vol => 'photos', who => 'all', smb => 1, scheduled => 1, limit => '500', unit => 'GB');
 is_deeply [$did->('vol limit')], [], 'the same limit: not set again';
 $post->(action => 'save', fs => 'data', vol => 'photos', who => 'all', smb => 1, limit => '1.5', unit => 'TB');
@@ -229,6 +237,111 @@ is_deeply [$did->('vol limit')], ['vol limit data photos 1649267441664'], 'a new
 $post->(action => 'save', fs => 'data', vol => 'photos', who => 'some', 'user:zoe' => 'rw', limit => 'lots', unit => 'TB')->element_exists('.alert-danger');
 is_deeply [$did->('')], [], 'not a size: nothing is changed at all';
 %easynas::QUOTA = ();
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos')->element_exists_not('#f-limit')
+  ->element_exists('#limit-off a[href="/filesystem?action=settingsmenu&fs=data#tab-quota"]', 'no quotas: where to turn them on');
+
+# ---- only administrators: a private folder, or an app's
+$post->(action => 'create', name => 'apps', fs => 'data', who => 'none', smb => 1, nfs => 1, timemachine => 1)->text_like('.alert-success', qr/apps is ready/);
+is_deeply [$did->('vol')], ['vol create data apps', 'vol owner data apps root root 700'], 'root\'s alone, with no list';
+unlike $easynas::FILE{'/smb.conf'}, qr/\[apps\]/, '...and not shared';
+is $easynas::FILE{'/exports'}, '', '...at all';
+is $who->(), 'none', 'its page says so';
+$t->element_exists_not('#connect');
+$post->(action => 'save', fs => 'data', vol => 'apps', who => 'none', scheduled => 1);
+is_deeply [$did->('')], ['snap set data apps 24 14 8'], 'saved: it stays so, whoever owns it is not set again';
+$post->(action => 'create', name => 'shut', fs => 'data', who => 'all', smb => 1);
+like $easynas::FILE{'/smb.conf'}, qr/\[shut\]/;
+$post->(action => 'save', fs => 'data', vol => 'shut', who => 'none', smb => 1);
+is_deeply [$did->('vol')], ['vol owner data shut root root 700'], 'one that was open: closed';
+unlike $easynas::FILE{'/smb.conf'}, qr/\[shut\]/, '...and no longer shared';
+$easynas::FAIL{'vol owner'} = 1;
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'none')->text_like('.alert-danger', qr/owner and permissions were not changed/);
+delete $easynas::FAIL{'vol owner'};
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'all', smb => 1);
+$t->get_ok('/folders');
+is $t->tx->res->dom->at('tr[data-folder="data/apps"] td')->all_text, 'Only administrators', 'the list says it';
+
+# ---- how many snapshots are kept
+my $kept = sub { [map { $t->tx->res->dom->at("#keep input[name=$_]")->attr('value') } qw(hourly daily weekly)] };
+make_conf('data/work', "hourly=0\ndaily=7\nweekly=4\n");
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=work');
+is_deeply $kept->(), [0, 7, 4], 'the numbers of its schedule';
+ok $on->('input[name=scheduled]'), '...which is on';
+my @keep = (action => 'save', fs => 'data', vol => 'work', who => 'read', 'user:alice' => 'rw');
+$post->(@keep, scheduled => 1, hourly => 0, daily => 7, weekly => 4);
+is_deeply [$did->('snap')], [], 'the same: not set again';
+$post->(@keep, scheduled => 1, hourly => 48, daily => ' 7 ', weekly => '')->text_like('.alert-success', qr/saved/);
+is_deeply [$did->('snap')], ['snap set data work 48 7 0'], 'others';
+$post->(@keep, hourly => 48, daily => 7, weekly => 4);
+is_deeply [$did->('snap')], ['snap set data work 0 0 0'], 'turned off';
+$post->(@keep, 'user:zoe' => 'rw', scheduled => 1, hourly => 169, daily => 7, weekly => 4)->text_like('.alert-danger', qr/0 to 168/);
+is_deeply [$did->('')], [], 'a number out of range: nothing is changed at all';
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos');
+is_deeply $kept->(), [24, 14, 8], 'no schedule: what turning it on would keep';
+$post->(action => 'create', name => 'few', fs => 'data', who => 'all', scheduled => 1, hourly => 1, daily => 2, weekly => 3);
+is_deeply [$did->('snap')], ['snap set data few 1 2 3'], 'a new one: as many as it says';
+$post->(action => 'create', name => 'many', fs => 'data', who => 'all', scheduled => 1, hourly => 999)->text_like('.alert-danger', qr/0 to 168/);
+is_deeply [$did->('')], [], '...nothing made when they are out of range';
+is_deeply $kept->(), [999, '', ''], '...and what was typed is still there';
+
+# ---- its snapshots
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=work')->element_exists('#snap-none')->element_exists('#snap-take button[value=snaptake]');
+{
+  local $ENV{TZ} = 'UTC';
+  my $sd = $stub->child('mnt/data/.easynas-snapshots/work');
+  $sd->child($_)->make_path for '@GMT-2026.12.16-08.00.00', '@GMT-2026.12.15-08.00.00';
+  put_file($sd->child('.manual'), "\@GMT-2026.12.15-08.00.00\n");
+  $t->get_ok('/folders?action=foldermenu&fs=data&vol=work');
+  is_deeply $t->tx->res->dom->find('#snap-list tbody td:first-child')->map(sub { $_->all_text =~ s/\s+/ /gr =~ s/^ | $//gr })->to_array,
+    ['2026-12-16 08:00', '2026-12-15 08:00 by hand'], 'each, newest first, and which was taken by hand';
+  $t->element_exists("#snap-list button[value=$_][data-ask]", "$_: asks first") for qw(snaprollback snapcopy snapdelete);
+  my @this = (fs => 'data', vol => 'work', snapshot => '@GMT-2026.12.16-08.00.00');
+  $post->(@this, action => 'snaptake')->text_like('.alert-success', qr{Snapshot of data/work taken})->element_exists('#snapshots', '...on its page');
+  is_deeply [$did->('')], ['snap take data work'], 'one now';
+  $post->(@this, action => 'snaprollback')->text_like('.alert-success', qr{data/work is back to how it was on 2026-12-16 08:00});
+  is_deeply [$did->('snap')], ['snap rollback data work @GMT-2026.12.16-08.00.00'], 'back to one';
+  $post->(@this, action => 'snapcopy')->text_like('.alert-success', qr{now the folder data/work-20261216-0800\. It isn't shared yet});
+  is_deeply [$did->('')], ['snap copy data work @GMT-2026.12.16-08.00.00 work-20261216-0800'], 'a copy of one';
+  $post->(@this, action => 'snapdelete')->text_like('.alert-success', qr/snapshot is deleted/);
+  is_deeply [$did->('')], ['snap delete data work @GMT-2026.12.16-08.00.00'], 'one deleted';
+  for my $bad ({ snapshot => '../../etc' }, { vol => '../x' }, { fs => 'ROOT' }, { vol => 'nosuch' }) {
+    $post->(@this, action => 'snapdelete', %$bad)->element_exists('.alert-danger');
+    is_deeply [$did->('')], [], "@{[ %$bad ]}: refused";
+  }
+  $t->get_ok('/folders?action=snapdelete&fs=data&vol=work&snapshot=@GMT-2026.12.16-08.00.00');
+  is_deeply [$did->('')], [], 'not by a GET';
+}
+
+# ---- an owner and permissions instead
+$stub->child('mnt/data/old')->make_path;
+chmod 0750, $stub->child('mnt/data/old')->to_string;
+$easynas::ACL{'data/old'} = "mode\nuser zoe rw\ngroup staff ro\n";
+my $owned = sub { my $d = $t->tx->res->dom; [(map { my $o = $d->at("#owner-form select[name=$_] option[selected]"); $o ? $o->text : '' } qw(user group)),
+                                             (map { my $r = $d->at("#owner-form input[name=$_][checked]"); $r ? $r->attr('value') : '' } qw(user_perm group_perm others_perm))] };
+($OWNER, $GROUP) = ('zoe', 'staff');
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old');
+is_deeply $owned->(), ['zoe', 'staff', 'read&write', 'read', 'deny'], 'as they are';
+is $t->tx->res->dom->at('#owner-form')->attr('data-ask'), '', '...nothing to ask: there is no list to lose';
+is_deeply $t->tx->res->dom->find('#owner-form select[name=user] option')->map('text')->to_array, [qw(alice dave zoe root)], 'the users, then root: not an account that is gone';
+($OWNER, $GROUP) = ();
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old');
+is_deeply [@{ $owned->() }[0, 1]], ['root', 'root'], 'a deleted user\'s: root, not the first on the list';
+my %o = (action => 'owner', fs => 'data', vol => 'old', user => 'alice', group => 'staff', user_perm => 'read&write', group_perm => 'read&write', others_perm => 'deny');
+$before = () = $easynas::FILE{'/smb.conf'} =~ /inherit acls/g;
+$easynas::ACL{'data/old'} = "mode\nuser alice rw\ngroup staff rw\n";
+$post->(%o)->text_like('.alert-success', qr/owner and permissions are saved/);
+is_deeply [$did->('vol')], ['vol owner data old alice staff 770'], 'set';
+is_deeply [map { [@$_{qw(name browsable readonly listed)}] } EasyNAS::Controller::Samba::shares_of('data/old')], [map { [$_, 'no', 'yes', 0] } qw(oldname second)],
+  '...and its shares written again: they no longer follow a list';
+for my $bad ({ user => 'nobody-here' }, { user => 'lost' }, { group => 'no-such' }, { user => '' }, { group_perm => 'all' }, { others_perm => '' }, { fs => 'ROOT' }, { vol => 'nosuch' }) {
+  $post->(%o, %$bad)->element_exists('.alert-danger');
+  is_deeply [$did->('')], [], "@{[ %$bad ]}: refused";
+}
+$easynas::ACL{'data/old'} = "list\nuser alice rw\n";
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old');
+is_deeply [@{ $owned->() }[2 .. 4]], ['read&write', 'deny', 'deny'], 'with a list: nobody else is let in unless it is chosen';
+like $t->tx->res->dom->at('#owner-form')->attr('data-ask'), qr/list of who can open the folder is lost/, '...and it asks';
+$t->get_ok('/folders?action=newmenu')->element_exists_not("#$_", "a new one: no $_") for qw(snapshots advanced);
 
 # ---- add-ons that are not installed
 {

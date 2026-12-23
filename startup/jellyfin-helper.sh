@@ -84,13 +84,22 @@ safe_dir() {
 # Where Jellyfin is kept. Exit code 3, so that the page can say what to do.
 home_ok() {
     safe_dir "$MNT/${1%%/*}" && safe_dir "$MNT/$1" && return 0
-    log "the volume $1 must belong to root and not be writable by others (Volumes page: owner root, mode 755)"
+    log "the volume $1 must belong to root and not be writable by others (Shared folders page: Only administrators)"
     echo "the volume must belong to root and not be writable by others" >&2
     exit 3
 }
 # A volume to play from: a real directory, in a filesystem only root can
 # change (so that no one can swap it for a link).
 media_ok() { safe_dir "$MNT/${1%%/*}" && [ -d "$MNT/$1" ] && [ ! -L "$MNT/$1" ]; }
+
+# The group to read one with: its own, or "users" when its access list (the
+# Shared folders page) lets all of them in; none when neither does.
+media_group() {
+    g=$(stat -c %g "$MNT/$1")
+    [ "$g" = 0 ] || { echo "$g"; return; }
+    g=$(getent group users | cut -d: -f3)
+    [ -n "$g" ] && getfacl -n -p -c -E -- "$MNT/$1" 2>/dev/null | grep -q "^group:$g:r.x" && echo "$g"
+}
 
 setting()  { sed -n "s/^$1=//p" "$CONF" 2>/dev/null; }
 volume()   { v=$(setting volume | head -n 1); [ -n "$v" ] && good_vol "$v" && echo "$v"; }
@@ -304,8 +313,8 @@ run)
         # would make Jellyfin forget what was in it.
         media_ok "$m" || { log "no volume $m to read from; starting without it"; continue; }
         set -- "$@" --volume "$MNT/$m:/media/$m:ro"
-        g=$(stat -c %g "$MNT/$m")
-        [ "$g" = 0 ] || set -- "$@" --group-add "$g"
+        g=$(media_group "$m")
+        [ -z "$g" ] || set -- "$@" --group-add "$g"
     done
     # A graphics chip that can convert video.
     for r in "$DRI"/renderD*; do

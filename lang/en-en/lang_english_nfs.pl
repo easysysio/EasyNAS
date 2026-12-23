@@ -21,13 +21,13 @@
 $TEXT{'nfs'} = "NFS";
 $TEXT{'nfs_on_off'} = "ON/OFF";
 $TEXT{'nfs_settings'} = "Settings";
-$TEXT{'nfs_shared_vol'} = "Shared Volume";
-$TEXT{'nfs_vol_name'} = "Volume Name";
+$TEXT{'nfs_shared_vol'} = "Shared folders";
+$TEXT{'nfs_vol_name'} = "Folder Name";
 $TEXT{'nfs_path'} = "Path";
 $TEXT{'nfs_actions'}= "Actions";
 $TEXT{'nfs_add_nfs'} = "Add NFS Share";
 $TEXT{'nfs_delete'} = "Delete";
-$TEXT{'nfs_vol'} = "Volume";
+$TEXT{'nfs_vol'} = "Folder";
 $TEXT{'nfs_perm'} = "Permission";
 $TEXT{'nfs_readonly'} = "Read Only";
 $TEXT{'nfs_read_write'} = "Read & Write";
@@ -36,11 +36,11 @@ $TEXT{'nfs_reset'} = "Reset";
 $TEXT{'nfs_not_installed'} = "NFS not installed";
 $TEXT{'nfs_exists'} = "NFS share name allready exists";
 $TEXT{'nfs_help'} = "
-The NFS service allows you to share volumes with Unix based systems.<br><br>
+The NFS service allows you to share folders with Unix based systems.<br><br>
 ON / OFF:  start or stop the NFS service<br>
-Shared Volumes: view and delete the volumes that have NFS share";
-$TEXT{'nfs_bad_input'} = "Select a volume and an access mode.";
+Shared Folders: view and delete the folders that have NFS share";
+$TEXT{'nfs_bad_input'} = "Select a folder and an access mode.";
 $TEXT{'nfs_failed'} = "The NFS export could not be saved.";
 
 $TEXT{'nfs_owner_group'} = "Owner";
-$TEXT{'nfs_owner_note'} = "Ownership and permissions come from the volume (set in Volume settings); the export serves the directory as-is.";
+$TEXT{'nfs_owner_note'} = "NFS goes by the folder's own permissions, set on the Shared folders page.";

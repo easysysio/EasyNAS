@@ -57,7 +57,7 @@ sub view ($self) {
   }
   else {
    $result="fail";
-   $msg=$TEXT{'tftp_no_vol'} || "Select a volume.";
+   $msg=$TEXT{'tftp_no_vol'} || "Select a folder.";
   }
  }
 

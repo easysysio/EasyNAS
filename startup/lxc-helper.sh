@@ -46,7 +46,7 @@
 #       writable by anyone else: whoever can replace <volume>/lxc decides
 #       which containers root starts, and a container's config can run
 #       commands as root. Checked here, and again before every start and
-#       create (Volumes page: owner root, mode 755).
+#       create (Shared folders page: Only administrators).
 #   lxc-helper.sh attach <name>
 #       A root shell in a running container, on the caller's terminal: the
 #       web terminal (lxc.pm) runs it on a pseudo-terminal it relays to the
@@ -94,7 +94,7 @@ storage_ok() {
 }
 # Exit code 3, so that the page can say what to do about it.
 storage_die() {
-    log "the containers' volume must belong to root and not be writable by others (Volumes page: owner root, mode 755); the one that isn't: $unsafe ($(stat -c 'owner %U, mode %a' "$unsafe" 2>/dev/null || echo missing))"
+    log "the containers' volume must belong to root and not be writable by others (Shared folders page: Only administrators); the one that isn't: $unsafe ($(stat -c 'owner %U, mode %a' "$unsafe" 2>/dev/null || echo missing))"
     echo "the containers' volume must belong to root and not be writable by others" >&2
     exit 3
 }

@@ -111,7 +111,7 @@ sub helper (@args) {
   return $rc == 0 ? 1 : 0;
 }
 
-# A volume ("pool/vol") from the Volumes page, as the path lxc-helper.sh
+# A volume ("pool/vol") from the list, as the path lxc-helper.sh
 # takes; undef for anything else.
 sub volume_path ($vol) {
   return undef unless defined $vol && $vol =~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$} && $vol !~ /\.\./;
@@ -131,7 +131,7 @@ sub view ($self) {
   # Why the helper refused: the volume's owner, or the reason given.
   my $why = sub ($key, $default) {
     return $T->($key, $default) unless $UNSAFE;
-    return $T->('lxc_volume_unsafe', "The containers' volume must belong to root, and nobody else may write to it. On the Volumes page, open the volume's settings and set the owner to root, and the group and others to read only. Shares on that volume become read only, so a volume just for containers is best.");
+    return $T->('lxc_volume_unsafe', "Only administrators may write in the containers' folder. On the Shared folders page, open it and choose Only administrators. It is not shared then, so a folder just for containers is best.");
   };
 
   ##### start / stop #####
@@ -184,7 +184,7 @@ sub view ($self) {
     } elsif (!defined $rel || !grep { $_ eq $rel } @{$img{$dist // ''} // []}) {
       $result = "fail"; $msg = $T->('lxc_bad_image', 'Pick an image from the list.');
     } elsif (!defined $new_storage) {
-      $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a volume.');
+      $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a folder.');
     } elsif ($new_storage ne "" && !helper("storage", $new_storage)) {
       $result = "fail";
       $msg = $why->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
@@ -202,7 +202,7 @@ sub view ($self) {
   if ($post && $action eq "setstorage") {
     my $target = volume_path($self->param('vol'));
     if (!defined $target) {
-      $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a volume.');
+      $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a folder.');
     } elsif (helper("storage", $target)) {
       write_log("lxc","INFO","Container storage set to $target");
       $result = "success"; $msg = $T->('lxc_storage_saved', 'Container storage changed.');

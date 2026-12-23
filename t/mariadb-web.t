@@ -76,7 +76,7 @@ is_deeply \@easynas::SERVICE, [], 'turning it on without a volume: not started';
 # ---- the system disk, or what is no filesystem's name, can't be asked for
 for my $bad (qw(ROOT BOOT ROOT/x BOOT/x -x a/b/c a/.. a/.x ../a /a a/), 'a b', 'a/b c', '') {
   reset_calls();
-  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => $bad })->content_like(qr/Please choose a file system or a volume/);
+  $t->post_ok('/mariadb' => form => { action => 'setstorage', to => $bad })->content_like(qr/Please choose a file system or a folder/);
   is_deeply \@SYS, [], "setstorage \"$bad\": the script is not run";
 }
 
@@ -105,7 +105,7 @@ for my $case ([3, qr{The file system two must belong to root.*chown root:root /m
 {
   local $RC = 5;
   $t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool/data' })
-    ->content_like(qr{The volume pool/data must belong to root.*chown root:root /mnt/pool/data; chmod 755 /mnt/pool/data}s, 'refused, a volume others can change: says so');
+    ->content_like(qr{The folder pool/data must belong to root.*choose Only administrators}s, 'refused, a volume others can change: says so');
 }
 
 # ---- on a volume, running
@@ -131,7 +131,7 @@ is_deeply \@easynas::QUERY, ['databases'], 'the list is a query (its output only
   local $FSTAB = "/mnt/pool/mariadb/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n";
   $t->get_ok('/mariadb')->element_exists_not('form#mariadb-storage', 'nowhere else to go: no form')
     ->text_like('#mariadb-nowhere', qr/nowhere else to move them/, '...and it says so')
-    ->element_exists('#mariadb-nowhere a[href="/volume"]', '...with a way to make a volume')
+    ->element_exists('#mariadb-nowhere a[href="/folders"]', '...with a way to make a volume')
     ->element_exists('#mariadb-nowhere a[href="/filesystem"]', '...or a filesystem');
   # with another volume there, it is offered
   $easynas::VOL{'pool/data'} = [256, 'data', 'pool', '1G'];

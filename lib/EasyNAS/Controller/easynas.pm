@@ -930,7 +930,7 @@ sub get_lang_text
 ######### folder_access ######
 # Who may open the volume $fs/$vol, as the root helper reads it (vol access):
 # { list => 1 when it has an access list (the Shared folders page), else 0:
-#           an owner, a group and permissions (the Volumes page),
+#           an owner, a group and permissions,
 #   who  => [['user'|'group', name, 'rw'|'ro'|'no'], ...],
 #   others => 'rw'|'ro'|'' (anyone at all) }; undef when it can't be read.
 sub folder_access

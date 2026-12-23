@@ -106,6 +106,13 @@ sub startup ($self) {
   # The Firmware page is gone -- the Add-ons page updates EasyNAS and its
   # add-ons -- so an old bookmark lands there.
   $admin->get('/firmware' => sub ($c) { $c->redirect_to('/addons') });
+  # So is the Volumes page: every volume is on Shared folders.
+  $admin->get('/volume' => sub ($c) {
+    my ($fs, $vol) = map { $c->param($_) // '' } qw(fs vol);
+    my $new = ($c->param('action') // '') eq 'createvolmenu';
+    $c->redirect_to($c->url_for('/folders')->query($fs ne '' && $vol ne '' ? [action => 'foldermenu', fs => $fs, vol => $vol]
+                                                   : $new ? [action => 'newmenu'] : []));
+  });
   $admin->post('/home')->to('dashboard#save');
   $admin->post('/notice')->to('notice#agree');
   $admin->post('/notifications')->to('notifications#clear');

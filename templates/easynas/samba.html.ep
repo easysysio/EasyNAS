@@ -47,7 +47,7 @@
 % }
  </tbody>
 </table>
-<p class="text-muted"><small><%= ($TEXT->{'samba_owner_note'} || 'Access follows the volume\'s owner group -- change it in Volume settings, then re-save the share.') %></small></p>
+<p class="text-muted"><small><%= ($TEXT->{'samba_owner_note'} || "Who can open a share is set for its folder, on the Shared folders page.") %></small></p>
 <a href="?action=createmenu">[<%= ($TEXT->{'samba_add_smb'}) %>]</a>
 </div><!-- end of #tab2 -->
  </div><!-- end of .tab_container -->

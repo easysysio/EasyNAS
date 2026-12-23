@@ -21,7 +21,7 @@
 % }
           </select>
          </div>
-         <p class="text-muted"><small><%= ($TEXT->{'samba_owner_note'} || 'Access follows the volume\'s owner group (set in Volume settings): a group-owned volume becomes a group-restricted share.') %></small></p>
+         <p class="text-muted"><small><%= ($TEXT->{'samba_owner_note'} || "Who can open a share is set for its folder, on the Shared folders page.") %></small></p>
          <div class="checkbox">
           <label><input type="checkbox" name="browsable" value="yes" <%= ($sbrowsable eq 'yes') ? 'checked' : '' %>> <%= ($TEXT->{'samba_browsable'}) %></label>
          </div>

@@ -1692,12 +1692,12 @@ sub addons_cmd {
 # snap due
 #   A volume's snapshots are read-only, in <fs>/.easynas-snapshots/<volume>
 #   (root's, 0755): outside the volume, so no one who can write in it can
-#   move or swap them, and the Volumes page leaves out names starting with a
+#   move or swap them, and the Shared folders page leaves out names starting with a
 #   dot. Each is named @GMT-<UTC time>, as Samba's shadow_copy2 shows them to
 #   Windows as Previous Versions. Its files keep their owners and modes: a
 #   user sees in them what they could see in the volume at the time.
 #   The schedule, /etc/easynas/snapshots/<fs>/<volume> (hourly=, daily=,
-#   weekly=: how many of each to keep; the Volumes page reads it), is made by
+#   weekly=: how many of each to keep; volume.pm reads it), is made by
 #   "snap set" (all 0: no schedule). easynas-snapshot.timer runs "snap due"
 #   every hour: a volume gets a snapshot when this hour (local time) has none
 #   and it keeps hourly ones, or this day or week has none and it keeps daily
@@ -2300,7 +2300,7 @@ sub reset_cmd {
   # check found stays: it is about the data, which stays too.
   unlink glob("$PREFIX/etc/easynas/checks/*.every");
   # The volumes' snapshot schedules: none. Their snapshots stay, as the
-  # volumes do; the Volumes page can delete them.
+  # volumes do; the Shared folders page can delete them.
   unlink grep { -f $_ && !-l $_ } glob("$PREFIX/etc/easynas/snapshots/*/*");
   $try->('first-boot setup', bin('firstboot'));
   # Cloud Backup's accounts (their tokens) and backups; the copies in the

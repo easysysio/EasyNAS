@@ -25,5 +25,5 @@ $TEXT{'ftp_not_installed'} = "PureFTPD not installed";
 $TEXT{'ftp_on_off'} = "ON / OFF";
 $TEXT{'ftp_settings'} = "Settings";
 $TEXT{'ftp_help'} = "
-The FTP service allows you to download and upload files from volumes.<br><br>
+The FTP service allows you to download and upload files from folders.<br><br>
 ON / OFF:  start or stop the FTP service";

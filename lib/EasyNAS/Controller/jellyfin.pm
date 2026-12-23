@@ -39,9 +39,14 @@ sub status {
 
 ##### readable #####
 # Whether Jellyfin can read the volume: it has the rights of the volume's
-# group, and of everyone (startup/jellyfin-helper.sh, "run").
+# group, and of everyone; with an access list (the Shared folders page) those
+# of "users", every user of the NAS (startup/jellyfin-helper.sh, "run").
 sub readable {
  my ($vol)=@_;
+ my $access=folder_access(split m{/}, $vol, 2);
+ if ($access && $access->{list}) {
+  return (grep { $_->[0] eq 'group' && $_->[1] eq get_group_default() && $_->[2] ne 'no' } @{$access->{who}}) ? 1 : 0;
+ }
  my @st=stat(get_mount_dir()."/$vol") or return 0;
  my ($mode,$gid)=@st[2,5];
  return 1 if ($mode & 0005) == 0005;

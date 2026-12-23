@@ -37,7 +37,7 @@ sub add_export ($self) {
   my $path=get_mount_dir()."/$vol";
   if ($vol !~ m{^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$} || $vol =~ /\.\./ || $per !~ /^(?:rw|ro)$/) {
    $result="fail";
-   $msg=$TEXT{'nfs_bad_input'} || "Pick a volume from the list.";
+   $msg=$TEXT{'nfs_bad_input'} || "Pick a folder from the list.";
   }
   elsif (exported($vol)) {
    $result="fail";

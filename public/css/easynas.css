@@ -337,6 +337,19 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
 #people td { vertical-align: middle; }
 #people select { min-width: 150px; }
 .folder-limit label { margin-right: 8px; }
+.folder-keep { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 20px; margin-top: 12px; }
+.folder-more { max-width: 820px; margin: 0 0 24px; }
+#folder-delete { margin-top: 24px; }
+details.folder-more > summary { display: list-item; margin-bottom: 10px; color: var(--ink); font-size: 18px; font-weight: 600; cursor: pointer; }
+.folder-perm { max-width: 520px; }
+.folder-perm td, .folder-perm thead th { text-align: center; }
+.snap-do { text-align: right; }
+.snap-do .btn { margin: 2px 0 2px 4px; }
+@media (max-width: 767px) {
+  #snap-list tr, #snap-list td { display: block; }
+  #snap-list td.snap-do { padding-top: 0; border-top: 0; text-align: left; white-space: normal; }
+  .snap-do .btn { margin: 2px 4px 2px 0; }
+}
 .connect { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
 .connect dd { margin: 0; overflow-wrap: anywhere; }
 

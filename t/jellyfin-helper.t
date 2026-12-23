@@ -183,6 +183,24 @@ unlike $line, qr/ --(?:privileged|device|cap-add|pid|ipc)\b/, 'nothing more';
 my $g = (stat "$d/mnt/pool/films")[5];
 like $line, qr/ --group-add $g /, 'with the rights of the volumes\' group' if $g;
 
+# A folder of root's group with an access list: with the rights of "users" when
+# the list lets all of them in.
+{
+  my ($stat) = grep { -x } map { "$_/stat" } split /:/, $ENV{PATH};
+  put("$d/bin/stat", "#!/bin/sh\ncase \"\$*\" in '-c %g $d/mnt/pool/'*) echo 0 ;; *) exec $stat \"\$@\" ;; esac\n");
+  put("$d/bin/getent", "#!/bin/sh\n[ \"\$*\" = 'group users' ] && echo users:x:4321:\n");
+  put("$d/bin/getfacl", "#!/bin/sh\nfor f; do :; done\necho group::---\ncase \"\$f\" in */films) echo group:4321:r-x ;; */music) echo group:43210:r-x; echo user:4321:rwx ;; esac\n");
+  chmod 0755, map { "$d/bin/$_" } qw(stat getent getfacl);
+  ($rc, $calls) = run('run');
+  is $rc, 0, 'run, with access lists';
+  is_deeply [$calls =~ / --group-add (\S+)/g], [4321], 'the group of all users, once: for the one that lets them in';
+  put("$d/bin/getfacl", "#!/bin/sh\nexit 1\n");
+  ($rc, $calls) = run('run');
+  is $rc, 0, 'a list that cannot be read: started all the same';
+  unlike $calls, qr/ --group-add /, '...with no group more';
+  unlink map { "$d/bin/$_" } qw(stat getent getfacl);
+}
+
 put("$d/dri/renderD128", '');
 ($rc, $calls) = run('run');
 like $calls, qr{ --device \Q$d\E/dri --group-add \d+ }, 'a graphics chip is passed on';

@@ -85,7 +85,7 @@ sub view ($self) {
     if ($err =~ /tgtd is not running/) {
      $msg=$TEXT{'iscsi_service_off'};
     } elsif ($err =~ m{the volume ([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+) must belong to root}) {
-     $msg=sprintf($TEXT{'iscsi_volume_unsafe'}, $1, "$mnt/$1", "$mnt/$1");
+     $msg=sprintf($TEXT{'iscsi_volume_unsafe'}, $1);
     } elsif ($err =~ m{the file system ([A-Za-z0-9_-]+) must belong to root}) {
      $msg=sprintf($TEXT{'iscsi_fs_unsafe'}, $1, "$mnt/$1", "$mnt/$1");
     } elsif ($err =~ m{the file system ([A-Za-z0-9_-]+) is not mounted}) {

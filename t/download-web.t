@@ -69,11 +69,11 @@ is $methods->(), '', 'not signed in: aria2 is not asked';
 # ---- off
 %easynas::VOL = map { ("pool/$_" => [1]) } qw(dl films);
 $HELP_OUT = "volume=\nmax_active=3\ndown_limit=0\nup_limit=0\nseed_ratio=1.0\nbt_port=6881\nwritable=no\n";
-$t->get_ok('/download')->status_is(200)->element_exists('#dl-off', 'off: says so')->text_like('#dl-off', qr/Pick the volume/, '...and what to do first')
+$t->get_ok('/download')->status_is(200)->element_exists('#dl-off', 'off: says so')->text_like('#dl-off', qr/Pick the folder/, '...and what to do first')
   ->element_exists_not('textarea[name=links]', '...no form to add')->element_exists('a[data-post][href="?action=downloadon"]', 'the switch');
 is $methods->(), '', '...and aria2 is not asked';
 is_deeply $t->tx->res->dom->find('select[name=volume] option')->map(attr => 'value')->to_array, ['', 'pool/dl', 'pool/films'], 'the volumes to pick from';
-$t->post_ok('/download' => form => { action => 'downloadon' })->status_is(200)->content_like(qr/Pick the volume to download to first/);
+$t->post_ok('/download' => form => { action => 'downloadon' })->status_is(200)->content_like(qr/Pick the folder to download to first/);
 is_deeply \@easynas::CTL, [], '...not started without a volume';
 
 $HELP_OUT = $STATUS;
@@ -110,7 +110,7 @@ $t->post_ok('/download' => form => { action => 'setsettings', volume => 'pool/x'
 $HELP_RC = 0;
 @HELP = ();
 $HELP_OUT = $STATUS =~ s/writable=yes/writable=no/r;
-$t->get_ok('/download')->content_like(qr/cannot write in this volume now/, 'a volume it cannot write in: says so');
+$t->get_ok('/download')->content_like(qr/cannot write in this folder now/, 'a volume it cannot write in: says so');
 $HELP_OUT = $STATUS;
 
 # ---- on: the list
