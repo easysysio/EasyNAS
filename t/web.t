@@ -452,9 +452,14 @@ my $L = 'EasyNAS::Controller::Login';
      ->content_like(qr/Wrong user name or password/, 'an administrator still needs the right password');
   $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'pw' })
-     ->content_like(qr/Wrong user name or password/,
-                    'not an administrator, and no add-on open to NAS users: no sign-in');
+     ->content_like(qr/File Manager is not installed/,
+                    'not an administrator, and no add-on open to NAS users: no sign-in, and why')
+     ->content_unlike(qr/Wrong user name/);
   $tl->get_ok('/whoami')->json_is('/role' => undef);
+  ok((grep { $_->[2] =~ /^NAS user bob could not sign in: File Manager/ } @easynas::LOG), '...logged');
+  $tl->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'nope' })
+     ->content_like(qr/Wrong user name or password/, '...said only to who knows the password')
+     ->content_unlike(qr/File Manager/);
 }
 
 # ===================== Users page =====================

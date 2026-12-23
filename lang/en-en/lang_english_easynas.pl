@@ -1094,6 +1094,7 @@ $TEXT{'fs_bad_raid'} = "Invalid RAID level.";
 $TEXT{'fs_bad_disk'} = "Invalid disk.";
 $TEXT{'fs_unmounted_ok'} = "File system unmounted";
 $TEXT{'login_bad'} = "Wrong user name or password";
+$TEXT{'login_no_page'} = "Your name and password are right, but there is nothing for you to open here yet: File Manager is not installed. Ask the administrator to install it.";
 $TEXT{'login_no_admin'} = "The administrator account is not set up yet. Finish the first-boot setup on the console.";
 
 #### Cloud Backup (2.2.0) ####

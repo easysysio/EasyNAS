@@ -111,6 +111,14 @@ sub login ($self) {
       $self->redirect_to(user_home());
     }
   }
+  # The right password, but no page here is open to NAS users (File Manager is
+  # not installed): that, rather than "wrong password".
+  elsif ( ($user ne $auth_user) && nas_user_ok($user, $pass) ) {
+    $result="failed";
+    $msg=$TEXT{'login_no_page'} // "Your name and password are right, but there is nothing for you to open here yet: File Manager is not installed. Ask the administrator to install it.";
+    clear_failures($ip);
+    write_log("login","WARNING","NAS user $user could not sign in: File Manager, the page NAS users have, is not installed");
+  }
   else {
     $result="failed";
     $msg=$TEXT{'login_bad'} // "Wrong user name or password";
