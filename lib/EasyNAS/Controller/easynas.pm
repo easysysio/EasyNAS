@@ -905,27 +905,25 @@ sub get_lang_text
 }
 
 ######### get_menu ###########
-# The menu at the bottom of every page: a few entries, each with the pages
-# behind it (the first is where the entry leads, all are tabs on top of the
-# page). An add-on's page goes by its program, else by its <type>; one of a
-# type nobody knows goes under Apps, so every page can be reached.
-my @menu_groups = (['storage',  'fa-hard-drive'],    ['folders', 'fa-folder'],
-                   ['accounts', 'fa-users'],         ['safety',  'fa-shield-halved'],
-                   ['apps',     'fa-table-cells-large'], ['setup', 'fa-sliders']);
-my %menu_program = (volume => 'folders', cloudbackup => 'safety', addons => 'apps',
-                    files  => 'apps',    rsyncd      => 'apps',   iscsi  => 'apps');
-my %menu_type    = (storage => 'storage', sharing => 'folders', realm => 'accounts', system => 'setup');
+# The menu at the bottom of every page: the groups, each with its pages. A page
+# is in the group its add-on names (<type>), so installing one adds it there,
+# and a group with nothing installed is not in the menu. A <type> nobody knows
+# goes under Services, so every page can be reached.
+my @menu_groups = ([storage    => 'fa-hard-drive'], [sharing  => 'fa-folder'],
+                   [realm      => 'fa-users'],      [multimedia => 'fa-film'],
+                   [services   => 'fa-cubes'],      [system   => 'fa-sliders']);
 # Which pages come first; the others follow by name.
-my @menu_first   = qw(filesystem disk volume samba nfs users groups directory addons files settings network);
+my @menu_first   = qw(filesystem volume disk files samba nfs users groups directory settings addons network);
 
 sub get_menu
 {
  my %addons = get_addons();
  my %rank   = map { $menu_first[$_] => $_ } 0 .. $#menu_first;
+ my %known  = map { $_->[0] => 1 } @menu_groups;
  my %pages;
  foreach my $a (values %addons) {
   next if $a->{type} eq '' || $a->{program} eq '' || $a->{enable} eq 'false';
-  my $group = $menu_program{$a->{program}} || $menu_type{$a->{type}} || 'apps';
+  my $group = $known{$a->{type}} ? $a->{type} : 'services';
   push @{ $pages{$group} }, { name => $a->{description}, icon => $a->{icon}, program => $a->{program} };
  }
  return map {

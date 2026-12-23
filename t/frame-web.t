@@ -54,24 +54,32 @@ my $t = Test::Mojo->new;
 
 # ---- the menu: what it holds
 my @menu = easynas::get_menu();
-is_deeply [map { $_->{id} } @menu], [qw(storage folders accounts safety apps setup)], 'the entries, in order (Home is the layout\'s)';
+is_deeply [map { $_->{id} } @menu], [qw(storage sharing realm multimedia services system)], 'the groups, in order (Home is the layout\'s)';
 my %in;
 for my $g (@menu) { push @{ $in{$_->{program}} }, $g->{id} for @{ $g->{pages} } }
 my @lost = grep { !$in{$_->{program}} } grep { $_->{type} ne '' && $_->{enable} ne 'false' } values %all;
 is "@{[map { $_->{name} } @lost]}", '', 'no page is left out';
 is "@{[grep { @{ $in{$_} } > 1 } sort keys %in]}", '', '...nor there twice';
-is $in{other}[0], 'apps', 'an add-on of a kind nobody knows: under Apps';
+is $in{other}[0], 'services', 'an add-on of a kind nobody knows: under Services';
+is_deeply [grep { $in{$_->{program}} && $_->{type} ne 'gadgets' && $in{$_->{program}}[0] ne $_->{type} } values %all], [], 'every other: in the group it names itself';
+is_deeply [sort grep { $in{$_}[0] eq 'services' } keys %in], [qw(lxc mariadb other phpmyadmin radius)], '...LXC and MariaDB under Services';
 ok !$in{off}, 'one that is turned off: not there';
 my %first = map { $_->{id} => $_->{pages}[0]{program} } @menu;
-is_deeply \%first, { storage => 'filesystem', folders => 'volume', accounts => 'users', safety => 'cloudbackup', apps => 'addons', setup => 'settings' }, 'where each entry leads';
+is_deeply \%first, { storage => 'filesystem', sharing => 'files', realm => 'users', multimedia => 'dlna', services => 'mariadb', system => 'settings' }, 'what each shows first';
 
 # ---- Home
 $t->get_ok('/')->status_is(200)
   ->text_is('#dock a[aria-current=page] span', 'Home', 'Home: marked in the menu')
   ->element_exists('main.home', '...and in no window')
   ->element_exists_not('#window-close')->element_exists_not('#pages');
-is $t->tx->res->dom->find('#dock a')->size, 7, 'seven entries';
-is $t->tx->res->dom->find('#dock a span')->map('text')->join(' '), 'Home Storage Folders Users Backup Apps Settings', '...by name';
+is $t->tx->res->dom->find('#dock > a, #dock > button')->size, 7, 'seven entries';
+is $t->tx->res->dom->find('#dock > a > span, #dock > button > span')->map('text')->join(' '), 'Home Storage Sharing Users Media Services Settings', '...by name';
+for my $g (@menu) {
+  my $b = $t->tx->res->dom->at('#dock-' . $g->{id} . '[aria-expanded=false]');
+  my $box = $t->tx->res->dom->at('#' . $b->attr('aria-controls') . '[hidden]');
+  is $box->find('a')->map(attr => 'href')->join(' '), join(' ', map { "/$_->{program}" } @{ $g->{pages} }), "$g->{id}: closed, with all that is in it";
+  is scalar(grep { !/\S/ } @{ $box->find('a')->map('all_text')->to_array }), 0, '...by name';
+}
 
 # ---- every page
 my %names = easynas::get_lang_text('easynas');
@@ -79,7 +87,8 @@ for my $g (@menu) {
   for my $p (@{ $g->{pages} }) {
     $t->get_ok("/$p->{program}")->status_is(200);
     my $dom = $t->tx->res->dom;
-    is $dom->find('#dock a[aria-current=page]')->map(attr => 'id')->join(' '), "dock-$g->{id}", "$p->{program}: its entry is marked";
+    is $dom->find('#dock > [aria-current]')->map(attr => 'id')->join(' '), "dock-$g->{id}", "$p->{program}: its entry is marked";
+    is $dom->find('#dock .group a[aria-current=page]')->map(attr => 'href')->join(' '), "/$p->{program}", '...and the page in it';
     if (@{ $g->{pages} } > 1) {
       is $dom->find('#pages a')->map(attr => 'href')->join(' '), join(' ', map { "/$_->{program}" } @{ $g->{pages} }), '...with a tab for each page of it';
       is $dom->find('#pages a[aria-current=page]')->map(attr => 'href')->join(' '), "/$p->{program}", '...its own marked';
@@ -93,7 +102,7 @@ for my $g (@menu) {
 }
 
 # ---- pages behind no entry
-$t->get_ok('/wizard')->element_exists_not('#dock a[aria-current]', 'the wizard: no entry marked')->element_exists('main.window')->element_exists_not('#pages');
+$t->get_ok('/wizard')->element_exists_not('#dock [aria-current]', 'the wizard: no entry marked')->element_exists('main.window')->element_exists_not('#pages');
 
 # ---- the search: hidden until something is typed, the wizard and the profile in it too
 $t->get_ok('/')->element_exists('#find-list[hidden]')->element_exists('#find-wizard a[href="/wizard"]')->element_exists('#find-profile a[href="/profile"]');
@@ -102,7 +111,7 @@ is $t->tx->res->dom->find('#find-list [role=option]')->size, 2 + keys %in, 'ever
 # ---- updates waiting
 $t->element_exists_not('#dock .badge', 'no updates: no number');
 $updates = 3;
-$t->get_ok('/addons')->text_is('#dock-apps .badge', '3', 'updates waiting: their number on Apps')->text_is('#pages .badge', '3', '...and on the Add-ons tab');
+$t->get_ok('/addons')->text_is('#dock-system .badge', '3', 'updates waiting: their number on Settings')->text_is('#group-system a[href="/addons"] .badge', '3', '...on Add-ons in it')->text_is('#pages .badge', '3', '...and on the Add-ons tab');
 
 # ---- the account
 $t->element_exists("#account a[href=\"$_\"]", "the account's menu: $_") for qw(/profile /wizard /addons /logout);
@@ -116,9 +125,15 @@ for my $u (@{ $dom->find('link[href]')->map(attr => 'href')->to_array }, @{ $dom
   $t->get_ok($u)->status_is(200) unless ref app->static->file(substr($u =~ s/\?.*//r, 1));
 }
 
-# ---- one with no add-ons for an entry: the entry isn't there
-unlink "$addons/cloudbackup.easynas";
+# ---- a group with nothing installed isn't in the menu
+unlink "$addons/$_.easynas" for qw(dlna download jellyfin);
 utime 1, 1, "$addons";
-is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage folders accounts apps setup)], 'no Cloud Backup: no Backup';
+is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage sharing realm services system)], 'nothing of Media installed: no Media';
+unlink "$addons/$_.easynas" for qw(lxc mariadb phpmyadmin radius other);
+utime 2, 2, "$addons";
+$t->get_ok('/')->element_exists_not('#dock-services', 'nothing of Services: no Services')->element_exists_not('#group-services')->element_exists('#dock-storage');
+$_->copy_to($addons) for Mojo::File->new("$root/addons/mariadb.easynas"), Mojo::File->new("$root/addons/lxc.easynas");
+utime 3, 3, "$addons";
+is $t->get_ok('/')->tx->res->dom->find('#group-services a')->map(attr => 'href')->join(' '), '/mariadb /lxc', 'those two installed: Services is back, with them';
 
 done_testing;

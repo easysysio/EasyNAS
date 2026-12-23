@@ -72,11 +72,19 @@ hr { border-color: var(--line); }
 
 .dock { position: fixed; left: 50%; bottom: 20px; z-index: 1030; transform: translateX(-50%); display: flex; gap: 4px; padding: 8px;
   max-width: calc(100vw - 16px); border: 1px solid var(--line2); border-radius: 20px; background: var(--card); box-shadow: var(--shadow); }
-.dock a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 76px; min-height: 60px;
-  padding: 8px 10px; border-radius: 14px; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; }
-.dock a .fa { font-size: 20px; }
-.dock a:hover, .dock a:focus { background: var(--soft); text-decoration: none; }
-.dock a[aria-current] { background: var(--accbg); color: var(--acc); }
+.dock > a, .dock > button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 76px; min-height: 60px;
+  padding: 8px 10px; border: 0; background: none; border-radius: 14px; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; }
+.dock > a .fa, .dock > button .fa { font-size: 20px; }
+.dock > a:hover, .dock > a:focus, .dock > button:hover, .dock > button:focus, .dock > button[aria-expanded=true] { background: var(--soft); text-decoration: none; }
+.dock > [aria-current] { background: var(--accbg); color: var(--acc); }
+/* What is in a group, above the menu when its entry is clicked */
+.group { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 12px;
+  width: max-content; max-width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 220px); overflow-y: auto; padding: 22px 20px;
+  border: 1px solid var(--line2); border-radius: 20px; background: var(--card); box-shadow: var(--shadow); }
+.group[hidden] { display: none; }
+.group .app > a { position: relative; }
+.group .app > a[aria-current] { color: var(--acc); }
+.group .badge { top: -4px; right: 12px; }
 .dock .badge { position: absolute; top: 4px; right: 14px; }
 .badge { background-color: var(--ok); color: #fff; }
 
@@ -287,7 +295,9 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
   .window .panel-body, .home .panel-body, .home .panel-heading { overflow-x: auto; }
   .dock { left: 0; right: 0; bottom: 0; transform: none; max-width: none; justify-content: space-between; gap: 0;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
-  .dock a { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px 2px; font-size: 11px; }
+  .group { left: 8px; right: 8px; bottom: calc(100% + 8px); transform: none; width: auto; max-width: none; padding: 18px 8px; gap: 16px 4px; }
+  .group .app { width: 84px; }
+  .dock > a, .dock > button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px 2px; font-size: 11px; }
   .dock .badge { right: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -51,3 +51,28 @@
     });
   });
 })();
+
+// The menu at the bottom: a click on a group shows what is in it, another
+// click, one elsewhere or Escape hides it again.
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    var dock = document.getElementById('dock');
+    if (!dock) return;
+    var groups = [].slice.call(dock.querySelectorAll('button[aria-controls]'));
+    function show(b, on) {
+      b.setAttribute('aria-expanded', on ? 'true' : 'false');
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+    }
+    function open() { return groups.filter(function (b) { return b.getAttribute('aria-expanded') === 'true'; })[0]; }
+    function only(b) { groups.forEach(function (g) { show(g, g === b); }); }
+    groups.forEach(function (b) { b.addEventListener('click', function () { only(open() === b ? null : b); }); });
+    document.addEventListener('click', function (e) { if (!dock.contains(e.target)) only(null); });
+    dock.addEventListener('focusout', function (e) { if (e.relatedTarget && !dock.contains(e.relatedTarget)) only(null); });
+    document.addEventListener('keydown', function (e) {
+      var b = open();
+      if (e.key === 'Escape' && b) { only(null); b.focus(); }
+    });
+    // Back in the browser shows the page as it was left: with nothing open.
+    window.addEventListener('pageshow', function () { only(null); });
+  });
+})();

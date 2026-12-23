@@ -15,7 +15,7 @@
  # Only surface the update banner to a signed-in admin (the login page uses
  # this layout too).
  my $update = $username ? update_progress() : { state => "" };
- # Pending EasyNAS package updates, for the badge on Apps.
+ # Pending EasyNAS package updates, for the badge on the Add-ons' group.
  my $addon_updates = $username ? get_update_count() : 0;
  # An administrator agrees once to the notice (no backup, no warranty)
  # before using the NAS: until then, a box over every page.
@@ -218,11 +218,21 @@
         <nav class="dock" id="dock" aria-label="<%= ($TEXT->{'menu_main'} || 'Main menu') %>">
             <a href="/"<%== $home ? ' aria-current="page"' : '' %>><i class="fa fa-house" aria-hidden="true"></i><span><%= ($TEXT->{'menu_home'} || 'Home') %></span></a>
 % for my $g (@menu) {
-            <a href="/<%= $g->{pages}[0]{program} %>" id="dock-<%= $g->{id} %>"<%== $group && $group->{id} eq $g->{id} ? ' aria-current="page"' : '' %>><i class="fa <%= $g->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"menu_$g->{id}"} // $g->{id} %></span>\
-% if ($g->{id} eq 'apps' && $addon_updates > 0) {
+%   my $news = $addon_updates > 0 && grep { $_->{program} eq 'addons' } @{ $g->{pages} };
+            <button type="button" id="dock-<%= $g->{id} %>" aria-expanded="false" aria-controls="group-<%= $g->{id} %>"<%== $group && $group->{id} eq $g->{id} ? ' aria-current="true"' : '' %>><i class="fa <%= $g->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"menu_$g->{id}"} // $g->{id} %></span>\
+%   if ($news) {
 <b class="badge"><%= $addon_updates %></b>\
-% }
-</a>
+%   }
+</button>
+            <div class="group" id="group-<%= $g->{id} %>" role="group" aria-labelledby="dock-<%= $g->{id} %>" hidden>
+%   for my $p (@{ $g->{pages} }) {
+                <div class="app"><a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><span class="app-icon app-<%= $g->{id} %> app-<%= $p->{program} %>" aria-hidden="true"><i class="fa <%= $p->{icon} %>"></i></span><%= $tab_name->($p) %>\
+%     if ($news && $p->{program} eq 'addons') {
+<b class="badge"><%= $addon_updates %></b>\
+%     }
+</a></div>
+%   }
+            </div>
 % }
         </nav>
 
