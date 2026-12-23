@@ -165,6 +165,10 @@ hr { border-color: var(--line); }
 .net-speeds { display: flex; flex-direction: column; justify-content: space-between; width: 66px; padding-right: 8px; font-size: 12px; line-height: 1; text-align: right; white-space: nowrap; color: var(--mut); }
 .net-axis { display: flex; justify-content: space-between; margin: 4px 0 0 66px; font-size: 12px; color: var(--mut); }
 .net-in-line { stroke: var(--acc); } .net-out-line { stroke: #c46f00; }
+/* A network card's status, beside its settings */
+.card-state { font-size: 16px; } .card-state #card-speed { color: var(--mut); font-size: 14px; }
+#card-dot { font-size: 11px; color: var(--mut); } #card-dot.card-up { color: #1e8e3e; }
+.card-facts { margin: 14px 0 8px; } .card-facts th { width: 40%; font-weight: 600; } .card-facts td { overflow-wrap: anywhere; }
 .net-in { color: var(--acc); } .net-out { color: #c46f00; }
 
 .home-apps { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 16px; margin-top: 28px; }

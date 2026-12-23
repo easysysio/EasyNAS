@@ -1,0 +1,32 @@
+%# How a network card is doing, beside its settings: the connection, its
+%# addresses and the traffic of the last 2 minutes. js/easynas-card.js fills
+%# what changes, every 3 seconds. Used by network_edit.
+% my $n = $networks->{$interface} // [];
+  <div class="panel panel-default" id="card-status" data-interface="<%= $interface %>" data-say="<%= $say_json %>">
+   <div class="panel-heading">
+    <label><%= $TEXT->{'network_status'} %></label>
+   </div>
+   <div class="panel-body">
+    <p class="card-state"><i class="fa fa-circle" id="card-dot" aria-hidden="true"></i> <b id="card-connected">&hellip;</b> <span id="card-speed"></span></p>
+    <div id="card-now"><%= $TEXT->{'home_net_waiting'} %></div>
+    <div id="card-graph"></div>
+    <table class="table card-facts">
+     <tbody>
+%if (($n->[11] // '') ne '') {
+      <tr><th><%= $TEXT->{'wifi_network'} %></th><td><%= $n->[11] %></td></tr>
+%}
+      <tr><th><%= $TEXT->{'network_ip'} %></th><td><%= ($n->[4] // '') ne '' ? $n->[4] : $TEXT->{'network_none'} %></td></tr>
+%if (($n->[6] // '') ne '') {
+      <tr><th><%= $TEXT->{'network_gateway'} %></th><td><%= $n->[6] %></td></tr>
+%}
+      <tr><th><%= $TEXT->{'network_mac'} %></th><td id="card-mac"></td></tr>
+      <tr><th><%= $TEXT->{'network_received'} %></th><td id="card-received"></td></tr>
+      <tr><th><%= $TEXT->{'network_sent'} %></th><td id="card-sent"></td></tr>
+      <tr><th><%= $TEXT->{'network_errors'} %></th><td id="card-errors"></td></tr>
+     </tbody>
+    </table>
+    <p class="text-muted"><small><%= $TEXT->{'network_since'} %></small></p>
+   </div>
+  </div>
+<script defer src="<%= easynas::asset_url($self, '/js/easynas-graph.js') %>"></script>
+<script defer src="<%= easynas::asset_url($self, '/js/easynas-card.js') %>"></script>

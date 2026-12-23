@@ -94,7 +94,7 @@ is_deeply [grep { my $n = $_; !grep { $_ eq $n } @can } qw(files cloudbackup dow
 is_deeply [grep { /\A(?:addons|samba|settings|users)\z/ } @can], [], '...apps only';
 my $say = decode_json(Mojo::Util::encode('UTF-8', $t->tx->res->dom->at('#home-say')->text));
 is_deeply [grep { !defined $say->{$_} || $say->{$_} eq '' } sort keys %$say], [], 'every text of the script is there';
-my $js = slurp("$root/public/js/easynas-home.js");
+my $js = slurp("$root/public/js/easynas-home.js") . slurp("$root/public/js/easynas-graph.js");
 my %uses = map { $_ => 1 } $js =~ /say\('(\w+)'/g;
 is_deeply [grep { !exists $say->{$_} } sort keys %uses], [], '...also those it asks for';
 $UPDATES = 3;

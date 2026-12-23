@@ -2,12 +2,12 @@
 
 %# A wireless card first needs a network; its address comes after that.
 % my $ssid = $networks->{$interface}[11] // '';
+<div class="row">
+ <div class="col-lg-7">
 %if ($wifi) {
 %= include 'easynas/network_wifi', ssid => $ssid
 %}
 %if (!$wifi || $ssid ne '') {
-<div class="row">
- <div class="col-lg-6">
   <div class="panel panel-default">
    <div class="panel-heading">
     <label><%= $interface %></label>
@@ -79,8 +79,13 @@
    </form>
    </div>
   </div>
+%}
+ </div>
+ <div class="col-lg-5">
+%= include 'easynas/network_status'
  </div>
 </div>
+%if (!$wifi || $ssid ne '') {
 
 <script>
  // The address is typed in for a static one, and comes from the network for DHCP.

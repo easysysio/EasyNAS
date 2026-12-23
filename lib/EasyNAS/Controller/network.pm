@@ -2,9 +2,14 @@ package EasyNAS::Controller::Network;
 use lib '/easynas/lib/EasyNAS/Controller';
 use Mojo::Base 'Mojolicious::Controller', -signatures;
 use Mojo::IOLoop;
+use Mojo::JSON qw(to_json);
 use Mojo::Util qw(encode);
+use Time::HiRes ();
 use easynas;
 
+
+# The kernel's network interfaces (the tests point this somewhere else).
+our $NET = '/sys/class/net';
 
 my $msg;
 my $result;
@@ -15,6 +20,7 @@ my $service = ($addon->{service});
 sub view ($self) {
   if (!($self->session('is_auth'))) {
         $self->redirect_to('login');
+        return;
   }
   my $action=$self->param('action'); 
   $msg="";
@@ -29,6 +35,12 @@ sub view ($self) {
    write_log($addon->{"name"},"INFO","$addon->{\"description\"} Service started");
   }
 
+
+  #### one card's state, for the box beside its settings ####
+  if (defined $action && $action eq "stats") {
+   my $card=card_state($self->param("interface") // "");
+   return $self->render(json => $card // {}, status => $card ? 200 : 404);
+  }
 
   #### Wi-Fi #####
   # These wait for the wireless card (a search takes seconds, joining a
@@ -50,8 +62,11 @@ sub view ($self) {
    # page off before the answer, so the page follows the NAS by itself.
    my $address=($networks{$interface // ""} // [])->[4] // "";
    (my $reached=$self->tx->local_address // "") =~ s/^::ffff://i;
+   my %say=((map { $_ => $TEXT{"home_$_"} } qw(net_in net_out net_graph net_ago net_now)),
+            (map { $_ => $TEXT{"network_$_"} } qw(connected not_connected full half none)));
    $self->stash(networks => \%networks,
 	        interface => $interface,
+	        say_json => to_json(\%say),
 	        wifi => (($networks{$interface // ""} // [])->[1] // "") eq "wifi" ? 1 : 0,
 	        here => ($address ne "" && $address eq $reached) ? $address : "");
    $self->render(template => 'easynas/network_edit');
@@ -70,6 +85,32 @@ sub menu($self) {
 	       result => $result,
       	       msg => $msg );
   $self->render(template => 'easynas/network'); 
+}
+
+##### a card's state ######
+# What the kernel says of a card: connected or not, the speed agreed with the
+# other end (0: not known, as for Wi-Fi), and its counters since it came up.
+# The page works out the speeds. Nothing for a name that is no card's.
+sub card_state ($interface) {
+  return unless $interface =~ /\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}\z/ && $interface ne "lo" && -d "$NET/$interface";
+  my $read=sub ($f) {
+    open(my $fh, '<', "$NET/$interface/$f") or return "";
+    my $l=<$fh> // "";          # (the speed can't be read with no cable in)
+    close $fh;
+    chomp $l;
+    return $l;
+  };
+  my $number=sub ($f) { my $n=$read->($f); return $n =~ /\A\d+\z/ ? $n+0 : 0 };
+  my $state=$read->('operstate');
+  my $duplex=$read->('duplex');
+  return { connected => $state eq "up" || ($state eq "unknown" && $read->('carrier') eq "1") ? 1 : 0,
+           speed  => $number->('speed'),
+           duplex => $duplex =~ /\A(?:full|half)\z/ ? $duplex : "",
+           mac    => $read->('address'),
+           rx     => $number->('statistics/rx_bytes'),
+           tx     => $number->('statistics/tx_bytes'),
+           errors => $number->('statistics/rx_errors') + $number->('statistics/tx_errors'),
+           time   => Time::HiRes::time() };
 }
 
 ##### Wi-Fi ######

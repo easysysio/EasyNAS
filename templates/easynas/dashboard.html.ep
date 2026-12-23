@@ -49,4 +49,5 @@
 </nav>
 
 <script type="application/json" id="home-say"><%== $say_json %></script>
+<script defer src="<%= easynas::asset_url($self, '/js/easynas-graph.js') %>"></script>
 <script defer src="<%= easynas::asset_url($self, '/js/easynas-home.js') %>"></script>

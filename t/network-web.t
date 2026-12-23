@@ -10,6 +10,7 @@ use Mojo::Base -strict;
 use Test::More;
 use Test::Mojo;
 use Mojo::File qw(curfile tempdir);
+use Mojo::JSON;
 use Mojolicious::Lite -signatures;
 no warnings 'once';
 
@@ -29,6 +30,7 @@ our %NET;
 sub get_addon_info     { return { name => \$_[0], program => \$_[0], service => 'NetworkManager' } }
 sub get_lang_text      { our %TEXT; if (!%TEXT) { do '$root/lang/en-en/lang_english_easynas.pl' } return %TEXT }
 sub get_service_status { 1 }
+sub asset_url          { \$_[1] }
 sub networks_info      { %NET }
 sub root_do            { push \@DID, [\@_]; note_it('', \@_); return \$_[0] eq 'wifi' ? \@ANSWER : (1, '') }
 # These run in a process of their own, so what they were asked goes to a file.
@@ -153,6 +155,33 @@ for my $bad ({ssid => 'zz'}, {ssid => ''}, {ssid => '41' x 33}, {hidden => 1, na
 is $asked->(), '', '...refused before the root helper';
 $t->post_ok('/network' => form => {action => 'forget', interface => 'wlan0'})->element_exists('.alert-success');
 is $asked->(), "|wifi|forget|wlan0\n", 'forget';
+
+# ---- a card's status, beside its settings ----
+{
+  my $net = tempdir;
+  $EasyNAS::Controller::Network::NET = "$net";
+  my $card = sub ($if, %f) { for my $f (keys %f) { my $p = $net->child($if, split m{/}, $f); $p->dirname->make_path; put_file($p, "$f{$f}\n") } };
+  $card->('eth0', operstate => 'up', speed => 1000, duplex => 'full', address => '02:11:32:4a:9c:05', 'statistics/rx_bytes' => 5_000_000_000,
+    'statistics/tx_bytes' => 7, 'statistics/rx_errors' => 2, 'statistics/tx_errors' => 1);
+  $card->('wlan0', operstate => 'up', address => '02:11:32:4a:9c:09', 'statistics/rx_bytes' => 1, 'statistics/tx_bytes' => 1);
+  $card->('eth1', operstate => 'down', speed => -1, duplex => 'unknown');
+  $card->('lo', operstate => 'unknown', carrier => 1);
+  my $of = sub ($if) { $t->get_ok('/network', form => { action => 'stats', interface => $if })->status_is(200); my $d = $t->tx->res->json; ok delete $d->{time}, "$if: when"; $d };
+  is_deeply $of->('eth0'), { connected => 1, speed => 1000, duplex => 'full', mac => '02:11:32:4a:9c:05', rx => 5_000_000_000, tx => 7, errors => 3 }, 'what the kernel says of a card';
+  is_deeply [@{ $of->('wlan0') }{qw(connected speed duplex)}], [1, 0, ''], 'Wi-Fi: no speed to say';
+  is_deeply [@{ $of->('eth1') }{qw(connected speed duplex rx errors)}], [0, 0, '', 0, 0], 'no cable in';
+  $t->get_ok('/network', form => { action => 'stats', interface => $_ })->status_is(404, "no card: '$_'") for 'lo', 'eth9', '..', '../eth0', "eth0\n", '';
+
+  $t->get_ok('/network?action=editmenu&interface=eth0')->element_exists('#networkedit')->element_exists('#card-status[data-interface="eth0"]', 'the box is there')
+    ->element_exists('script[src^="/js/easynas-graph.js"] ~ script[src^="/js/easynas-card.js"]', '...with its scripts, the graph first');
+  my $say = Mojo::JSON::from_json($t->tx->res->dom->at('#card-status')->attr('data-say'));
+  is_deeply [grep { ($say->{$_} // '') eq '' } sort keys %$say], [], '...and its texts';
+  my $page = $t->tx->res->dom;
+  my $js = join '', map { curfile->dirname->dirname->child('public', 'js', "easynas-$_.js")->slurp } qw(card graph);
+  my %uses = map { $_ => 1 } $js =~ /say\('(\w+)'/g, qw(connected not_connected full half);
+  is_deeply [grep { !exists $say->{$_} } sort keys %uses], [], '...every one the script asks for';
+  is_deeply [grep { !$page->at("#$_") } $js =~ /\bid\('([^']+)'\)/g], [], '...and every element it fills';
+}
 
 # ---- text_of, the real one: names are anyone's ----
 {

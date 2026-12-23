@@ -1,7 +1,5 @@
 %# The Wi-Fi network of a wireless card: which one it is on, the ones in reach,
 %# and joining one. Used by network_edit.
-<div class="row">
- <div class="col-lg-6">
   <div class="panel panel-default">
    <div class="panel-heading">
     <label><i class="fa fa-wifi"></i> <%= $TEXT->{'wifi_network'} %> (<%= $interface %>)</label>
@@ -66,8 +64,6 @@
     </form>
    </div>
   </div>
- </div>
-</div>
 
 <script>
 (() => {
