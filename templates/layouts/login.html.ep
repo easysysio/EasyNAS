@@ -5,81 +5,26 @@
         <meta charset="utf-8">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description" content="EasyWAF">
+        <meta name="description" content="EasyNAS">
         <meta name="author" content="Yariv Hakim">
 
         <title>EasyNAS</title>
 
-        <!-- Bootstrap Core CSS -->
-        <link href="css/bootstrap.min.css" rel="stylesheet">
-
-        <!-- MetisMenu CSS -->
-        <link href="css/metisMenu.min.css" rel="stylesheet">
-
-        <!-- Timeline CSS -->
-        <link href="css/timeline.css" rel="stylesheet">
-
-	<!-- DataTables CSS -->
-        <link href="css/dataTables/dataTables.bootstrap.css" rel="stylesheet">
-
-        <!-- DataTables Responsive CSS -->
-        <link href="css/dataTables/dataTables.responsive.css" rel="stylesheet">
-
-        <!-- Custom CSS -->
-        <link href="css/startmin.css" rel="stylesheet">
-
-        <!-- Morris Charts CSS -->
-        <link href="css/morris.css" rel="stylesheet">
-
-	<!-- Custom Fonts -->
+        <link href="/css/bootstrap.min.css" rel="stylesheet">
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
-        <link href="/fonts/css/brands.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
+        <link href="<%= easynas::asset_url($self, '/css/easynas.css') %>" rel="stylesheet">
         <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
-        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <link href="<%= easynas::asset_url($self, '/css/easynas-dark.css') %>" rel="stylesheet">
         <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
-
-        <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
-        <!-- WARNING: Respond.js doesn't work if you view the page via file:// -->
-        <!--[if lt IE 9]>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/respond.js/1.4.2/respond.min.js"></script>
-        <![endif]-->
     </head>
 
-    <body>
-	<%= content %>
+    <body class="sign-in">
+        <div class="top-brand"><span aria-hidden="true" class="top-logo"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check"></i></span>EasyNAS</div>
+        <%= content %>
 
-	<!-- jQuery -->
-        <script src="js/jquery.min.js"></script>
-
-        <!-- Bootstrap Core JavaScript -->
-        <script src="js/bootstrap.min.js"></script>
-
-        <!-- Metis Menu Plugin JavaScript -->
-        <script src="js/metisMenu.min.js"></script>
-
-	<!-- DataTables JavaScript -->
-        <script src="js/dataTables/jquery.dataTables.min.js"></script>
-        <script src="js/dataTables/dataTables.bootstrap.min.js"></script>
-
-        <!-- Custom Theme JavaScript -->
-        <script src="js/startmin.js"></script>
-
-	<!-- Morris Charts JavaScript -->
-        <script src="../js/raphael.min.js"></script>
-        <script src="../js/morris.min.js"></script>
-	<script src="../js/events.js"></script>
-
-	<!-- Page-Level Demo Scripts - Tables - Use for reference -->
-        <script>
-            $(document).ready(function () {
-                $('#dataTables-example').DataTable({
-                    responsive: true
-                });
-            });
-        </script>
-
+        <script src="/js/jquery.min.js"></script>
+        <script src="/js/bootstrap.min.js"></script>
     </body>
 
 </html>

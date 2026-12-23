@@ -44,7 +44,7 @@ jobs:
       - name: Install Mojolicious
         run: sudo apt-get update && sudo apt-get install -y libmojolicious-perl libnumber-bytes-human-perl libxml-libxml-perl
       - name: Settings, sign-in, file manager, LXC, setup wizard and language tests
-        run: prove -v t/web.t t/files-web.t t/lxc-web.t t/mariadb-web.t t/jellyfin-web.t t/cloudbackup-web.t t/addons-web.t t/filesystem-web.t t/filesystem-settings-web.t t/pages-web.t t/phpmyadmin-web.t t/wizard-web.t t/notice-web.t t/iscsi-web.t t/volume-web.t t/network-web.t t/lang.t
+        run: prove -v t/web.t t/files-web.t t/lxc-web.t t/mariadb-web.t t/jellyfin-web.t t/cloudbackup-web.t t/addons-web.t t/filesystem-web.t t/filesystem-settings-web.t t/pages-web.t t/phpmyadmin-web.t t/wizard-web.t t/notice-web.t t/frame-web.t t/iscsi-web.t t/volume-web.t t/network-web.t t/lang.t
 
   build:
     needs: test

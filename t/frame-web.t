@@ -1,0 +1,124 @@
+#!/usr/bin/perl
+# Tests for the frame around every page of the administration: the menu at the
+# bottom, the tabs of the pages behind each entry, the search, and the window
+# a page is in.
+#
+# The layout, get_menu (easynas.pm), the add-ons' files and the strings are
+# the real ones.
+#
+# Run: prove -v t/frame-web.t      (needs Mojolicious, Number::Bytes::Human)
+use Mojo::Base -strict;
+use Test::More;
+use Test::Mojo;
+use Mojo::File qw(curfile tempdir);
+use Mojolicious::Lite -signatures;
+no warnings qw(once redefine);
+
+plan skip_all => 'needs Number::Bytes::Human' unless eval { require Number::Bytes::Human; 1 };
+
+my $root = curfile->dirname->dirname->to_abs;
+my $tmp  = tempdir;
+sub put { my ($f, $s) = @_; open my $fh, '>:utf8', $f or die "$f: $!"; print $fh $s; close $fh }
+sub slurp { my ($f) = @_; open my $fh, '<', $f or die "$f: $!"; local $/; return <$fh> }
+
+# easynas.pm, with its add-ons and strings in a scratch copy
+my $addons = $tmp->child('addons')->make_path;
+$_->copy_to($addons) for Mojo::File->new("$root/addons")->list->each;
+# (one of a kind nobody knows, as someone else's add-on could be; one turned off)
+put("$addons/other.easynas", "<addon>\n <name>other</name>\n <description>other</description>\n <type>gadgets</type>\n <icon>fa-star</icon>\n <program>other</program>\n</addon>\n");
+put("$addons/off.easynas", "<addon>\n <name>off</name>\n <description>off</description>\n <type>storage</type>\n <icon>fa-star</icon>\n <program>off</program>\n <enable>false</enable>\n</addon>\n");
+my $pm = slurp("$root/lib/EasyNAS/Controller/easynas.pm");
+$pm =~ s{"/easynas/addons"}{"$addons"} or die 'no $addons_dir';
+$pm =~ s{"/easynas/lang"}{"$root/lang"} or die 'no $lang_dir';
+put($tmp->child('easynas.pm'), $pm);
+unshift @INC, "$tmp";
+require easynas;
+my ($updates, %info) = (0, version => '9.9-1', arc => 'x86_64');
+*easynas::easynas_info     = sub { %info };
+*easynas::update_progress  = sub { { state => '' } };
+*easynas::get_update_count = sub { $updates };
+*easynas::notice_needed    = sub { 0 };
+*easynas::notifications    = sub { () };
+
+put($tmp->child('page.html.ep'), "% layout 'default';\n<p id=\"mine\">the page</p>\n");
+app->secrets(['test']);
+app->renderer->paths(["$tmp", "$root/templates"]);
+app->static->paths(["$root/public"]);
+my %all = easynas::get_addons();
+get '/*which' => { which => '' } => sub ($c) {
+  my ($a) = grep { $_->{program} eq $c->stash('which') } values %all;
+  $c->session(is_auth => 1, user => 'admin', role => 'admin');
+  $c->render(template => 'page', TEXT => { easynas::get_lang_text('easynas') }, addon => $a);
+};
+my $t = Test::Mojo->new;
+
+# ---- the menu: what it holds
+my @menu = easynas::get_menu();
+is_deeply [map { $_->{id} } @menu], [qw(storage folders accounts safety apps setup)], 'the entries, in order (Home is the layout\'s)';
+my %in;
+for my $g (@menu) { push @{ $in{$_->{program}} }, $g->{id} for @{ $g->{pages} } }
+my @lost = grep { !$in{$_->{program}} } grep { $_->{type} ne '' && $_->{enable} ne 'false' } values %all;
+is "@{[map { $_->{name} } @lost]}", '', 'no page is left out';
+is "@{[grep { @{ $in{$_} } > 1 } sort keys %in]}", '', '...nor there twice';
+is $in{other}[0], 'apps', 'an add-on of a kind nobody knows: under Apps';
+ok !$in{off}, 'one that is turned off: not there';
+my %first = map { $_->{id} => $_->{pages}[0]{program} } @menu;
+is_deeply \%first, { storage => 'filesystem', folders => 'volume', accounts => 'users', safety => 'cloudbackup', apps => 'addons', setup => 'settings' }, 'where each entry leads';
+
+# ---- Home
+$t->get_ok('/')->status_is(200)
+  ->text_is('#dock a[aria-current=page] span', 'Home', 'Home: marked in the menu')
+  ->element_exists('main.home', '...and in no window')
+  ->element_exists_not('#window-close')->element_exists_not('#pages');
+is $t->tx->res->dom->find('#dock a')->size, 7, 'seven entries';
+is $t->tx->res->dom->find('#dock a span')->map('text')->join(' '), 'Home Storage Folders Users Backup Apps Settings', '...by name';
+
+# ---- every page
+my %names = easynas::get_lang_text('easynas');
+for my $g (@menu) {
+  for my $p (@{ $g->{pages} }) {
+    $t->get_ok("/$p->{program}")->status_is(200);
+    my $dom = $t->tx->res->dom;
+    is $dom->find('#dock a[aria-current=page]')->map(attr => 'id')->join(' '), "dock-$g->{id}", "$p->{program}: its entry is marked";
+    if (@{ $g->{pages} } > 1) {
+      is $dom->find('#pages a')->map(attr => 'href')->join(' '), join(' ', map { "/$_->{program}" } @{ $g->{pages} }), '...with a tab for each page of it';
+      is $dom->find('#pages a[aria-current=page]')->map(attr => 'href')->join(' '), "/$p->{program}", '...its own marked';
+    }
+    else { ok !$dom->at('#pages'), '...the only page of it: no tabs' }
+    ok $dom->at('main.window #mine') && $dom->at('#window-close[href="/"]'), '...in a window that closes';
+    like $dom->at('title')->text, qr/^\S.* - EasyNAS$/, '...its name in the title';
+    next if $p->{program} eq 'other';
+    ok $dom->at("#find-$p->{program}")->attr('data-words') =~ /\S+ \S+/ && $names{"find_$p->{program}"}, '...and the search has words for it';
+  }
+}
+
+# ---- pages behind no entry
+$t->get_ok('/wizard')->element_exists_not('#dock a[aria-current]', 'the wizard: no entry marked')->element_exists('main.window')->element_exists_not('#pages');
+
+# ---- the search: hidden until something is typed, the wizard and the profile in it too
+$t->get_ok('/')->element_exists('#find-list[hidden]')->element_exists('#find-wizard a[href="/wizard"]')->element_exists('#find-profile a[href="/profile"]');
+is $t->tx->res->dom->find('#find-list [role=option]')->size, 2 + keys %in, 'every page is in the search';
+
+# ---- updates waiting
+$t->element_exists_not('#dock .badge', 'no updates: no number');
+$updates = 3;
+$t->get_ok('/addons')->text_is('#dock-apps .badge', '3', 'updates waiting: their number on Apps')->text_is('#pages .badge', '3', '...and on the Add-ons tab');
+
+# ---- the account
+$t->element_exists("#account a[href=\"$_\"]", "the account's menu: $_") for qw(/profile /wizard /addons /logout);
+$t->element_exists("#account a[data-target=\"#$_\"]")->element_exists(".modal#$_", "...and the $_ box") for qw(about restart shutdown);
+
+# ---- the styles and scripts are all there, and marked so an update is seen
+my $dom = $t->tx->res->dom;
+for my $u (@{ $dom->find('link[href]')->map(attr => 'href')->to_array }, @{ $dom->find('script[src]')->map(attr => 'src')->to_array }) {
+  like $u, qr{^/}, "$u: from the root";
+  like $u, qr{\?v=[0-9a-f]+-[0-9a-f]+$}, '...with its date and size' if $u =~ m{/easynas};
+  $t->get_ok($u)->status_is(200) unless ref app->static->file(substr($u =~ s/\?.*//r, 1));
+}
+
+# ---- one with no add-ons for an entry: the entry isn't there
+unlink "$addons/cloudbackup.easynas";
+utime 1, 1, "$addons";
+is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage folders accounts apps setup)], 'no Cloud Backup: no Backup';
+
+done_testing;

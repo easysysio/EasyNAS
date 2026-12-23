@@ -36,6 +36,7 @@ sub get_lang_text  {
 }
 sub write_log      { push \@LOG, [\@_] }
 sub get_mount_dir  { '$vols' }
+sub asset_url      { \$_[1] }
 1;
 EOF
 mkdir "$stub/layouts";

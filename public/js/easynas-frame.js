@@ -1,0 +1,53 @@
+// The search at the top of every page: finds the pages and apps by their name
+// or by the extra words they carry (data-words), while typing. The arrows
+// choose, Enter opens, Escape closes; Ctrl+K (or Cmd+K) goes to it.
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    var box = document.getElementById('find'), text = document.getElementById('find-text'),
+        list = document.getElementById('find-list'), none = document.getElementById('find-none');
+    if (!box || !text || !list) return;
+    var all = [].slice.call(list.querySelectorAll('[role=option]')), shown = [], at = -1;
+
+    function mark(n) {
+      at = n;
+      shown.forEach(function (o, i) { o.setAttribute('aria-selected', i === at ? 'true' : 'false'); });
+      if (at >= 0) { text.setAttribute('aria-activedescendant', shown[at].id); shown[at].scrollIntoView({ block: 'nearest' }); }
+      else text.removeAttribute('aria-activedescendant');
+    }
+    function close() { list.hidden = true; text.setAttribute('aria-expanded', 'false'); mark(-1); }
+    function find() {
+      var words = text.value.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) { close(); return; }
+      // Every word typed has to begin a word of the page; names come first.
+      shown = all.map(function (o) {
+        var name = o.textContent.toLowerCase().trim(), has = ' ' + o.getAttribute('data-words').toLowerCase();
+        var ok = words.every(function (w) { return has.indexOf(' ' + w) >= 0; });
+        return { o: o, rank: !ok ? -1 : name.indexOf(words[0]) === 0 ? 0 : (' ' + name).indexOf(' ' + words[0]) >= 0 ? 1 : 2 };
+      }).filter(function (r) { r.o.hidden = r.rank < 0; return r.rank >= 0; })
+        .sort(function (a, b) { return a.rank - b.rank; })
+        .map(function (r) { list.insertBefore(r.o, none); return r.o; });
+      none.hidden = shown.length > 0;
+      list.hidden = false;
+      text.setAttribute('aria-expanded', 'true');
+      mark(shown.length ? 0 : -1);
+    }
+
+    text.addEventListener('input', find);
+    text.addEventListener('focus', find);
+    text.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (list.hidden) find();
+        if (!shown.length) return;
+        e.preventDefault();
+        mark((at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length);
+      }
+      else if (e.key === 'Enter' && at >= 0 && !list.hidden) { e.preventDefault(); shown[at].querySelector('a').click(); }
+      else if (e.key === 'Escape') { text.value = ''; close(); }
+    });
+    document.addEventListener('click', function (e) { if (!box.contains(e.target)) close(); });
+    box.addEventListener('focusout', function (e) { if (e.relatedTarget && !box.contains(e.relatedTarget)) close(); });
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); text.focus(); text.select(); }
+    });
+  });
+})();

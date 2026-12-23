@@ -13,20 +13,16 @@
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
         <link href="/fonts/css/v4-font-face.css" rel="stylesheet" />
+        <link href="<%= easynas::asset_url($self, '/css/easynas.css') %>" rel="stylesheet">
         <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
-        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <link href="<%= easynas::asset_url($self, '/css/easynas-dark.css') %>" rel="stylesheet">
         <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
-        <style>
-         body { padding-top: 70px; background: #f8f8f8; }
-         .navbar-text a { color: #9d9d9d; }
-         .navbar-text a:hover { color: #fff; text-decoration: none; }
-        </style>
     </head>
-    <body>
+    <body class="user-frame">
         <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
             <div class="container-fluid">
                 <div class="navbar-header">
-                    <a class="navbar-brand" href="<%= stash('home') // '/' %>"><span aria-hidden="true" style="position:relative;display:inline-block;margin-right:.35em"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check" style="position:absolute;right:-.4em;bottom:-.2em;font-size:.6em;color:#4caf50;background:#222;border-radius:50%;box-shadow:0 0 0 1.5px #222"></i></span>EasyNAS</a>
+                    <a class="navbar-brand" href="<%= stash('home') // '/' %>"><span aria-hidden="true" class="top-logo"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check"></i></span>EasyNAS</a>
                     <p class="navbar-text"><i class="fa <%= $addon->{'icon'} %>"></i> <%= $TEXT->{$addon->{'description'}} %></p>
                 </div>
                 <p class="navbar-text navbar-right" style="margin-right:15px">
@@ -41,6 +37,6 @@
         </div>
         <script src="/js/jquery.min.js"></script>
         <script src="/js/bootstrap.min.js"></script>
-        <script src="/js/easynas-theme.js"></script>
+        <script src="<%= easynas::asset_url($self, '/js/easynas-theme.js') %>"></script>
     </body>
 </html>

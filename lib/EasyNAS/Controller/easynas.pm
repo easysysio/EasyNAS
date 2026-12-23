@@ -30,7 +30,7 @@ our @ISA = qw(Exporter);
 our @EXPORT_OK = qw();
 our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count mounted mount_table
                      get_group_default get_conf_webui get_conf_hosts  get_addons_update_dir 
-		     get_lang_text get_service_status get_menu get_addons get_addon_info 
+		     get_lang_text get_service_status get_menu asset_url get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
@@ -866,27 +866,47 @@ sub get_lang_text
 }
 
 ######### get_menu ###########
-sub get_menu 
+# The menu at the bottom of every page: a few entries, each with the pages
+# behind it (the first is where the entry leads, all are tabs on top of the
+# page). An add-on's page goes by its program, else by its <type>; one of a
+# type nobody knows goes under Apps, so every page can be reached.
+my @menu_groups = (['storage',  'fa-hard-drive'],    ['folders', 'fa-folder'],
+                   ['accounts', 'fa-users'],         ['safety',  'fa-shield-halved'],
+                   ['apps',     'fa-table-cells-large'], ['setup', 'fa-sliders']);
+my %menu_program = (volume => 'folders', cloudbackup => 'safety', addons => 'apps',
+                    files  => 'apps',    rsyncd      => 'apps',   iscsi  => 'apps');
+my %menu_type    = (storage => 'storage', sharing => 'folders', realm => 'accounts', system => 'setup');
+# Which pages come first; the others follow by name.
+my @menu_first   = qw(filesystem disk volume samba nfs users groups directory addons files settings network);
+
+sub get_menu
 {
- my @menu;
- my %addons=get_addons();
- my $addons_by_type;
- my $addon;
- my $type;
-
- foreach $addon (sort keys %addons) {
-  if (($addons{$addon}{type} ne "") and ($addons{$addon}{enable} ne "false")) {
-   push @{ $addons_by_type->{$addons{$addon}{type}}},{name=>$addons{$addon}{description},icon=>$addons{$addon}{icon},program=>$addons{$addon}{program}};
-  }
+ my %addons = get_addons();
+ my %rank   = map { $menu_first[$_] => $_ } 0 .. $#menu_first;
+ my %pages;
+ foreach my $a (values %addons) {
+  next if $a->{type} eq '' || $a->{program} eq '' || $a->{enable} eq 'false';
+  my $group = $menu_program{$a->{program}} || $menu_type{$a->{type}} || 'apps';
+  push @{ $pages{$group} }, { name => $a->{description}, icon => $a->{icon}, program => $a->{program} };
  }
-
- foreach $type (sort keys %$addons_by_type)
-    {           
-     push(@menu,{type=>$type,addons=>$addons_by_type->{$type}});
-    }           
- return(@menu);
+ return map {
+  my ($id, $icon) = @$_;
+  { id => $id, icon => $icon, pages => [ sort {
+     ($rank{$a->{program}} // @menu_first) <=> ($rank{$b->{program}} // @menu_first)
+       || $a->{name} cmp $b->{name} } @{ $pages{$id} } ] };
+ } grep { $pages{$_->[0]} } @menu_groups;
 }
 
+
+######### asset_url ###########
+# The address of one of EasyNAS's own stylesheets or scripts, marked with the
+# file's date and size, so a browser fetches it again after an update.
+sub asset_url
+{
+ my ($c, $path) = @_;
+ my $file = eval { $c->app->static->file($path =~ s{^/}{}r) } or return $path;
+ return "$path?v=".sprintf('%x-%x', $file->mtime, $file->size);
+}
 
 
 ######### get_addons  #########

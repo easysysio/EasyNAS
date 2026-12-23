@@ -5,12 +5,17 @@
 
  my $username=$self->session('user');
  my %easynas = easynas_info();
- my %addons = get_addons();
+ # The menu at the bottom, and where in it this page is.
  my @menu = get_menu();
+ my $program = $addon->{'program'} // '';
+ my $home = $program eq '';
+ my ($group) = grep { grep { $_->{program} eq $program } @{$_->{pages}} } @menu;
+ my $tab_name = sub { my ($p) = @_; $TEXT->{"tab_$p->{program}"} || $TEXT->{$p->{name}} || $p->{name} };
+ my $title = $TEXT->{$addon->{'description'} // ''} || 'EasyNAS';
  # Only surface the update banner to a signed-in admin (the login page uses
  # this layout too).
  my $update = $username ? update_progress() : { state => "" };
- # Pending EasyNAS package updates, for the sidebar Addons badge.
+ # Pending EasyNAS package updates, for the badge on Apps.
  my $addon_updates = $username ? get_update_count() : 0;
  # An administrator agrees once to the notice (no backup, no warranty)
  # before using the NAS: until then, a box over every page.
@@ -31,138 +36,63 @@
         <meta name="description" content="EasyNAS">
         <meta name="author" content="Yariv Hakim">
 
-        <title>EasyNAS</title>
+        <title><%= $title %> - EasyNAS</title>
 
-        <!-- Bootstrap Core CSS -->
-        <link href="css/bootstrap.min.css" rel="stylesheet">
+        <!-- Bootstrap and the pages' own parts -->
+        <link href="/css/bootstrap.min.css" rel="stylesheet">
+        <link href="/css/dataTables/dataTables.bootstrap.css" rel="stylesheet">
+        <link href="/css/dataTables/dataTables.responsive.css" rel="stylesheet">
+        <link href="/css/startmin.css" rel="stylesheet">
 
-        <!-- MetisMenu CSS -->
-        <link href="css/metisMenu.min.css" rel="stylesheet">
-
-        <!-- Timeline CSS -->
-        <link href="css/timeline.css" rel="stylesheet">
-
-	<!-- DataTables CSS -->
-        <link href="css/dataTables/dataTables.bootstrap.css" rel="stylesheet">
-
-        <!-- DataTables Responsive CSS -->
-        <link href="css/dataTables/dataTables.responsive.css" rel="stylesheet">
-
-        <!-- Custom CSS -->
-        <link href="css/startmin.css" rel="stylesheet">
-
-        <!-- Morris Charts CSS -->
-        <link href="css/morris.css" rel="stylesheet">
-
-        <!-- Custom Fonts -->
+        <!-- Icons, and the names they had in Font Awesome 4 -->
         <link href="/fonts/css/fontawesome.css" rel="stylesheet" />
         <link href="/fonts/css/brands.css" rel="stylesheet" />
         <link href="/fonts/css/solid.css" rel="stylesheet" />
-
-	<!-- support v4 icon references/syntax -->
         <link href="/fonts/css/v4-font-face.css" rel="stylesheet" />
+
+        <!-- The frame and the look of everything in it -->
+        <link href="<%= easynas::asset_url($self, '/css/easynas.css') %>" rel="stylesheet">
         <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
-        <link href="/css/easynas-dark.css" rel="stylesheet">
+        <link href="<%= easynas::asset_url($self, '/css/easynas-dark.css') %>" rel="stylesheet">
         <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
     </head>
 
-    <body>
+    <body class="easynas-frame<%= $home ? ' at-home' : '' %>">
+        <a class="skip-link" href="#page"><%= ($TEXT->{'menu_skip'} || 'Skip to the page') %></a>
 
-        <div id="wrapper">
+        <!-- The top: the name, the search, the bell, day or night, the account -->
+        <header class="top">
+            <a class="top-brand" href="/"><span aria-hidden="true" class="top-logo"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check"></i></span>EasyNAS</a>
 
-            <!-- Top Navigation -->
-            <nav class="navbar navbar-inverse navbar-fixed-top" role="navigation">
-                <div class="navbar-header">
-                    <a class="navbar-brand" href="/"><span aria-hidden="true" style="position:relative;display:inline-block;margin-right:.35em"><i class="fa-solid fa-database"></i><i class="fa-solid fa-circle-check" style="position:absolute;right:-.4em;bottom:-.2em;font-size:.6em;color:#4caf50;background:#222;border-radius:50%;box-shadow:0 0 0 1.5px #222"></i></span>EasyNAS</a>
-                </div>
-
-                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
-                    <span class="sr-only"><%= ($TEXT->{'toggle_nav'} || 'Toggle navigation') %></span>
-                    <span class="icon-bar"></span>
-                    <span class="icon-bar"></span>
-                    <span class="icon-bar"></span>
-                </button>
-
-                <!-- Left Menu -->
-                <ul class="nav navbar-nav navbar-left navbar-top-links">
+            <div class="find" id="find" role="search">
+                <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+                <input type="search" id="find-text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="find-list"
+                       placeholder="<%= ($TEXT->{'find'} || 'Search pages and apps') %>" aria-label="<%= ($TEXT->{'find'} || 'Search pages and apps') %>">
+                <ul id="find-list" role="listbox" aria-label="<%= ($TEXT->{'find'} || 'Search pages and apps') %>" hidden>
+% for my $g (@menu) {
+% for my $p (@{$g->{pages}}) {
+                    <li role="option" id="find-<%= $p->{program} %>" data-words="<%= join ' ', $tab_name->($p), $TEXT->{$p->{name}} // '', $p->{program}, $TEXT->{"find_$p->{program}"} // '' %>" hidden><a href="/<%= $p->{program} %>" tabindex="-1"><i class="fa <%= $p->{icon} %> fa-fw" aria-hidden="true"></i> <%= $tab_name->($p) %> <small><%= $TEXT->{"menu_$g->{id}"} // '' %></small></a></li>
+% }
+% }
+% for my $p (['wizard', 'fa-wand-magic-sparkles', 'Setup wizard'], ['profile', 'fa-user', 'User Profile']) {
+                    <li role="option" id="find-<%= $p->[0] %>" data-words="<%= join ' ', $TEXT->{$p->[0] eq 'profile' ? 'user_profile' : $p->[0]} || $p->[2], $TEXT->{"find_$p->[0]"} // '' %>" hidden><a href="/<%= $p->[0] %>" tabindex="-1"><i class="fa <%= $p->[1] %> fa-fw" aria-hidden="true"></i> <%= $TEXT->{$p->[0] eq 'profile' ? 'user_profile' : $p->[0]} || $p->[2] %></a></li>
+% }
+                    <li id="find-none" role="presentation" hidden><%= ($TEXT->{'find_none'} || 'Nothing found.') %></li>
                 </ul>
+            </div>
 
-                <!-- Right Menu -->
-                <ul class="nav navbar-right navbar-top-links">
-                    <li class="dropdown">
-                        <a class="dropdown-toggle" data-toggle="dropdown" href="#">
-				<i class="fa fa-user fa-fw"></i> <%= $username %> <b class="caret"></b>
-                        </a>
-                        <ul class="dropdown-menu dropdown-user">
-                            <li>
-                                <a href="/profile"><i class="fa fa-user fa-fw"></i> <%= ($TEXT->{'user_profile'} || 'User Profile') %></a>
-                            </li>
-                            <li class="divider"></li>
-                            <li>
-                                <a href="/logout"><i class="fa fa-sign-out fa-fw"></i> <%= ($TEXT->{'logout'} || 'Log out') %></a>
-                            </li>
-                        </ul>
-                    </li>
-                </ul>
-		<ul class="nav navbar-right navbar-top-links">
-                    <li class="dropdown navbar-inverse">
-                        <a class="dropdown-toggle" data-toggle="dropdown" href="#">
-                            <i class="fa print fa-bars fa-fw"></i> <b class="caret"></b>
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li>
-                                <a href="#" data-toggle="modal" data-target="#restart">
-                                    <div>
-                                        <i class="fa fa-rotate-right fa-fw"></i> <%= ($TEXT->{'restart'} || 'Restart') %>
-                                    </div>
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#" data-toggle="modal" data-target="#shutdown">
-                                    <div>
-                                        <i class="fa fa-power-off fa-fw"></i> <%= ($TEXT->{'shutdown'} || 'Shutdown') %>
-                                    </div>
-                                </a>
-                            </li>
-                            <li class="divider"></li>
-			    <li>
-                                    <div>
-                                        <a href="/wizard"><i class="fa fa-magic fa-fw"></i> <%= ($TEXT->{'wizard'} || 'Setup wizard') %></a>
-                                    </div>
-                            </li>
-			    <li>
-                                    <div>
-                                        <a href="/addons"><i class="fa fa-cloud-download fa-fw"></i> <%= ($TEXT->{'update'} || 'Update') %></a>
-                                    </div>
-                            </li>
-			    <li>         
-                               	    <div>
-                                        <a href="https://easynas.org/getting-started/" target="_blank" rel="noopener noreferrer"><i class="fa fa-question-circle fa-fw"></i> <%= ($TEXT->{'help'} || 'Help') %></a>
-                                    </div>
-                            </li>
-			    <li>
-                                <a href="#" data-toggle="modal" data-target="#about">
-                                    <div>
-                                        <i class="fa fa-exclamation-circle fa-fw"></i> <%= ($TEXT->{'about'} || 'About') %>
-                                    </div>
-                                </a>
-                            </li>
-                        </ul>
-		   </li> 
- 		</ul>
-
+            <div class="top-buttons">
 		<!-- The bell: alerts and messages -->
 % if ($username && ($self->session('role') // 'admin') eq 'admin') {
 % my $here = $self->req->url->path->to_string;
-		<ul class="nav navbar-right navbar-top-links" id="bell">
-                    <li class="dropdown">
-                        <a class="dropdown-toggle" data-toggle="dropdown" href="#" title="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>" aria-label="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>">
+		<div class="dropdown" id="bell">
+                        <a class="top-button dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" href="#" title="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>" aria-label="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>">
                             <i class="fa fa-bell fa-fw"></i>
 % if (@bell) {
-                            <span class="label <%= $bell_alerts ? 'label-danger' : 'label-info' %>" id="bell-count" style="position:relative;top:-8px;left:-6px;font-size:9px"><%= scalar @bell %></span>
+                            <span class="label <%= $bell_alerts ? 'label-danger' : 'label-info' %>" id="bell-count"><%= scalar @bell %></span>
 % }
                         </a>
-                        <ul class="dropdown-menu" id="bell-list" style="width:380px;max-width:92vw;max-height:70vh;overflow-y:auto;padding:0">
+                        <ul class="dropdown-menu dropdown-menu-right" id="bell-list">
 % if (!@bell) {
                             <li><div class="text-muted" style="padding:12px 15px"><%= ($TEXT->{'bell_none'} || 'No alerts or messages.') %></div></li>
 % }
@@ -181,68 +111,39 @@
                             <li><a data-post href="/notifications?id=all&back=<%= $here %>" id="bell-clear-all" style="text-align:center;padding:8px"><%= ($TEXT->{'bell_clear_all'} || 'Clear all') %></a></li>
 % }
                         </ul>
-                    </li>
-		</ul>
+		</div>
 % }
 
 		<!-- Day or night -->
-		<ul class="nav navbar-right navbar-top-links">
-                    <li><a href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a></li>
-		</ul>
+		<a class="top-button" href="#" id="easynas-theme" role="button" data-dark="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" data-light="<%= ($TEXT->{'theme_light'} || 'Day mode') %>" title="<%= ($TEXT->{'theme_dark'} || 'Night mode') %>" aria-pressed="false"><i class="fa fa-moon fa-fw"></i></a>
 
-
-            </nav>
-
-            <!-- Sidebar -->
-            <aside class="sidebar navbar-default" role="navigation">
-                <div class="sidebar-nav navbar-collapse">
-
-                    <ul class="nav" id="side-menu">
-                        <li class="sidebar-search">
-                            <div class="input-group custom-search-form">
-                                <input type="text" class="form-control" placeholder="<%= ($TEXT->{'search'} || 'Search') %>...">
-                                <span class="input-group-btn">
-                                    <button class="btn btn-primary" type="button">
-                                        <i class="fa fa-search"></i>
-                                    </button>
-                                </span>
-                            </div>
-                        </li>
-                        <li>
-                            <a href="/" class="active"><i class="fa fa-dashboard fa-fw"></i> <%= ($TEXT->{'dashboard'} || 'Dashboard') %></a>
-                        </li>
-			% foreach my $categorie (@menu) {
-  			<li>
-   			    <a href="#"><i class="fa fa-align-left fa-fw"></i><%= ($TEXT->{$categorie->{type}}) %><span class="fa arrow"></span></a>	
-
-
-			    <ul class="nav nav-second-level">
-				    % foreach my $item (@{$categorie->{addons}}) {	
-   			     <li>
-				     <a href="<%= $item->{program} %>" class="active"><i class="fa <%= $item->{icon} %>"></i> <%= ($TEXT->{$item->{name}}) %>\
-% if ($item->{program} eq "addons" && $addon_updates > 0) {
- <span class="badge" style="background-color:#5cb85c"><%= $addon_updates %></span>\
-% }
-</a>
-   			     </li>
-   		   	    % }
-   			    </ul>
-
-
-			</li>
-			% }
+		<!-- The account and the NAS itself -->
+		<div class="dropdown" id="account">
+                    <a class="top-button dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" href="#" title="<%= ($TEXT->{'menu_account'} || 'Your account and the NAS') %>" aria-label="<%= ($TEXT->{'menu_account'} || 'Your account and the NAS') %>"><i class="fa fa-user fa-fw"></i></a>
+                    <ul class="dropdown-menu dropdown-menu-right">
+                        <li class="dropdown-header"><%= $username %></li>
+                        <li><a href="/profile"><i class="fa fa-user fa-fw"></i> <%= ($TEXT->{'user_profile'} || 'User Profile') %></a></li>
+                        <li class="divider"></li>
+                        <li><a href="/wizard"><i class="fa fa-wand-magic-sparkles fa-fw"></i> <%= ($TEXT->{'wizard'} || 'Setup wizard') %></a></li>
+                        <li><a href="/addons"><i class="fa fa-cloud-arrow-down fa-fw"></i> <%= ($TEXT->{'update'} || 'Update') %></a></li>
+                        <li><a href="https://easynas.org/getting-started/" target="_blank" rel="noopener noreferrer"><i class="fa fa-circle-question fa-fw"></i> <%= ($TEXT->{'help'} || 'Help') %></a></li>
+                        <li><a href="#" data-toggle="modal" data-target="#about"><i class="fa fa-circle-info fa-fw"></i> <%= ($TEXT->{'about'} || 'About') %></a></li>
+                        <li class="divider"></li>
+                        <li><a href="#" data-toggle="modal" data-target="#restart"><i class="fa fa-rotate-right fa-fw"></i> <%= ($TEXT->{'restart'} || 'Restart') %></a></li>
+                        <li><a href="#" data-toggle="modal" data-target="#shutdown"><i class="fa fa-power-off fa-fw"></i> <%= ($TEXT->{'shutdown'} || 'Shutdown') %></a></li>
+                        <li class="divider"></li>
+                        <li><a href="/logout"><i class="fa fa-right-from-bracket fa-fw"></i> <%= ($TEXT->{'logout'} || 'Log out') %></a></li>
                     </ul>
+		</div>
+            </div>
+        </header>
 
-                </div>
-            </aside>
-
-            <!-- Page Content -->
-            <div id="page-wrapper">
-                <div class="container-fluid">
+        <!-- The page: a window over the background; Home has none -->
+        <main id="page" class="<%= $home ? 'home' : 'window' %>" tabindex="-1">
 
 %# ---- global system-update banner (shown on every page) ----
 % if ($update->{state} eq "updating") {
-                    <div class="alert alert-info" id="upd-banner" style="margin-top:40px">
+                    <div class="alert alert-info" id="upd-banner">
                       <i class="fa fa-spinner fa-spin"></i>
                       <%= ($TEXT->{'firmware_updating'} || 'System update running in the background...') %>
                       <span id="upd-phase" class="text-muted"></span>
@@ -292,16 +193,37 @@
                     </script>
 % }
 
-                    <div class="row">
-                        <div class="col-lg-12">
-				<h1 class="page-header"><a href="<%= ($addon->{'program'}) %>"><%= ($TEXT->{$addon->{'description'}}) %></a></h1>
-                        </div>
-                    </div>
-		    <%= content %>
-                </div>
+            <div class="window-top">
+                <h1><a href="/<%= $program %>"><%= $title %></a></h1>
+% if (!$home) {
+                <a class="top-button" id="window-close" href="/" title="<%= ($TEXT->{'menu_close'} || 'Back to Home') %>" aria-label="<%= ($TEXT->{'menu_close'} || 'Back to Home') %>"><i class="fa fa-xmark fa-fw"></i></a>
+% }
             </div>
+% if ($group && @{$group->{pages}} > 1) {
+            <nav class="pages" id="pages" aria-label="<%= $TEXT->{"menu_$group->{id}"} // '' %>">
+% for my $p (@{$group->{pages}}) {
+                <a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><i class="fa <%= $p->{icon} %> fa-fw" aria-hidden="true"></i> <%= $tab_name->($p) %>\
+% if ($p->{program} eq 'addons' && $addon_updates > 0) {
+ <span class="badge"><%= $addon_updates %></span>\
+% }
+</a>
+% }
+            </nav>
+% }
+            <%= content %>
+        </main>
 
-        </div>
+        <!-- The menu -->
+        <nav class="dock" id="dock" aria-label="<%= ($TEXT->{'menu_main'} || 'Main menu') %>">
+            <a href="/"<%== $home ? ' aria-current="page"' : '' %>><i class="fa fa-house" aria-hidden="true"></i><span><%= ($TEXT->{'menu_home'} || 'Home') %></span></a>
+% for my $g (@menu) {
+            <a href="/<%= $g->{pages}[0]{program} %>" id="dock-<%= $g->{id} %>"<%== $group && $group->{id} eq $g->{id} ? ' aria-current="page"' : '' %>><i class="fa <%= $g->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"menu_$g->{id}"} // $g->{id} %></span>\
+% if ($g->{id} eq 'apps' && $addon_updates > 0) {
+<b class="badge"><%= $addon_updates %></b>\
+% }
+</a>
+% }
+        </nav>
 
 	<!-- Restart / Shutdown confirmation modals (triggered from the top-nav menu). -->
 	<div class="modal fade" id="restart" tabindex="-1" role="dialog" aria-hidden="true">
@@ -356,24 +278,14 @@
   <!-- /.modal-dialog -->
  </div>
 
-        <!-- jQuery -->
-        <script src="js/jquery.min.js"></script>
+        <script src="/js/jquery.min.js"></script>
+        <script src="/js/bootstrap.min.js"></script>
+        <script src="/js/dataTables/jquery.dataTables.min.js"></script>
+        <script src="/js/dataTables/dataTables.bootstrap.min.js"></script>
+        <script src="<%= easynas::asset_url($self, '/js/easynas-frame.js') %>"></script>
+        <script src="<%= easynas::asset_url($self, '/js/easynas-theme.js') %>"></script>
 
-        <!-- Bootstrap Core JavaScript -->
-        <script src="js/bootstrap.min.js"></script>
-
-        <!-- Metis Menu Plugin JavaScript -->
-        <script src="js/metisMenu.min.js"></script>
-
-	<!-- DataTables JavaScript -->
-        <script src="js/dataTables/jquery.dataTables.min.js"></script>
-        <script src="js/dataTables/dataTables.bootstrap.min.js"></script>
-
-        <!-- Custom Theme JavaScript -->
-        <script src="js/startmin.js"></script>
-        <script src="/js/easynas-theme.js"></script>
-
-	<!-- Page-Level Demo Scripts - Tables - Use for reference -->
+	<!-- A page's table with sorting and pages -->
         <script>
             $(document).ready(function () {
                 $('#dataTables-example').DataTable({

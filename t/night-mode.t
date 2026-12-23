@@ -18,12 +18,12 @@ sub slurp { open(my $fh, '<:encoding(UTF-8)', $_[0]) or die "$_[0]: $!"; local $
 for my $l (qw(default user login)) {
   my $s = slurp("$root/templates/layouts/$l.html.ep");
   my ($head) = $s =~ m{<head>(.*?)</head>}s or die "$l: no <head>";
-  like $head, qr{<link href="/css/easynas-dark\.css" rel="stylesheet">}, "$l: the dark stylesheet";
+  like $head, qr{<link href="<%= easynas::asset_url\(\$self, '/css/easynas-dark\.css'\) %>" rel="stylesheet">}, "$l: the dark stylesheet";
   like $head, qr{localStorage\.getItem\('easynas-theme'\) === 'dark'\) document\.documentElement\.classList\.add\('easynas-dark'\)},
     '...set in <head>, before the page is drawn';
   next if $l eq 'login';
   like $s, qr{id="easynas-theme"[^\n]*data-dark="<%= \(\$TEXT->\{'theme_dark'\}[^\n]*data-light="<%= \(\$TEXT->\{'theme_light'\}}, '...the button, with both labels';
-  like $s, qr{<script src="/js/easynas-theme\.js"></script>}, '...and its script';
+  like $s, qr{<script src="<%= easynas::asset_url\(\$self, '/js/easynas-theme\.js'\) %>"></script>}, '...and its script';
 }
 
 my $js = slurp("$root/public/js/easynas-theme.js");
