@@ -29,7 +29,8 @@ package easynas;
 use Exporter 'import';
 our \@EXPORT = qw($exports);
 my \$conf_dir = '$conf';
-our \@LOG;
+our (\@LOG, \$NEW);
+sub setup_needed { \$NEW }
 sub write_log { push \@LOG, [\@_] }
 sub get_lang_text { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if !%TEXT; return %TEXT }
 EOF2
@@ -96,6 +97,16 @@ for my $bad ('//elsewhere.example', 'https://elsewhere.example/', '/a/../b', "/x
   $t->post_ok('/notice' => form => {agree => 1, back => $bad})->header_is(Location => '/', "not back to \"$bad\"");
 }
 $t->post_ok('/notice' => form => {agree => 1, back => '/filesystem/x-1'})->header_is(Location => '/filesystem/x-1');
+
+# ---- a new NAS: from Home on to the setup wizard, once agreed
+$easynas::NEW = 1;
+$t->post_ok('/notice' => form => {agree => 1, back => '/'})->header_is(Location => '/wizard', 'a new NAS: Home leads to the wizard');
+$t->post_ok('/notice' => form => {agree => 1, back => '/wizard'})->header_is(Location => '/wizard');
+$t->post_ok('/notice' => form => {agree => 1, back => '/filesystem'})->header_is(Location => '/filesystem', '...any other page is gone back to');
+$t->post_ok('/notice' => form => {back => '/'})->header_is(Location => '/', '...and not without agreeing');
+$easynas::NEW = 0;
+$t->post_ok('/notice' => form => {agree => 1, back => '/'})->header_is(Location => '/', 'one that is set up: Home');
+
 %as = (is_auth => 1, user => 'a b;c', role => 'admin');
 $t->post_ok('/notice' => form => {agree => 1, back => '/'});
 like slurp($file), qr/\A\d+ admin\n\z/, 'a strange name is kept as "admin"';
