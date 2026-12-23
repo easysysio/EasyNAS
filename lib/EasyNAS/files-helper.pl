@@ -36,6 +36,9 @@
 #========================================================================
 use strict;
 use warnings;
+# -r, -w and -x ask the kernel: a volume's access list (vol access) is not in
+# the file's mode.
+use filetest 'access';
 use Cwd qw(realpath);
 use Encode ();
 use Errno qw(EACCES EPERM ENOENT EEXIST ENOTEMPTY ENOSPC EDQUOT ENOTDIR EISDIR EROFS);
@@ -127,6 +130,9 @@ sub target_dir {
   fail('protected') if @c < $MIN_DEPTH;
   return real_dir(@c);
 }
+
+# The volume a real path is in: "<pool>/<volume>".
+sub volume_of { return join '/', grep { defined } (split m{/}, substr($_[0], length($ROOT_REAL) + 1))[0, 1] }
 
 # New files in a setgid directory (a group share) stay group-writable, so the
 # other members of the share can work with them -- what Samba's force group and
@@ -578,16 +584,25 @@ if ($op eq 'move' || $op eq 'copy') {
       if (lstat($target)) { push @failed, { name => $text, error => 'exists' }; next; }
     }
 
+    # In another volume it gets the access of the folder it lands in (its list
+    # of who may open it, inherited), as over Samba: not that of where it was.
+    my $far = volume_of($full) ne volume_of($dest);
+    my @as_there = ('--no-preserve=mode', '--preserve=timestamps' . ($> == 0 ? ',ownership' : ''));
     my ($rc, $err);
     if ($op eq 'move') {
       if (rename($full, $target)) { push @done, $text; next; }
-      # Across volumes rename() can't do it; mv copies then removes.
-      ($rc, $err) = run('/bin/mv', '--', $full, $target);
+      # Across volumes rename() can't do it: copied, then removed.
+      if ($far) {
+        ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto', @as_there, '--', $full, $target);
+        ($rc, $err) = run('/bin/rm', '-rf', '--one-file-system', '--', $full) if $rc == 0;
+      } else {
+        ($rc, $err) = run('/bin/mv', '--', $full, $target);
+      }
     } else {
       # -P: copy symlinks as links. --reflink=auto: an instant, space-sharing
       # copy where the filesystem supports it (btrfs), a plain one elsewhere.
       ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto',
-                        '--preserve=mode,timestamps', '--', $full, $target);
+                        ($far ? @as_there : '--preserve=mode,timestamps'), '--', $full, $target);
     }
     if ($rc != 0) {
       my $code = $err =~ /denied|not permitted/i ? 'denied'

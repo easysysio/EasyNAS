@@ -1,0 +1,260 @@
+#!/usr/bin/perl
+# Tests for the Shared folders page: one form that makes a volume, says who
+# may open it and shares it, and the same form for one that is there.
+#
+# The page and what it runs (Volumes, Samba, NFS, the setup wizard's call)
+# are the real ones, against a stub of the easynas helper module that keeps
+# the files and the access lists in memory and records what root is asked.
+#
+# Run: prove -v t/folders-web.t      (needs Mojolicious)
+use Mojo::Base -strict;
+use Test::More;
+use Test::Mojo;
+use Mojo::File qw(curfile tempdir);
+use Mojolicious::Lite -signatures;
+no warnings 'once';
+
+my $root = curfile->dirname->dirname->to_abs;
+my $stub = tempdir;
+sub put_file { my ($f, $s) = @_; open my $fh, ">", $f or die "$f: $!"; print $fh $s; close $fh }
+
+open(my $real, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
+my $source = do { local $/; <$real> };
+close $real;
+my ($exports) = $source =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
+my ($access)  = $source =~ /^(sub folder_access\n.*?^\}\n)/ms or die 'no folder_access';
+put_file($stub->child('easynas.pm'), <<"EOF2" . $access . <<'EOF3');
+package easynas;
+use Exporter 'import';
+our \@EXPORT = qw($exports);
+sub get_lang_text  { our %TEXT; if (!%TEXT) { do '$root/lang/en-en/lang_english_easynas.pl' } return %TEXT }
+sub get_mount_dir  { '$stub/mnt' }
+EOF2
+our (%FILE, %ACL, %VOL, @DID, %FAIL, %ON, %QUOTA, @LOG, $JOINED);
+our %ADDON = (samba => { name => 'samba', program => 'samba', config => '/smb.conf', service => 'smb.service' },
+              nfs   => { name => 'nfs', program => 'nfs', config => '/exports', service => 'nfs-server.service' });
+sub get_addon_info { my $n = $_[0]; return $n =~ /^(?:samba|nfs|files)$/ ? $ADDON{$n} : { name => $n, program => $n } }
+sub write_log      { push @LOG, "@_" }
+sub get_group_default { 'users' }
+sub get_admin_group   { 'easynas-admins' }
+sub directory_joined  { $JOINED ? 1 : 0 }
+sub users_info  { (alice => [1000, 'alice', 'Alice P', 'users', 0, 'local'], zoe => [1001, 'zoe', '', 'users', 0, 'local'],
+                   dave => [1000007, 'dave', '', 'users', 0, 'domain'], lost => [1000009, 'lost', '', '', 0, 'missing']) }
+sub groups_info { (users => [100, 'users', 'local'], staff => [1002, 'staff', 'local'], 'easynas-admins' => [1003, 'easynas-admins', 'local']) }
+sub fs_info     { (ROOT => ['u', 'good', '', '', '9G', '', '', '', 'Mounted'], data => ['u', 'good', '', '', '2.1T', '', '', '', 'Mounted'],
+                   off => ['u', 'good', '', '', '', '', '', '', 'UnMounted']) }
+sub vol_info    { map { my ($f, $v) = split m{/}; ($_ => [256, $v, $f, '1.5G']) } keys %VOL }
+sub fs_quotas   { $QUOTA{on} ? { 256 => [5, $QUOTA{limit}] } : undef }
+sub root_query  { return map { my ($f, $v) = split m{/}; "ID 256 gen 1 top level 5 path $v" } keys %VOL if $_[0] eq 'subvolumes'; return }
+sub root_read   { $FILE{$_[0]} }
+sub root_lines  { split /^/, $FILE{$_[0]} // '' }
+sub root_write  { return 0 if $FAIL{$_[0]}; $FILE{$_[0]} = $_[1]; 1 }
+sub root_append { return 0 if $FAIL{$_[0]}; $FILE{$_[0]} .= $_[1]; 1 }
+sub drop_block  { my ($c, $a, $b) = @_; my ($in, @k); for (split /^/, $c) { $in = 1 if /$a/; push @k, $_ unless $in; $in = 0 if /$b/ } join '', @k }
+sub get_service_status { $ON{$_[0]} }
+sub service_ctl { my ($op, $s) = @_; push @DID, "$op $s"; $ON{$s} = 1 if $op eq 'start'; 1 }
+sub root_do     {
+  my @a = @_;
+  if ("@a[0,1]" eq 'vol access' && @a == 4) { my $l = $ACL{"$a[2]/$a[3]"} // "mode\n"; return defined $l && $l ne 'broken' ? (1, $l) : (0, 'no') }
+  push @DID, "@a";
+  return (0, 'refused') if $FAIL{"@a[0,1]"};
+  if ("@a[0,1]" eq 'vol create') { $VOL{"$a[2]/$a[3]"} = 1 }
+  if ("@a[0,1]" eq 'vol delete') { delete $VOL{"$a[2]/$a[3]"} }
+  if ("@a[0,1]" eq 'vol access') { $ACL{"$a[2]/$a[3]"} = join "\n", 'list', (map { join ' ', split /:/ } @a[4 .. $#a]), '' }
+  return (1, '');
+}
+sub samba_shadow_lines { '' }
+sub samba_previous_versions { $_[0] }
+for my $n (@EXPORT) { no strict 'refs'; *{$n} = sub { return } unless defined &{$n} }
+1;
+EOF3
+$stub->child('layouts')->make_path;
+put_file($stub->child('layouts', 'default.html.ep'), '<%= content %>');
+unshift @INC, "$stub";
+BEGIN {
+  *CORE::GLOBAL::getpwnam = sub { my %id = (root => 0); wantarray ? ($_[0], 'x', $id{$_[0]}) : $id{$_[0]} };
+  *CORE::GLOBAL::getgrnam = sub { my %id = (root => 0); wantarray ? ($_[0], 'x', $id{$_[0]}) : $id{$_[0]} };
+}
+require "$root/lib/EasyNAS/Controller/$_.pm" for qw(volume samba nfs wizard folders);
+$EasyNAS::Controller::Volume::SNAP_CONF = "$stub/snapshots";
+
+app->secrets(['test']);
+app->renderer->paths(["$stub", "$root/templates"]);
+any '/folders' => sub ($c) { $c->session(is_auth => 1, user => 'admin', role => 'admin'); EasyNAS::Controller::Folders::view($c) };
+my $t = Test::Mojo->new;
+$t->ua->max_redirects(1);
+
+sub reset_nas {
+  %easynas::FILE = ('/smb.conf' => "[global]\n", '/exports' => '');
+  %easynas::VOL = %easynas::ACL = %easynas::FAIL = %easynas::ON = %easynas::QUOTA = (); @easynas::DID = @easynas::LOG = ();
+}
+my $did  = sub { my ($what) = @_; my @d = grep { /^\Q$what\E/ } @easynas::DID; @easynas::DID = () if !$what; @d };
+my $post = sub { my (%f) = @_; @easynas::DID = (); $t->post_ok('/folders' => form => \%f) };
+my $on   = sub { my ($sel) = @_; $t->tx->res->dom->at("$sel\[checked]") ? 1 : 0 };
+my $who  = sub { my $e = $t->tx->res->dom->at('input[name=who][checked]'); $e ? $e->attr('value') : '' };
+
+# ---- nothing there yet
+reset_nas();
+$t->get_ok('/folders')->status_is(200)->element_exists('#folders-none')->element_exists('#folder-new[href="/folders?action=newmenu"]');
+
+# ---- the form for a new one
+$t->get_ok('/folders?action=newmenu')->status_is(200)
+  ->text_like('#f-fs option', qr/^data \(2\.1T free\)$/, 'where: a mounted file system, with its free space');
+is_deeply $t->tx->res->dom->find('#f-fs option')->map(attr => 'value')->to_array, ['data'], '...not the system, nor one that is not mounted';
+is $who->(), 'all', 'everyone, unless something else is chosen';
+ok $on->("input[name=$_]"), "$_: on" for qw(smb scheduled);
+ok !$on->("input[name=$_]"), "$_: off" for qw(nfs timemachine);
+is_deeply $t->tx->res->dom->find('#people select')->map(attr => 'name')->to_array, [qw(user:alice user:dave user:zoe group:staff)],
+  'the people and groups: not users (everyone), the administrators, or an account that is gone';
+$t->element_exists('select[name="user:alice"] option[value=no]')->element_exists_not('select[name="group:staff"] option[value=no]', 'a group cannot be kept out')
+  ->element_exists_not('input[name=limit]', 'no size limit without quotas')->element_exists_not('#folder-delete');
+
+# ---- one for everyone
+$post->(action => 'create', name => 'photos', fs => 'data', who => 'all', smb => 1, scheduled => 1)->status_is(200)
+  ->text_like('.alert-success', qr/photos is ready/)->element_exists('#connect');
+is_deeply [$did->('vol')], ['vol create data photos', 'vol owner data photos root root 700', 'vol access data photos group:users:rw'],
+  'made closed, then opened to who may open it';
+is_deeply [$did->('snap')], ['snap set data photos 24 14 8'], 'snapshots';
+like $easynas::FILE{'/smb.conf'}, qr{\[photos\]\npath = \Q$stub\E/mnt/data/photos\n.*inherit acls = yes\ncreate mask = 0660\ndirectory mask = 0770\n}s, 'shared, what is made in it with the whole list';
+ok $easynas::ON{'smb.service'}, 'Samba was off: it is on';
+is $easynas::FILE{'/exports'}, '', 'not over NFS';
+$t->content_like(qr{\\\\127\.0\.0\.1\\photos})->content_like(qr{smb://127\.0\.0\.1/photos})->content_unlike(qr/127\.0\.0\.1:\//);
+
+# ---- one for some people
+$post->(action => 'create', name => 'work', fs => 'data', who => 'some', smb => 1, timemachine => 1, nfs => 1,
+        'user:alice' => 'rw', 'user:dave' => 'ro', 'user:zoe' => '', 'group:staff' => 'rw', 'group:evil' => 'no', 'user:x;y' => 'rw')
+  ->text_like('.alert-success', qr/work is ready/);
+is_deeply [$did->('vol access')], ['vol access data work group:staff:rw user:alice:rw user:dave:ro'], 'only who was chosen, and only what can be a name';
+like $easynas::FILE{'/smb.conf'}, qr/\[work\].*fruit:time machine = yes/s, 'Time Machine';
+like $easynas::FILE{'/exports'}, qr{^\Q$stub\E/mnt/data/work \*\(rw,sync,no_subtree_check\)$}m, 'NFS';
+ok $easynas::ON{'nfs-server.service'}, '...on';
+is_deeply [$did->('snap')], [], 'no snapshots when they are not wanted';
+is $who->(), 'some', 'its page shows who';
+is $t->tx->res->dom->at('select[name="user:dave"] option[selected]')->attr('value'), 'ro', '...and what each may';
+$t->content_like(qr{127\.0\.0\.1:\Q$stub\E/mnt/data/work});
+
+# ---- refused, with nothing made and what was typed still there
+for ([{ name => '' }, qr/Give the folder a name/], [{ name => '../x' }, qr/A name has letters/], [{ name => 'homes' }, qr/A name has letters/],
+     [{ fs => 'ROOT' }, qr/needs a mounted file system/], [{ fs => 'off' }, qr/needs a mounted file system/],
+     [{ who => 'some' }, qr/Choose at least one/], [{ who => 'some', 'user:zoe' => 'no' }, qr/Choose at least one/], [{ who => '' }, qr/Choose at least one/],
+     [{ name => 'PHOTOS' }, qr/share called PHOTOS already/], [{ limit => '5' }, qr/needs quotas/]) {
+  my ($f, $says) = @$_;
+  $post->(action => 'create', name => 'new1', fs => 'data', who => 'all', smb => 1, %$f)->text_like('.alert-danger', $says, join ' ', 'refused:', %$f);
+  is_deeply [$did->('vol')], [], '...nothing made';
+}
+$post->(action => 'create', name => 'n w', fs => 'data', who => 'read', nfs => 1, 'user:zoe' => 'rw');
+$t->element_exists('#f-name[value="n w"]');
+is $who->(), 'read'; ok $on->('input[name=nfs]') && !$on->('input[name=smb]'), 'the form keeps what was chosen';
+is $t->tx->res->dom->at('select[name="user:zoe"] option[selected]')->attr('value'), 'rw', '...for each person too';
+
+# ---- the list
+$t->get_ok('/folders');
+my %row = map { $_->attr('data-folder') => $_->find('td')->map(sub { $_->all_text =~ s/\s+/ /gr =~ s/^ | $//gr })->to_array } $t->tx->res->dom->find('#folders tbody tr')->each;
+is $row{'data/photos'}[0], 'Everyone';
+is $row{'data/photos'}[1], 'Windows and Mac';
+is $row{'data/work'}[0], 'staff, alice, dave';
+is $row{'data/work'}[1], 'Windows and Mac Linux Time Machine';
+$easynas::ADDON{files} = { name => 'files', program => 'files' };
+$t->get_ok('/folders')->text_like('tr[data-folder="data/photos"]', qr/^\s*$/)->content_like(qr/Web browser/, 'with the File Manager: from a browser too');
+delete $easynas::ADDON{files};
+
+# ---- a change of something else leaves who may open it alone
+my @work = (action => 'save', fs => 'data', vol => 'work', who => 'some', 'user:alice' => 'rw', 'user:dave' => 'ro', 'group:staff' => 'rw');
+$post->(@work, smb => 1, timemachine => 1, nfs => 1, scheduled => 1)->text_like('.alert-success', qr/^\s*The settings are saved\.\s*$/m);
+is_deeply [$did->('vol access')], [], 'the same people: the list is not set again';
+is_deeply [$did->('snap')], ['snap set data work 24 14 8'], 'snapshots turned on';
+# ... an account that can't be found (all of the domain's, while it is away)
+$easynas::ACL{'data/work'} .= "user 1000011 rw\n";
+$post->(@work, smb => 1, timemachine => 1, nfs => 1);
+is_deeply [$did->('vol access')], [], 'nor when one of them cannot be found now';
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=work')->text_like('#gone', qr/now: 1\./);
+
+# ---- who may open it
+$post->(@work, 'user:zoe' => 'no', smb => 1, timemachine => 1, nfs => 1)->text_like('.alert-success', qr/a few minutes/);
+is_deeply [$did->('vol access')], ['vol access data work group:staff:rw user:alice:rw user:dave:ro user:zoe:no'], 'someone kept out';
+$post->(action => 'save', fs => 'data', vol => 'work', who => 'some', smb => 1)->text_like('.alert-danger', qr/Choose at least one/);
+is_deeply [$did->('')], [], 'nobody: refused, nothing done';
+$post->(action => 'save', fs => 'data', vol => 'work', who => 'read', 'user:alice' => 'rw', smb => 1);
+is_deeply [$did->('vol access')], ['vol access data work group:users:ro user:alice:rw'], 'everyone reads, one writes';
+is $who->(), 'read';
+unlike $easynas::FILE{'/smb.conf'}, qr/fruit:time machine/, 'Time Machine unticked: off';
+is $easynas::FILE{'/exports'}, '', 'NFS unticked: withdrawn';
+
+# ---- no longer shared
+$post->(action => 'save', fs => 'data', vol => 'work', who => 'read', 'user:alice' => 'rw');
+unlike $easynas::FILE{'/smb.conf'}, qr/\[work\]/, 'the Samba share is gone';
+like $easynas::FILE{'/smb.conf'}, qr/\[photos\]/, '...that one only';
+ok $easynas::VOL{'data/work'}, '...and the volume is there';
+
+# ---- a volume made elsewhere: an owner and permissions, and guests
+$easynas::VOL{'data/old'} = 1;
+$easynas::ACL{'data/old'} = "mode\nuser zoe rw\nothers ro\n";
+$easynas::FILE{'/smb.conf'} .= join '', map { "#### $_ ####\n[$_]\npath = $stub/mnt/data/old\nbrowsable = no\nguest ok = yes\nread only = yes\ncomment = $_\n" } qw(oldname second);
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists('#guest')->content_like(qr/As it is now: zoe/);
+is $who->(), 'keep', 'who may open it stays unless something is chosen';
+my $before = $easynas::FILE{'/smb.conf'};
+$post->(action => 'save', fs => 'data', vol => 'old', who => 'keep', smb => 1);
+is $easynas::FILE{'/smb.conf'}, $before, 'saved as it is: nothing changes';
+is_deeply [$did->('vol')], [];
+$post->(action => 'save', fs => 'data', vol => 'old', who => 'all', smb => 1);
+is_deeply [$did->('vol access')], ['vol access data old group:users:rw'], 'everyone';
+my @s = EasyNAS::Controller::Samba::shares_of('data/old');
+is_deeply [map { [@$_{qw(name guest browsable readonly listed)}] } @s], [map { [$_, 'no', 'no', 'yes', 1] } qw(oldname second)],
+  'its shares, under their own names: no guests any more, the list is followed, the rest as it was';
+$easynas::ACL{'data/old'} = "mode\n";
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists('#who-app', 'only root: an app may keep its files there');
+$easynas::ACL{'data/old'} = "mode\nothers ro\n";
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists_not('#who-app', '...not when anyone can open it')->content_like(qr/As it is now: Anyone/);
+$easynas::ACL{'data/old'} = 'broken';
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->status_is(200)->content_like(qr/Not known/);
+$t->get_ok('/folders')->status_is(200)->content_like(qr/Not known/);
+
+# ---- what fails is said
+$easynas::FAIL{'vol access'} = 1;
+$post->(action => 'create', name => 'half', fs => 'data', who => 'all')->text_like('.alert-danger', qr/half was made, but: Who can open it could not be set/);
+delete $easynas::FAIL{'vol access'}; $easynas::FAIL{'vol create'} = 1;
+$post->(action => 'create', name => 'none', fs => 'data', who => 'all', smb => 1)->element_exists('.alert-danger')->element_exists('#f-name[value=none]');
+unlike $easynas::FILE{'/smb.conf'}, qr/\[none\]/, 'no volume: no share';
+delete $easynas::FAIL{'vol create'}; $easynas::FAIL{'/smb.conf'} = 1;
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'all')->text_like('.alert-danger', qr/Samba share could not be saved/);
+delete $easynas::FAIL{'/smb.conf'};
+
+# ---- a size limit, with quotas
+%easynas::QUOTA = (on => 1, limit => 500 * 1024**3);
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos')->element_exists('#f-limit[value="500"]');
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'all', smb => 1, scheduled => 1, limit => '500', unit => 'GB');
+is_deeply [$did->('vol limit')], [], 'the same limit: not set again';
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'all', smb => 1, limit => '1.5', unit => 'TB');
+is_deeply [$did->('vol limit')], ['vol limit data photos 1649267441664'], 'a new one';
+$post->(action => 'save', fs => 'data', vol => 'photos', who => 'some', 'user:zoe' => 'rw', limit => 'lots', unit => 'TB')->element_exists('.alert-danger');
+is_deeply [$did->('')], [], 'not a size: nothing is changed at all';
+%easynas::QUOTA = ();
+
+# ---- add-ons that are not installed
+{
+  local %easynas::ADDON;
+  $t->get_ok('/folders?action=newmenu')->element_exists("input[name=$_][disabled]", "$_: needs its add-on") for qw(smb nfs timemachine);
+  $post->(action => 'create', name => 'alone', fs => 'data', who => 'all', smb => 1, nfs => 1)->text_like('.alert-success', qr/alone is ready/);
+  unlike $easynas::FILE{'/smb.conf'}, qr/\[alone\]/;
+}
+
+# ---- in a domain: how the NAS's own users sign in
+$easynas::JOINED = 1;
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=photos')->content_like(qr/NAS-NAME\\user/);
+$easynas::JOINED = 0;
+
+# ---- delete
+$easynas::FAIL{'vol delete'} = 1;
+$post->(action => 'delete', fs => 'data', vol => 'photos')->element_exists('.alert-danger');
+like $easynas::FILE{'/smb.conf'}, qr/\[photos\]/, 'not deleted: still shared';
+delete $easynas::FAIL{'vol delete'};
+$post->(action => 'delete', fs => 'data', vol => 'photos')->text_like('.alert-success', qr/photos was deleted/);
+unlike $easynas::FILE{'/smb.conf'}, qr/\[photos\]/, 'deleted, with its share';
+$post->(action => 'delete', fs => 'ROOT', vol => 'x')->text_like('.alert-danger', qr/not there any more/);
+is_deeply [$did->('vol delete')], [], 'never one of the system';
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=gone')->status_is(200)->text_like('.alert-danger', qr/not there any more/);
+@easynas::DID = ();
+$t->get_ok('/folders?action=delete&fs=data&vol=work')->status_is(200);
+is_deeply [$did->('')], [], 'a GET changes nothing';
+
+done_testing;

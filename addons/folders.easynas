@@ -1,0 +1,9 @@
+<addon>
+ <name>folders</name>
+ <description>folders_manager</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>sharing</type>
+ <icon>fa-folder-tree</icon>
+ <program>folders</program>
+</addon>

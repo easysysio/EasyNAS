@@ -1,0 +1,4 @@
+% if ($result eq 'success' || $result eq 'fail') {
+<div class="alert alert-<%= $result eq 'fail' ? 'danger' : 'success' %> alert-dismissable" role="<%= $result eq 'fail' ? 'alert' : 'status' %>">
+<button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button><%= $msg %></div>
+% }

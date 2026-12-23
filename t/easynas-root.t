@@ -1779,6 +1779,56 @@ is slurp($names), "alice\n", '...and its name in the list SSH lets in';
 is +(stat $names)[2] & 07777, 0644, '...root\'s, not writable by others (pam_listfile asks that)';
 ($rc) = run(qw(directory add user alice));
 is $rc, 4, '...a second time: added already';
+
+# ---- vol access: who may open a volume (real ACLs: t/volume-access.t)
+{
+  my $v = "$r/mnt/data/acl";
+  mkdir $v; chmod 0750, $v;
+  put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n") for qw(setfacl find systemd-run);
+  put("$d/bin/getfacl", "#!/bin/sh\ncat $d/acl\n");
+  chmod 0755, map { "$d/bin/$_" } qw(setfacl getfacl find systemd-run);
+  ($rc, $calls) = run(qw(vol access data acl user:alice:rw));
+  is $rc, 0, 'an access list, with an added domain user';
+  my $want = 'u::rwx,g::---,o::---,m::rwx,u:1011448:rwx';
+  my $dirs = join ',', $want, map { "d:$_" } split /,/, $want;
+  like $calls, qr{\Asetfacl --set \Q$dirs\E -- /proc/self/fd/\d+\nstop easynas-access-data:acl\.service\n\z},
+    '...by number, inherited, nobody else; an earlier run is stopped; nothing in it, nothing more to do';
+  put("$v/file", 'x'); mkdir "$v/.easynas";
+  ($rc, $calls) = run(qw(vol access data acl user:alice:ro));
+  my ($unit) = $calls =~ /^(systemd-run .*)$/m;
+  like $unit, qr{--unit=easynas-access-data:acl\.service -p ProtectSystem=strict -p ReadWritePaths=\Q$v\E -p PrivateDevices=yes -p NoNewPrivileges=yes },
+    'what is in it: a unit that can write nowhere but in the volume';
+  like $unit, qr{ -- $d/bin/find \Q$v\E -mindepth 1 -path \Q$v\E/\.easynas -prune -o -type d }, '...EasyNAS\'s own directory left alone';
+  like $unit, qr{-type f -perm /111 -exec $d/bin/setfacl -P --set \S*u:1011448:r-x -- \{\} \+ -o -type f -exec $d/bin/setfacl -P --set u::rw-,\S*,m::rw-,u:1011448:r-- -- }, '...a file is run only when it was a program';
+  unlink "$v/file";
+  for my $bad (['user:alice:no'], ['user:bob:rw'], ['user:root:rw'], ['user:easynas:rw'], ['group:staffx:rw'], ['group:root:rw'], ['group:wheel:ro'], ['group:easynas-admins:rw'],
+               ['user:alice:rwx'], ['user:1011448:rw'], ['alice:rw'], ['other::rw'], ['user:alice:rw,o::rwx'], ["user:alice:rw\n"], ['user:alice:rw', 'user:alice:ro'], ['']) {
+    ($rc, $calls) = run(qw(vol access data acl), @$bad);
+    is $rc, 2, "refused: vol access @$bad";
+    unlike $calls, qr/setfacl|systemd-run/, '...nothing changed';
+  }
+  ($rc, $calls) = run(qw(vol access data lnk user:alice:rw));
+  is $rc, 2, 'a link is no volume';
+  mkdir "$r/mnt/ROOT"; mkdir "$r/mnt/ROOT/x";
+  ($rc, $calls) = run(qw(vol access ROOT x user:alice:rw));
+  is $rc, 2, 'nor is anything of the system\'s'; rmdir "$r/mnt/ROOT/x"; rmdir "$r/mnt/ROOT";
+  SKIP: {
+    skip 'no NAS-range account and group here', 2 unless $nas_user && $nas_group;
+    ($rc, $calls) = run(qw(vol access data acl), "user:$nas_user:no", "group:$nas_group:ro");
+    is $rc, 0, 'a NAS user kept out, a NAS group read-only' or diag slurp("$d/err");
+    my $gid = getgrnam($nas_group);
+    like $calls, qr/^setfacl --set \S*,m::rwx,u:$nas_uid:---,g:$gid:r-x,d:u::rwx/m, '...as given';
+  }
+  # What it has, read back.
+  my $sees = sub { put("$d/acl", $_[0]); return out_of(qw(vol access data acl)) };
+  ($rc, $out) = $sees->("# file: x\n# owner: 0\n# group: 0\nuser::rwx\nuser:1011448:rwx\nuser:1011999:r-x\ngroup::---\nmask::rwx\nother::---\ndefault:user::rwx\ndefault:user:1011448:rwx\n");
+  is $out, "list\nuser alice rw\nuser 1011999 ro\n", 'a list: names, a number for an account that is gone';
+  ($rc, $out) = $sees->("# owner: 0\n# group: 0\nuser::rwx\nuser:1011448:rwx\ngroup::---\nmask::r-x\nother::---\n");
+  is $out, "list\nuser alice ro\n", '...what the mask allows';
+  ($rc, $out) = $sees->("# owner: 1011448\n# group: 0\nuser::rwx\ngroup::rwx\nother::r-x\n");
+  is $out, "mode\nuser alice rw\nothers ro\n", 'an owner and a mode, as the Volumes page sets them';
+  rmdir "$v/.easynas"; rmdir $v; unlink "$d/bin/getfacl", "$d/bin/setfacl", "$d/bin/find";
+}
 ($rc) = run(qw(directory add user nosuch));
 is $rc, 3, 'a user the domain has not: not found';
 ($rc, $out, $calls) = out_of(qw(directory add user localguy));

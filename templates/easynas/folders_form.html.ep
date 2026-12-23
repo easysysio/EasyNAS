@@ -1,0 +1,146 @@
+% layout 'default';
+%# One shared folder: a new one, or the settings of one that is there.
+% my $q = "fs=$f->{fs}&vol=$f->{name}";
+%= include 'easynas/folders_message'
+<p><a href="/folders"><i class="fa fa-arrow-left"></i> <%= $TEXT->{'folders_back'} %></a></p>
+<h2 class="folder-title"><%= $new ? $TEXT->{'folders_new'} : $f->{name} %></h2>
+% if (!$new) {
+<p class="text-muted"><%= sprintf($TEXT->{'folders_on'}, $f->{fs}) %><% if ($size ne '') { %> &middot; <%= $size %><% } %></p>
+% if (@$shares || $f->{nfs}) {
+<section class="panel panel-default" id="connect">
+ <div class="panel-heading"><b><%= $TEXT->{'folders_connect'} %></b></div>
+ <div class="panel-body">
+  <dl class="connect">
+%  for my $s (@$shares) {
+   <dt><%= $TEXT->{'folders_windows'} %></dt><dd><code>\\<%= $host %>\<%= $s->{name} %></code></dd>
+   <dt><%= $TEXT->{'folders_mac'} %></dt><dd><code>smb://<%= $host %>/<%= $s->{name} %></code></dd>
+%  }
+%  if ($f->{nfs}) {
+   <dt><%= $TEXT->{'folders_linux'} %></dt><dd><code><%= $host %>:<%= $path %></code></dd>
+%  }
+  </dl>
+%  if (@$shares && $joined) {
+  <p class="help-block"><%= $TEXT->{'folders_joined'} %></p>
+%  }
+%  if (@$shares && !$smb_on) {
+  <p class="text-warning" id="smb-off"><%= $TEXT->{'folders_smb_off'} %> <a href="/samba"><%= 'Samba' %></a></p>
+%  }
+%  if ($f->{nfs} && !$nfs_on) {
+  <p class="text-warning" id="nfs-off"><%= $TEXT->{'folders_nfs_off'} %> <a href="/nfs"><%= 'NFS' %></a></p>
+%  }
+ </div>
+</section>
+% }
+% }
+<form method="post" action="/folders" id="folder-form">
+<input type="hidden" name="action" value="<%= $new ? 'create' : 'save' %>">
+% if (!$new) {
+<input type="hidden" name="fs" value="<%= $f->{fs} %>"><input type="hidden" name="vol" value="<%= $f->{name} %>">
+% } else {
+<div class="folder-pair">
+ <div class="form-group">
+  <label for="f-name"><%= $TEXT->{'folders_name'} %></label>
+  <input class="form-control" id="f-name" name="name" value="<%= $f->{name} %>" maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9._\-]*" title="<%= $TEXT->{'folders_bad_name'} %>" required autocomplete="off" spellcheck="false">
+ </div>
+ <div class="form-group">
+  <label for="f-fs"><%= $TEXT->{'folders_where'} %></label>
+  <select class="form-control" id="f-fs" name="fs">
+%  for my $p (@$places) {
+   <option value="<%= $p->{name} %>"<%= $p->{name} eq $f->{fs} ? ' selected' : '' %>><%= $p->{name} %><%= $p->{free} ne '' ? ' (' . sprintf($TEXT->{'folders_free'}, $p->{free}) . ')' : '' %></option>
+%  }
+  </select>
+ </div>
+</div>
+% }
+
+<fieldset class="folder-part" id="who">
+ <legend><%= $TEXT->{'folders_who'} %></legend>
+% if (!$new && $only_root) {
+ <p class="alert alert-warning" id="who-app"><%= $TEXT->{'folders_app'} %></p>
+% }
+% my @who = (($f->{who} eq 'keep' ? ['keep', sprintf($TEXT->{'folders_keep'}, $who), $TEXT->{$access && $access->{list} ? 'folders_keep_list' : 'folders_keep_mode'}] : ()),
+%            map { [$_, $TEXT->{"folders_is_$_"}, $TEXT->{"folders_is_${_}_help"}] } qw(all read some));
+% for my $w (@who) {
+ <label class="choice"><input type="radio" name="who" value="<%= $w->[0] %>"<%= $f->{who} eq $w->[0] ? ' checked' : '' %>>
+  <span><b><%= $w->[1] %></b><small><%= $w->[2] %></small></span></label>
+% }
+ <div id="people">
+% if (!@$users && !@$groups) {
+  <p class="text-muted"><%= $TEXT->{'folders_no_people'} %> <a href="/users"><%= $TEXT->{'tab_users'} %></a></p>
+% } else {
+  <div class="table-responsive"><table class="table">
+   <thead><tr><th><%= $TEXT->{'folders_person'} %></th><th><%= $TEXT->{'folders_may'} %></th></tr></thead>
+   <tbody>
+%  for my $p (@$users, @$groups) {
+%   my $group = $p->{key} =~ /^group/;
+    <tr><td><i class="fa fa-<%= $group ? 'users' : 'user' %>" aria-hidden="true"></i> <%= $p->{name} %>
+      <small class="text-muted"><%= $group ? $TEXT->{'folders_group'} : $p->{domain} ? $TEXT->{'folders_domain'} : $p->{full} %></small></td>
+     <td><select class="form-control" name="<%= $p->{key} %>" aria-label="<%= $p->{name} %>">
+%   for my $o (['', 'folders_may_none'], ['rw', 'folders_may_rw'], ['ro', 'folders_may_ro'], $group ? () : ['no', 'folders_may_no']) {
+      <option value="<%= $o->[0] %>"<%= $p->{may} eq $o->[0] ? ' selected' : '' %>><%= $TEXT->{$o->[1]} %></option>
+%   }
+     </select></td></tr>
+%  }
+   </tbody></table></div>
+  <p class="help-block"><%= $TEXT->{'folders_people_help'} %></p>
+% }
+% if (!$new && @$gone) {
+  <p class="text-warning" id="gone"><%= sprintf($TEXT->{'folders_gone_people'}, scalar @$gone) %></p>
+% }
+ </div>
+% if (!$new && $guest) {
+ <p class="text-warning" id="guest"><%= $TEXT->{'folders_guest'} %></p>
+% }
+</fieldset>
+
+<fieldset class="folder-part" id="reach">
+ <legend><%= $TEXT->{'folders_reach'} %></legend>
+ <label class="choice"><input type="checkbox" name="smb" value="1"<%= $f->{smb} ? ' checked' : '' %><%= $smb_ready ? '' : ' disabled' %>>
+  <span><b><%= $TEXT->{'folders_smb'} %></b><small><%= $smb_ready ? $TEXT->{'folders_smb_help'} : sprintf($TEXT->{'folders_needs'}, 'Samba') %></small></span></label>
+ <label class="choice choice-in"><input type="checkbox" name="timemachine" value="1"<%= $f->{timemachine} ? ' checked' : '' %><%= $smb_ready ? '' : ' disabled' %>>
+  <span><b><%= $TEXT->{'folders_from_tm'} %></b><small><%= $TEXT->{'folders_tm_help'} %></small></span></label>
+ <label class="choice"><input type="checkbox" name="nfs" value="1"<%= $f->{nfs} ? ' checked' : '' %><%= $nfs_ready ? '' : ' disabled' %>>
+  <span><b><%= $TEXT->{'folders_nfs'} %></b><small><%= $nfs_ready ? $TEXT->{'folders_nfs_help'} : sprintf($TEXT->{'folders_needs'}, 'NFS') %></small></span></label>
+</fieldset>
+
+<fieldset class="folder-part" id="safe">
+ <legend><%= $TEXT->{'folders_safe'} %></legend>
+ <label class="choice"><input type="checkbox" name="scheduled" value="1"<%= $f->{scheduled} ? ' checked' : '' %>>
+  <span><b><%= $TEXT->{'folders_snap'} %></b><small><%= $TEXT->{'folders_snap_help'} %></small></span></label>
+% if ($new ? (grep { $_->{quota} } @$places) : $quota) {
+ <div class="form-group form-inline folder-limit">
+  <label for="f-limit"><%= $TEXT->{'vol_limit'} %></label>
+  <input type="text" inputmode="decimal" class="form-control" id="f-limit" name="limit" size="8" value="<%= $f->{limit} %>" placeholder="<%= $TEXT->{'vol_limit_none_ph'} %>">
+  <select name="unit" class="form-control" aria-label="GB / TB">
+%  for my $u (qw(GB TB)) {
+   <option value="<%= $u %>"<%= ($f->{unit} || 'GB') eq $u ? ' selected' : '' %>><%= $u %></option>
+%  }
+  </select>
+ </div>
+% }
+</fieldset>
+
+<p class="folder-go"><button type="submit" class="btn btn-primary"><%= $TEXT->{$new ? 'folders_create' : 'folders_save'} %></button>
+ <a class="btn btn-default" href="/folders"><%= $TEXT->{'folders_cancel'} %></a></p>
+</form>
+% if (!$new) {
+<p><a href="/volume?action=settingsmenu&<%= $q %>"><%= $TEXT->{'folders_more'} %></a></p>
+<form method="post" action="/folders" id="folder-delete" data-ask="<%= sprintf($TEXT->{'folders_delete?'}, $f->{name}) %>">
+ <input type="hidden" name="action" value="delete"><input type="hidden" name="fs" value="<%= $f->{fs} %>"><input type="hidden" name="vol" value="<%= $f->{name} %>">
+ <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> <%= $TEXT->{'folders_delete'} %></button>
+</form>
+% }
+<script>
+(function () {
+  var form = document.getElementById('folder-form'), people = document.getElementById('people'),
+      smb = form.elements.smb, tm = form.elements.timemachine, del = document.getElementById('folder-delete');
+  function show() {
+    var who = form.elements.who.value;
+    people.hidden = who !== 'some' && who !== 'read';
+    if (!smb.disabled) tm.disabled = !smb.checked;
+  }
+  form.addEventListener('change', show);
+  show();
+  if (del) del.addEventListener('submit', function (e) { if (!confirm(del.getAttribute('data-ask'))) e.preventDefault(); });
+})();
+</script>

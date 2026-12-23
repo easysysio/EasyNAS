@@ -256,6 +256,10 @@ sub view ($self) {
                keep_max => \%KEEP_MAX,
                result => $result,
                msg => $msg);
+  # Who may open it is set on the Shared folders page: its owner and
+  # permissions would take the list's place (&owner=1: that is wanted).
+  my $access=folder_access($fs,$vol);
+  $self->stash(listed => $access && $access->{list} && !$self->param('owner') ? 1 : 0);
   $self->stash(vol =>$vol,
   	       fs =>$fs,
        	       users => owners(%users),

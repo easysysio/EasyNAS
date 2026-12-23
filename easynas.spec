@@ -23,6 +23,8 @@ Requires:       perl-XML-LibXML
 Requires:       perl-Number-Bytes-Human
 Requires:       perl-IO-Socket-SSL
 Requires:       btrfsprogs
+# setfacl and getfacl: who may open a shared folder
+Requires:       acl
 Requires:       cron
 Requires:       hdparm
 Requires:       smartmontools
@@ -74,8 +76,10 @@ Provides:       easynas(download-helper) = 1
 # Active Directory domain, and the domain accounts added to EasyNAS, with
 # the list of added users SSH lets in), system ntp (the clock set
 # automatically), and samba upgrade (openSUSE's stock shares out of
-# smb.conf, plain shares for the NAS's users)
-Provides:       easynas(root-helper) = 19
+# smb.conf, plain shares for the NAS's users); 20: vol access (who may open
+# a volume, as POSIX ACLs) and the lines in smb.conf that go with it, and
+# user describe (a user's own full name)
+Provides:       easynas(root-helper) = 20
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. Add-ons older than this version
@@ -821,6 +825,7 @@ EOF
 /easynas/addons/settings.easynas
 /easynas/addons/wizard.easynas
 /easynas/addons/directory.easynas
+/easynas/addons/folders.easynas
 /easynas/lib/EasyNAS.pm
 /easynas/lib/EasyNAS/Controller/disk.pm
 /easynas/lib/EasyNAS/Controller/easynas.pm
@@ -840,6 +845,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/notifications.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
 /easynas/lib/EasyNAS/Controller/directory.pm
+/easynas/lib/EasyNAS/Controller/folders.pm
 /easynas/templates/layouts
 /easynas/templates/easynas/disk*
 /easynas/templates/easynas/filesystem*
@@ -856,6 +862,7 @@ EOF
 /easynas/templates/easynas/power*
 /easynas/templates/easynas/wizard.html.ep
 /easynas/templates/easynas/directory.html.ep
+/easynas/templates/easynas/folders*
 /easynas/startup
 /easynas/lang/en-en/iso.txt
 /easynas/lang/en-en/lang_english_easynas.pl
@@ -1074,7 +1081,7 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        6
+Release:        7
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1168,7 +1175,7 @@ fi
 ##### NFS ####
 %package        fs-nfs
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        NFS addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1197,14 +1204,14 @@ fi
 ##### SAMBA ####
 %package        fs-samba
 Version:        %{version}
-Release:        15
+Release:        16
 Summary:        SAMBA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 # 18: smb.conf may carry Previous Versions (shadow_copy2), a share's size
 # (dfree command) and Time Machine (catia fruit streams_xattr), and the core
 # has samba_shadow_lines; 19: samba upgrade
-Requires:       easynas(root-helper) >= 19
+Requires:       easynas(root-helper) >= 20
 Requires:       samba
 Requires:       samba-winbind
 Requires:       rpcbind

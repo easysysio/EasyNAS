@@ -176,6 +176,12 @@ use SSH (a chosen group), the owner and mode on the Volumes page. NFS stays
 per host (it trusts the client's uid either way); rsync and iSCSI keep their
 own credentials. 2.3.0 ships with added domain users in NAS groups.
 
+*First half built 2026-12-23:* the Shared folders page and `easynas-root vol
+access`, for local users, local groups and added domain users. An account that
+can't be found (every domain user while the domain is unreachable) stays on
+the list until who may open the folder is changed. Still to come: finding
+domain users and groups without adding them first.
+
 ---
 
 ## 1. Decision

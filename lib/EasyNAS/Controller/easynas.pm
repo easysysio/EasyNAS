@@ -35,7 +35,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
-                     fs_quotas size_text
+                     fs_quotas size_text folder_access
                      get_update_state update_progress raid_status notice_needed notice_agree
                      notifications notification_clear notify notify_settings notify_save notify_mail_test
                      home_layout home_layout_save
@@ -904,6 +904,25 @@ sub get_lang_text
     return(%{ lang_strings(current_lang()) });
 }
 
+######### folder_access ######
+# Who may open the volume $fs/$vol, as the root helper reads it (vol access):
+# { list => 1 when it has an access list (the Shared folders page), else 0:
+#           an owner, a group and permissions (the Volumes page),
+#   who  => [['user'|'group', name, 'rw'|'ro'|'no'], ...],
+#   others => 'rw'|'ro'|'' (anyone at all) }; undef when it can't be read.
+sub folder_access
+{
+ my ($fs,$vol)=@_;
+ my ($ok,$out)=root_do('vol','access',$fs,$vol);
+ return undef unless $ok && ($out // '') =~ /^(list|mode)$/m;
+ my %a=(list => $1 eq 'list' ? 1 : 0, who => [], others => '');
+ for (split /\n/, $out) {
+  push @{$a{who}}, [$1,$2,$3] if /^(user|group) (\S+) (rw|ro|no)$/;
+  $a{others}=$1 if /^others (rw|ro)$/;
+ }
+ return \%a;
+}
+
 ######### get_menu ###########
 # The menu at the bottom of every page: the groups, each with its pages. A page
 # is in the group its add-on names (<type>), so installing one adds it there,
@@ -914,7 +933,7 @@ my @menu_groups = ([storage    => 'fa-hard-drive'], [sharing  => 'fa-folder'],
                    [multimedia => 'fa-film'],       [services => 'fa-cubes'],
                    [system     => 'fa-sliders']);
 # Which pages come first; the others follow by name.
-my @menu_first   = qw(filesystem volume disk files samba nfs users groups directory settings addons network);
+my @menu_first   = qw(filesystem volume disk folders files samba nfs users groups directory settings addons network);
 
 sub get_menu
 {

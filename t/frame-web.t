@@ -65,7 +65,7 @@ is_deeply [grep { $in{$_->{program}} && $_->{type} ne 'gadgets' && $in{$_->{prog
 is_deeply [sort grep { $in{$_}[0] eq 'services' } keys %in], [qw(lxc mariadb other phpmyadmin radius)], '...LXC and MariaDB under Services';
 ok !$in{off}, 'one that is turned off: not there';
 my %first = map { $_->{id} => $_->{pages}[0]{program} } @menu;
-is_deeply \%first, { storage => 'filesystem', sharing => 'files', realm => 'users', backup => 'cloudbackup', multimedia => 'dlna', services => 'mariadb', system => 'settings' }, 'what each shows first';
+is_deeply \%first, { storage => 'filesystem', sharing => 'folders', realm => 'users', backup => 'cloudbackup', multimedia => 'dlna', services => 'mariadb', system => 'settings' }, 'what each shows first';
 
 # ---- Home
 $t->get_ok('/')->status_is(200)

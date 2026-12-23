@@ -19,6 +19,14 @@
     <label><%= $vol %></label>
    </div>
    <div class="panel-body">
+% if (stash('listed')) {
+        <div id="vol-listed">
+         <p><%= ($TEXT->{'vol_listed'}) %></p>
+         <p><a class="btn btn-primary" href="/folders?action=foldermenu&fs=<%= $fs %>&vol=<%= $vol %>"><%= ($TEXT->{'vol_listed_open'}) %></a></p>
+        </div>
+        <p><a href="?action=settingsmenu&fs=<%= $fs %>&vol=<%= $vol %>&owner=1"><%= ($TEXT->{'vol_listed_replace'}) %></a></p>
+   </div>
+% } else {
         <form role="form" method="post" action="/volume">
          <input type=hidden name="action" value="savevol">
 	 <input type=hidden name="vol" value="<%= $vol %>">
@@ -135,6 +143,7 @@
 	  </form>
 	  </center>
         </div>
+% }
        </div>
       </div>
      </div>

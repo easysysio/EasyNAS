@@ -10,6 +10,8 @@
 #
 # Run: prove -v t/pages-web.t      (needs Mojolicious, Number::Bytes::Human,
 #                                   XML::LibXML)
+# It takes minutes. PAGES_PART=1/4 ... 4/4 are the same in four parts, to run
+# at the same time: each starts at its share of the pages.
 use Mojo::Base -strict;
 use Test::More;
 use Test::Mojo;
@@ -96,6 +98,11 @@ elsif ($a =~ /^nmcli -g ipv4.method/)   { print "manual\n" }
 elsif ($me eq 'tgtadm')                 { print "Target 1: iqn.2026-07.org.easynas:disk1\n            Backing store path: /mnt/data/music/d1\n" }
 elsif ($a eq 'mariadb --batch --skip-column-names -e SHOW DATABASES') { print "shop\n" }
 elsif ($a =~ /^ls /)                    { print "eth0\nlo\n" }
+elsif ($me eq 'setfacl' && $a =~ /--set (\S+)/) { my $l = $1; if (open(my $f, '>', "$log.acl")) { print $f $l } }
+elsif ($me eq 'getfacl')                { my $l = ''; if (open(my $f, '<', "$log.acl")) { local $/; $l = <$f> }
+  print "# file: x\n# owner: 0\n# group: 0\n";
+  my %k = (u => 'user', g => 'group', o => 'other', m => 'mask');
+  print $l ? map({ my ($k, $i, $p) = split /:/; /^d:/ ? () : "$k{$k}:$i:$p\n" } split /,/, $l) : "user::rwx\ngroup::rwx\nother::r-x\n" }
 elsif ($me eq 'uname')                  { print "x86_64\n" }
 elsif ($me eq 'id')                     { print "users\n" }
 exit 0;
@@ -103,7 +110,7 @@ EOF2
 chmod 0755, "$bin/fake";
 symlink("$bin/fake", "$bin/$_") for qw(btrfs mkfs.btrfs wipefs mount umount smartctl du systemd-run firstboot useradd usermod
   userdel groupadd groupdel chpasswd smbpasswd nmcli exportfs mariadb tgt-setup-lun tgt-admin tgtadm pdbedit chattr zypper
-  addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent ls uname id rpm dmidecode curl power.sh);
+  addon-worker check-update fs-check fs-redundancy date hwclock snapper web-port setpriv systemctl hostname getent getfacl setfacl find ls uname id rpm dmidecode curl power.sh);
 
 # sudo: the real root helper, on the scratch root. Its complaints are kept.
 put("$bin/sudo", "#!/usr/bin/env perl\n" . <<"EOF" . <<'EOF2');
@@ -377,14 +384,20 @@ for my $a (values %addons) {
 my %TYPED = (name => 'new1', newfs => 'new1', group => 'team', desc => 'x', password1 => 'a-Pass1', password2 => 'a-Pass1',
   current => 'old', target => 'iqn.2026-07.org.easynas:new1', size => 1, acl => '', client => 'ap2', ip => '10.0.0.9',
   secret => 'abc', dbname => 'db1', user_name => 'new1', fs_name => 'new1', vol_name => 'new1', share_name => 'new1');
-my (%seen, @todo);
+my (%seen, @todo, %other);       # %other: the pages another part starts at
 my %skip = map { $_ => 1 } qw(logout);
 sub want { my ($how, $url, $form, $from) = @_;
+  return if $how eq 'GET' && $other{$url};
   my $key = join ' ', $how, $url, map { "$_=" . (ref $form->{$_} ? "@{$form->{$_}}" : $form->{$_}) } sort keys %$form;
   push @todo, [$how, $url, $form, $from] unless $seen{$key}++;
 }
-want('GET', '/', {}, 'start');
-want('GET', "/$_", {}, 'start') for sort grep { $_ ne 'dashboard' } keys %src;
+my ($part, $parts) = ($ENV{PAGES_PART} // '') =~ m{^(\d+)/(\d+)$} ? ($1, $2) : (1, 1);
+{
+  my $i = 0;
+  for my $url ('/', map { "/$_" } sort grep { $_ ne 'dashboard' } keys %src) {
+    if ($i++ % $parts == $part - 1) { want('GET', $url, {}, 'start') } else { $other{$url} = 1 }
+  }
+}
 
 # Everything on a page: its links, its data-post links and its forms.
 sub collect { my ($at, $dom) = @_;
@@ -459,6 +472,6 @@ while (my $w = shift @todo) {
   unlike $tx->res->body, qr/confirm\((?:''|"")\)/, '...and asks its questions in words' if $tx->res->body =~ /confirm\(/;
   collect($url, $tx->res->dom);
 }
-cmp_ok $n, '>', 60, "tried $n things";
+cmp_ok $n, '>', 60 / $parts, "tried $n things";
 
 done_testing;

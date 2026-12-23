@@ -3,6 +3,31 @@
 Sharing protocols expose your volumes to the network. NFS, Samba, and SSH ship with the
 base image; more protocols install as [add-ons](addons.md).
 
+## Shared folders
+
+From EasyNAS 2.4, **Sharing → Shared folders** does it all in one form: it
+makes the volume, sets who can open it and shares it.
+
+1. **New shared folder**: give it a name and choose the file system.
+2. **Who can open it**: everyone, everyone to read and some to change, or only
+   the people and groups you choose. Domain users you added on the Users page
+   can be chosen too.
+3. **How people reach it**: Windows and Mac (Samba), with Time Machine if you
+   like, and Linux (NFS). A service that is off is turned on.
+4. **Create shared folder.** Its page then shows the address to use on each
+   kind of computer.
+
+A person's own setting comes before their groups': **No access** keeps someone
+out even when one of their groups is let in. The list is kept on the volume
+itself, so Samba, the file manager, SSH and FTP all follow it, and new files
+get it too. **NFS is different**: it asks for no password and trusts the user
+numbers the client computer sends.
+
+Volumes you made before are on the page as well, and keep their owner and
+permissions until you choose who can open them there. Apps such as MariaDB and
+containers keep their files on volumes that only the system can open: don't
+share those.
+
 ## NFS
 
 For Linux/UNIX clients.

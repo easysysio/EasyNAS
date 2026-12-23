@@ -21,7 +21,7 @@ my %TEXT=get_lang_text($addon->{'name'});
 # vfs_fruit asks for, and no recycle bin: Time Machine deletes its own old
 # backups, and they would only fill it.
 sub share_section {
- my ($share,$path,$browsable,$guest,$readonly,$recycle,$group,$timemachine)=@_;
+ my ($share,$path,$browsable,$guest,$readonly,$recycle,$group,$timemachine,$listed)=@_;
  $recycle=0 if $timemachine;
  my $s = "#### $share ####\n";
  $s .= "[$share]\n";
@@ -46,6 +46,9 @@ sub share_section {
  else {
   $s .= "valid users = \@users\n";
  }
+ # A volume with an access list (the Shared folders page): what is made in it
+ # gets the list whole, not cut down by Samba's own permissions for new files.
+ $s .= "inherit acls = yes\ncreate mask = 0660\ndirectory mask = 0770\n" if $listed;
  # Previous Versions: the volume's scheduled snapshots (Volumes page), when
  # it has any.
  $s .= "vfs objects = ".($timemachine ? "catia fruit streams_xattr " : "")."shadow_copy2".($recycle ? " recycle" : "")."\n";
@@ -97,8 +100,10 @@ sub apply_share {
  my $has_group=($guest ne "yes"
                 && $owner_group ne "" && $owner_group ne "root" && $owner_group ne "nobody"
                 && `/usr/bin/getent group $owner_group 2>/dev/null` ne "");
+ my $access=folder_access(split m{/}, $vol, 2);
  my $section=share_section($share,$path,$browsable,$guest,$readonly,$recycle,
-                           $has_group ? $owner_group : "",$timemachine);
+                           $has_group ? $owner_group : "",$timemachine,
+                           $access && $access->{list});
  my $ok;
  if (defined $replace) {
   my $conf=root_read($config);
@@ -155,6 +160,56 @@ sub add_share ($self) {
   }
 }
 
+# Take the share out: smb.conf, the record in its volume, and Samba. 1 when
+# it is gone. Also used by the Shared folders page.
+sub remove_share {
+  my ($share,$vol)=@_;
+  my $config=$addon->{config};
+  my $conf=share_name_ok($share) ? root_read($config) : undef;
+  return 0 unless defined $conf && root_write($config,drop_block($conf,share_start($share),share_end($share)));
+  remove_share_marker(get_mount_dir()."/$vol","smb") if share_vol_ok($vol);
+  service_ctl('restart',$service) if get_service_status($service);
+  write_log($addon->{"name"},"INFO","Samba share $share was deleted");
+  return 1;
+}
+
+# The shares of the volume "fs/volume": { name, browsable, guest, readonly,
+# timemachine, recycle, listed }, in the order of smb.conf (@conf: its lines,
+# when they are read already).
+sub shares_of {
+  my ($vol,@conf)=@_;
+  @conf=root_lines($addon->{config}) unless @conf;
+  my $path=get_mount_dir()."/$vol";
+  my (@s,$cur);
+  for (@conf) {
+   if (/^#### ([A-Za-z0-9._-]+) ####/) {
+    $cur={name=>$1,path=>'',browsable=>'yes',guest=>'no',readonly=>'no',timemachine=>'no',recycle=>'no',listed=>0};
+    push @s, $cur;
+   }
+   next unless $cur;
+   if    (/^\s*path\s*=\s*(\S+)/)                 { $cur->{path}=$1 }
+   elsif (/^\s*browsable\s*=\s*(yes|no)\b/)       { $cur->{browsable}=$1 }
+   elsif (/^\s*guest ok\s*=\s*(yes|no)\b/)        { $cur->{guest}=$1 }
+   elsif (/^\s*read only\s*=\s*(yes|no)\b/)       { $cur->{readonly}=$1 }
+   elsif (/^\s*vfs objects?\s*=.*\brecycle\b/)    { $cur->{recycle}='yes' }
+   elsif (/^\s*fruit:time machine\s*=\s*yes\s*$/i) { $cur->{timemachine}='yes' }
+   elsif (/^\s*inherit acls\s*=\s*yes\s*$/)       { $cur->{listed}=1 }
+  }
+  return grep { $_->{path} eq $path } @s;
+}
+
+# Write the share again with these settings (as shares_of gives them). 1 when
+# smb.conf took it.
+sub change_share {
+  my ($self,$vol,$s)=@_;
+  return 0 unless share_name_ok($s->{name}) && share_vol_ok($vol);
+  my $ok;
+  EasyNAS::Controller::Wizard::call(__PACKAGE__, sub { $ok=apply_share($_[0],$addon->{config},get_mount_dir(),$service,$s->{name}) }, $self,
+    vol => $vol, map { $_ => $s->{$_} } qw(name browsable guest readonly timemachine recycle));
+  write_log($addon->{"name"},"INFO","Samba share $s->{name} was edited") if $ok;
+  return $ok ? 1 : 0;
+}
+
 sub view ($self) {
   if (!($self->session('is_auth'))) {
         $self->redirect_to('login');
@@ -162,7 +217,6 @@ sub view ($self) {
   my $action=$self->param('action');
   my $mount_dir=get_mount_dir();
   my $config=$addon->{config};
-  my $rc;
   $msg="";
   $result="";
   $self->stash(addon => $addon,
@@ -245,17 +299,7 @@ sub view ($self) {
 
 ##### delete share #####
  if (defined($action) && $action eq "delete") {
-  my $share=$self->param("share");
-  my $vol=$self->param("vol");
-  my $conf=share_name_ok($share) ? root_read($config) : undef;
-  if (defined $conf && root_write($config,drop_block($conf,share_start($share),share_end($share)))) {
-   remove_share_marker("$mount_dir/$vol","smb") if (share_vol_ok($vol));
-   if (get_service_status($service)) {
-    $rc=service_ctl('restart',$service) ? 0 : 1;
-   }
-   write_log($addon->{"name"},"INFO","Samba share $share was deleted");
-  }
-  else {
+  if (!remove_share($self->param("share"),$self->param("vol"))) {
    $result="fail";
    $msg=$TEXT{'samba_share_failed'} || "The share could not be saved.";
   }
