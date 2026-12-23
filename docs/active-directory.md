@@ -86,7 +86,8 @@ Domain users can also sign in, with just `bob` and the domain password, to:
 
 - **SSH and SFTP**;
 - the **web interface**: the [file manager](sharing.md#file-manager-web), if
-  that add-on is installed, or all of EasyNAS if they are an Administrator.
+  that add-on is installed, and their profile, or all of EasyNAS if they are an
+  Administrator.
 
 FTP, rsync, MariaDB and iSCSI don't use domain accounts.
 

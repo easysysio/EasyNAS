@@ -49,9 +49,10 @@ download, upload, copy, move, rename and delete, with no client to set up.
 
 - **Admin → Add-ons**, install *File Manager*. It appears under **Sharing**.
 - NAS users sign in at the same address as the administrator, with the account
-  created under **Admin → Users**. They see the file manager and nothing else.
-- A user changes their own password by clicking their name at the top right
-  (their **User Profile**), giving the current one first. It is their
+  created under **Admin → Users**. They see the file manager and their own
+  profile, and nothing else.
+- A user changes their own password in their **User Profile**, under the user
+  icon at the top right, giving the current one first. It is their
   password for the file shares too (Samba, SSH, FTP).
 - Everything runs as the signed-in Linux account, so a user can do exactly what
   they could over Samba or SSH: ownership and permission bits decide, and
@@ -70,9 +71,9 @@ download, upload, copy, move, rename and delete, with no client to set up.
   the others in the folder. Long text files show their first 256 KB.
 
 !!! note "NAS accounts and the web interface"
-    Installing this add-on is what lets NAS accounts sign in to the web
-    interface at all; without it, only the administrator can. Remove the add-on
-    and they can no longer sign in.
+    NAS accounts can sign in to the web interface without this add-on too, but
+    then they only find their **User Profile**, to change their name and
+    password.
 
 ## Other protocols (add-ons)
 

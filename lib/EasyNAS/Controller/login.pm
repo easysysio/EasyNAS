@@ -89,13 +89,12 @@ sub login ($self) {
     # A new appliance: start with the setup wizard.
     $self->redirect_to(setup_needed() ? '/wizard' : '/');
   }
-  # Not the administrator: a NAS account may sign in when it was made an
-  # administrator on the Users page -- then it gets the same session as admin,
-  # marked nas_admin so the router re-checks the flag on every request (see
-  # EasyNAS.pm) -- or when an installed addon is open to NAS users (the
-  # file manager). That session carries role "user", which the router confines
-  # to such addons -- see EasyNAS.pm.
-  elsif ( ($user ne $auth_user) && (is_nas_admin($user) || user_home()) && nas_user_ok($user, $pass) ) {
+  # Not the administrator: a NAS account. One made an administrator on the
+  # Users page gets the same session as admin, marked nas_admin so the router
+  # re-checks the flag on every request (see EasyNAS.pm). Any other gets role
+  # "user", which the router confines to the pages open to them: the file
+  # manager, when it is installed, and their own profile.
+  elsif ( ($user ne $auth_user) && nas_user_ok($user, $pass) ) {
     $result="success";
     $self->session(is_auth => 1);
     $self->session(user => $user);
@@ -110,14 +109,6 @@ sub login ($self) {
       write_log("login","INFO","NAS user $user signed in");
       $self->redirect_to(user_home());
     }
-  }
-  # The right password, but no page here is open to NAS users (File Manager is
-  # not installed): that, rather than "wrong password".
-  elsif ( ($user ne $auth_user) && nas_user_ok($user, $pass) ) {
-    $result="failed";
-    $msg=$TEXT{'login_no_page'} // "Your name and password are right, but there is nothing for you to open here yet: File Manager is not installed. Ask the administrator to install it.";
-    clear_failures($ip);
-    write_log("login","WARNING","NAS user $user could not sign in: File Manager, the page NAS users have, is not installed");
   }
   else {
     $result="failed";
@@ -157,8 +148,7 @@ sub note_failure ($ip, $user, $now = time) {
 sub clear_failures ($ip) { delete $throttle{$ip}; }
 
 # The page a NAS user lands on: the first enabled addon that declares
-# <access>user</access>. Empty when there is none, and then no NAS account can
-# sign in at all.
+# <access>user</access> (the file manager), else their profile.
 sub user_home {
   my %addons = get_addons();
   foreach my $name (sort keys %addons) {
@@ -166,7 +156,7 @@ sub user_home {
     next if ($addons{$name}{enable} // '') eq 'false';
     return '/'.$addons{$name}{program};
   }
-  return '';
+  return '/profile';
 }
 
 # Check a NAS account's password against its /etc/shadow hash, the same way

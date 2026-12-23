@@ -146,6 +146,14 @@ for my $which (qw(files profile)) {
 $t->element_exists('#window-close[href="/files"]', 'the profile closes back to their first page');
 $t->get_ok('/as-user/files')->element_exists_not('#window-close', '...which has nothing to close to')->element_exists('#dock a[aria-current=page][href="/files"]');
 
+# Without the file manager their profile is all there is: no empty menu.
+rename "$addons/files.easynas", "$tmp/files.away" or die $!;
+utime 3, 3, "$addons";   # (the list is read again when the directory has changed)
+$t->get_ok('/as-user/profile')->status_is(200)->element_exists_not('#dock', 'no page open to them but their profile: no menu')
+  ->element_exists('#account a[href="/logout"]')->element_exists('main.window #mine');
+rename "$tmp/files.away", "$addons/files.easynas" or die $!;
+utime 2, 2, "$addons";
+
 # ---- a group with nothing installed isn't in the menu
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin cloudbackup);
 utime 1, 1, "$addons";

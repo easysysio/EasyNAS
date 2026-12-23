@@ -88,8 +88,7 @@ sub startup ($self) {
   my @user_home;
   my $admin = $auth->under(sub ($c) {
     if (($c->session('role') // 'admin') ne 'admin') {
-      if (@user_home) { $c->redirect_to($user_home[0]); }
-      else            { $c->render(text => 'Forbidden', status => 403); }
+      $c->redirect_to($user_home[0] // '/profile');
       return undef;
     }
     return 1 unless $c->req->method eq 'GET';
@@ -116,8 +115,8 @@ sub startup ($self) {
     if ($access eq 'user' || $access eq 'all') {
       # Open to every signed-in account, and POST as well as GET: these pages
       # make their changes by POST only. "user" pages (the file manager) are
-      # also what NAS accounts sign in for and land on; "all" ones (the
-      # profile page) are only reachable once signed in.
+      # what NAS accounts land on; without one it is their profile, an "all"
+      # page.
       $auth->any([qw(GET POST)] => "/$program")->to("$program#view");
       push @user_home, "/$program" if $access eq 'user';
     }

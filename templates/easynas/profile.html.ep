@@ -1,5 +1,5 @@
 % # The signed-in account's own page. Administrators see it in the normal
-% # layout, NAS users in their bare frame (layouts/user.html.ep).
+% # layout, NAS users in their own (layouts/user.html.ep).
 % if ($is_admin) { layout 'default'; } else { layout 'user'; }
 
 % if ($result eq "fail") {
@@ -23,12 +23,43 @@
     <i class="fa fa-user fa-fw"></i> <b><%= $username %></b>
    </div>
    <div class="panel-body">
+% if ($full_name ne '') {
+    <p id="profile-name"><%= $full_name %></p>
+% }
     <p><%= $TEXT->{'profile_domain'} %></p>
    </div>
   </div>
  </div>
 </div>
 % } else {
+% if ($has_name) {
+<div class="row">
+ <div class="col-lg-6 col-md-8">
+  <div class="panel panel-default" id="profile-details">
+   <div class="panel-heading">
+    <i class="fa fa-user fa-fw"></i> <b><%= $TEXT->{'profile_details'} %></b>
+   </div>
+   <form role="form" method="post" action="/profile">
+    <input type="hidden" name="action" value="savename">
+    <div class="panel-body">
+     <div class="form-group">
+      <label for="pf-user"><%= $TEXT->{'users_name'} || 'User Name' %></label>
+      <input class="form-control" id="pf-user" value="<%= $username %>" disabled>
+     </div>
+     <div class="form-group">
+      <label for="pf-name"><%= $TEXT->{'profile_full_name'} %></label>
+      <input class="form-control" id="pf-name" name="full_name" value="<%= $full_name %>" maxlength="128" autocomplete="name">
+      <p class="help-block"><%= $TEXT->{'profile_full_name_help'} %></p>
+     </div>
+    </div>
+    <div class="panel-footer">
+     <button type="submit" class="btn btn-primary"><%= $TEXT->{'profile_save'} %></button>
+    </div>
+   </form>
+  </div>
+ </div>
+</div>
+% }
 <div class="row">
  <div class="col-lg-6 col-md-8">
   <div class="panel panel-default">
@@ -38,11 +69,13 @@
    <form role="form" method="post" action="/profile" autocomplete="off">
     <input type="hidden" name="action" value="changepassword">
     <div class="panel-body">
+% if (!$has_name) {
      <div class="form-group">
       <label><%= $TEXT->{'users_name'} || 'User Name' %></label>
       <input class="form-control" value="<%= $username %>" disabled>
-      <input type="hidden" name="username" value="<%= $username %>" autocomplete="username">
      </div>
+% }
+     <input type="hidden" name="username" value="<%= $username %>" autocomplete="username">
      <div class="form-group">
       <label for="pf-current"><%= $TEXT->{'profile_current'} || 'Current password' %></label>
       <input type="password" class="form-control" id="pf-current" name="current" autocomplete="current-password" required>

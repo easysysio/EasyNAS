@@ -27,11 +27,13 @@ To use the accounts of a Windows domain, see
 
 ### Your own password
 
-**User Profile** (your name at the top right) changes the password of the
-account you're signed in with, after you enter the current one. For `admin`
+**User Profile** (under the user icon at the top right) changes your full name,
+and the password of the account you're signed in with, after you enter the
+current one. For `admin`
 that is the web interface's password; for any other account it is also their
-password for the file shares (Samba, SSH, FTP). NAS users signed in to the
-[File Manager](sharing.md#file-manager-web) reach the same page. Wrong current
+password for the file shares (Samba, SSH, FTP). Every NAS user can sign in to
+the web interface and reach the same page, with or without the
+[File Manager](sharing.md#file-manager-web). Wrong current
 passwords count towards the same lockout as wrong sign-ins.
 
 ### Administrators

@@ -452,14 +452,17 @@ my $L = 'EasyNAS::Controller::Login';
      ->content_like(qr/Wrong user name or password/, 'an administrator still needs the right password');
   $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'pw' })
-     ->content_like(qr/File Manager is not installed/,
-                    'not an administrator, and no add-on open to NAS users: no sign-in, and why')
-     ->content_unlike(qr/Wrong user name/);
-  $tl->get_ok('/whoami')->json_is('/role' => undef);
-  ok((grep { $_->[2] =~ /^NAS user bob could not sign in: File Manager/ } @easynas::LOG), '...logged');
+     ->status_is(302)->header_is(Location => '/profile', 'not an administrator, and no File Manager: their own profile');
+  $tl->get_ok('/whoami')->json_is('/role' => 'user')->json_is('/nas_admin' => undef);
+  {
+    local %easynas::ADDONS = (files => { program => 'files', access => 'user', enable => '' });
+    Test::Mojo->new->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'pw' })
+      ->status_is(302)->header_is(Location => '/files', '...with it, the File Manager');
+  }
+  $tl = Test::Mojo->new;
   $tl->post_ok('/login' => form => { action => 'login', user => 'bob', pass => 'nope' })
-     ->content_like(qr/Wrong user name or password/, '...said only to who knows the password')
-     ->content_unlike(qr/File Manager/);
+     ->content_like(qr/Wrong user name or password/, '...with the right password only');
+  $tl->get_ok('/whoami')->json_is('/role' => undef);
 }
 
 # ===================== Users page =====================
@@ -800,6 +803,34 @@ my $L = 'EasyNAS::Controller::Login';
   $change->($tp, username => 'alice', current => 'old', password1 => 'x', password2 => 'x');
   is $set[-1][0], 'bob', 'always the signed-in account, whatever the form says';
 
+  # The full name
+  $tp->get_ok('/profile')->element_exists('#profile-details form[method="post"] input[name="full_name"]', 'their full name can be edited');
+  my $name = sub ($t, %f) { @SYS = (); $t->post_ok('/profile' => form => { action => 'savename', %f }) };
+  my $described = sub { [map { [@$_[1 .. $#$_]] } grep { $_->[0] eq 'easynas-root' } @SYS] };
+  $name->($tp, full_name => " Jos\x{e9} P: x\n ")->content_like(qr/Your full name has been saved/)
+    ->element_exists("input[name=full_name][value=\"Jos\x{e9} P x\"]", '...shown as saved');
+  is_deeply $described->(), [['user', 'describe', 'bob', "Jos\xc3\xa9 P x"]], '...as text /etc/passwd can hold, in UTF-8';
+  $name->($tp, username => 'alice', user => 'alice', full_name => 'B');
+  is $described->()->[0][2], 'bob', '...always the signed-in account';
+  $name->($tp, full_name => "\x{e9}" x 100);
+  is $described->()->[0][3], "\xc3\xa9" x 64, '...128 bytes at most, never half a letter';
+  @SYS = ();
+  $tp->get_ok('/profile?action=savename&full_name=evil');
+  is_deeply $described->(), [], 'a GET changes nothing';
+  { local @main::RC = (1); $name->($tp, full_name => 'B')->content_like(qr/could not be saved/) }
+  {
+    local $easynas::JOINED = 1;
+    my $td = Test::Mojo->new;
+    $td->get_ok('/signin_as?role=user&user=dave');
+    $name->($td, full_name => 'B')->content_like(qr/This is a domain account/);
+    is_deeply $described->(), [], 'a domain user: their name is the domain\'s';
+  }
+  my $tw = Test::Mojo->new;
+  $tw->get_ok('/signin_as?role=admin&user=admin');
+  $tw->get_ok('/profile')->element_exists_not('#profile-details', 'the web administrator is no NAS account: no full name');
+  $name->($tw, full_name => 'B')->content_like(qr/could not be saved/);
+  is_deeply $described->(), [], '...nor by a POST';
+
   # Wrong current passwords count towards the sign-in lockout
   $ip = '192.0.2.31';
   $change->($tp, current => 'nope', password1 => 'x', password2 => 'x') for 1 .. 5;
@@ -895,7 +926,10 @@ my $L = 'EasyNAS::Controller::Login';
   # <access>all</access>: every signed-in account reaches it, a NAS user too
   $ta->get_ok('/t_signin_user/bob');
   $ta->get_ok('/profile')->status_is(200)->content_is('profile page', 'a NAS user reaches an "all" page');
-  $ta->get_ok('/nfs')->status_is(403, '...but not an administrator\'s page');
+  $ta->get_ok("/$_")->status_is(302)->header_like(Location => qr{/profile$}, "...but not an administrator's page (/$_): back to their profile") for '', 'nfs';
+  @main::seen = ();
+  $ta->post_ok('/nfs' => form => { action => 'delete' })->status_is(302);
+  is_deeply \@main::seen, [], '...nor change anything there';
 
   ok EasyNAS::view_action($_), "view action: $_" for qw(createmenu settingsmenu stats status progress display);
   ok !EasyNAS::view_action($_), "a change: $_" for qw(delete reboot nfson update refresh terminal menus);

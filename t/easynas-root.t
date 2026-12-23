@@ -838,7 +838,13 @@ for my $u ('root', 'nobody', $free, 'daemon') {
   is $rc, 2, "user password refused: $u";
 }
 SKIP: {
-  skip 'no NAS-range account here', 9 unless $nas_user;
+  skip 'no NAS-range account here', 13 unless $nas_user;
+  ($rc, $calls) = run('user', 'describe', $nas_user, "Jos\xc3\xa9 P");
+  is $rc, 0, 'user describe';
+  is $calls, "usermod -c Jos\xc3\xa9 P -- $nas_user\n", '...the description alone';
+  ($rc, $calls) = run('user', 'describe', $nas_user, "a:0:0");
+  is $rc, 2, '...not one that would be more fields of /etc/passwd';
+  is $calls, '', '...nothing run';
   ($rc, $calls) = run('user', 'set', $nas_user, 'Alice', '');
   is $rc, 0, 'user set';
   is $calls, "usermod -g users -G  -d /mnt -c Alice -- $nas_user\n", '...an empty -G clears the extra groups';

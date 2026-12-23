@@ -51,11 +51,14 @@
             <%= content %>
         </main>
 
+% my @pages = easynas::user_pages();
+% if (@pages) {
         <nav class="dock" id="dock" aria-label="<%= ($TEXT->{'menu_main'} || 'Main menu') %>">
-% for my $p (easynas::user_pages()) {
+% for my $p (@pages) {
             <a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><i class="fa <%= $p->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"tab_$p->{program}"} || $TEXT->{$p->{name}} || $p->{name} %></span></a>
 % }
         </nav>
+% }
 
         <script src="/js/jquery.min.js"></script>
         <script src="/js/bootstrap.min.js"></script>

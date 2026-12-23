@@ -1326,6 +1326,7 @@ sub users_info
         my ($username,undef,$uid,undef,$desc) = split(/:/,$_);
         next unless defined $uid;
         next if ($username eq 'easynas' || $username eq 'nobody');
+        utf8::decode($desc) if defined $desc;   # text, not bytes: "José"
         if (($uid >= 1000) && ($uid <= 60000))
         {
             $users{$username}=[$uid,$username,$desc,$groups_of->($username),is_nas_admin($username),'local'];
@@ -1337,6 +1338,7 @@ sub users_info
         my @pw = getpwuid($id);
         my $name = @pw && $pw[0] =~ /^$DOMAIN_NAME_RE$/ ? $pw[0] : $dom->{user}{$id};
         next if exists $users{$name};
+        utf8::decode($pw[6]) if defined $pw[6];
         $users{$name} = @pw ? [$id,$name,$pw[6] // '',$groups_of->($name),is_nas_admin($name),'domain']
                             : [$id,$name,'','',is_nas_admin($name),'missing'];
     }

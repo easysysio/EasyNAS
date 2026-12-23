@@ -297,6 +297,12 @@ $TEXT{'disable'} = "Disable";
 $TEXT{'user_profile'} = "User Profile";
 $TEXT{'sign_out'} = "Sign out";
 $TEXT{'profile_domain'} = "This is a domain account: its password is the domain's, and is changed there (on Windows: Ctrl+Alt+Del, then Change a password). It is your password for the file shares too.";
+$TEXT{'profile_details'} = "Your details";
+$TEXT{'profile_full_name'} = "Full name";
+$TEXT{'profile_full_name_help'} = "Administrators see it as your description on the Users page.";
+$TEXT{'profile_save'} = "Save";
+$TEXT{'profile_name_saved'} = "Your full name has been saved.";
+$TEXT{'profile_name_failed'} = "Your full name could not be saved.";
 $TEXT{'profile_change_password'} = "Change password";
 $TEXT{'profile_current'} = "Current password";
 $TEXT{'profile_new'} = "New password";
@@ -1094,7 +1100,6 @@ $TEXT{'fs_bad_raid'} = "Invalid RAID level.";
 $TEXT{'fs_bad_disk'} = "Invalid disk.";
 $TEXT{'fs_unmounted_ok'} = "File system unmounted";
 $TEXT{'login_bad'} = "Wrong user name or password";
-$TEXT{'login_no_page'} = "Your name and password are right, but there is nothing for you to open here yet: File Manager is not installed. Ask the administrator to install it.";
 $TEXT{'login_no_admin'} = "The administrator account is not set up yet. Finish the first-boot setup on the console.";
 
 #### Cloud Backup (2.2.0) ####

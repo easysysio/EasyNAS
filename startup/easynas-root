@@ -89,6 +89,7 @@
 #
 #   easynas-root user add <name> <description> <groups>
 #   easynas-root user set <name> <description> <groups>
+#   easynas-root user describe <name> <description>   (its groups as they are)
 #   easynas-root user delete <name>
 #   easynas-root user password <name>        (the password on stdin)
 #   easynas-root group add|delete <name>
@@ -1177,8 +1178,8 @@ sub feed_prog {   # run a program with $text on its stdin; true when it exits 0
 sub user_cmd {
   my ($op, @a) = @_;
   $op //= '';
-  my %n = (add => 3, set => 3, delete => 1, password => 1);
-  refuse("usage: user <add|set|delete|password> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
+  my %n = (add => 3, set => 3, describe => 2, delete => 1, password => 1);
+  refuse("usage: user <add|set|describe|delete|password> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
   if ($op eq 'add') {   # add <name> <description> <groups>
     my ($u, $d, $g) = @a;
     refuse("not a user name") unless $u =~ /^$ACCT_RE$/;
@@ -1190,6 +1191,7 @@ sub user_cmd {
   if ($op eq 'set') {   # set <name> <description> <groups>
     run_exec(bin('usermod'), '-g', $USER_GROUP, '-G', groups_arg($a[2]), '-d', $MNT, '-c', desc_arg($a[1]), '--', $u);
   }
+  run_exec(bin('usermod'), '-c', desc_arg($a[1]), '--', $u) if $op eq 'describe';
   if ($op eq 'delete') {
     run(bin('smbpasswd'), '-x', $u) if -x bin('smbpasswd') && smb_user($u);
     run_exec(bin('userdel'), '-f', $u);
