@@ -176,11 +176,13 @@ sub storage_vol {
 }
 
 # (The path spelled out, as in every sudo of a helper: t/sudo-calls.t looks for it.)
-# $UNSAFE: the last one was refused over who the containers' volume belongs to.
-my $UNSAFE = 0;
+# $UNSAFE: the last one was refused over who the containers' volume belongs to;
+# $AWAY: because the file system they are on now is not mounted.
+my ($UNSAFE, $AWAY) = (0, 0);
 sub helper (@args) {
   my $rc = system("/usr/bin/sudo", "/easynas/startup/lxc-helper.sh", @args);
   $UNSAFE = ($rc >> 8) == 3 ? 1 : 0;
+  $AWAY   = ($rc >> 8) == 4 ? 1 : 0;
   return $rc == 0 ? 1 : 0;
 }
 
@@ -203,6 +205,7 @@ sub view ($self) {
   my $T = sub ($key, $default) { $TEXT{$key} || $default };
   # Why the helper refused: the volume's owner, or the reason given.
   my $why = sub ($key, $default) {
+    return sprintf($T->('lxc_storage_away', "Nothing was moved. The containers are kept on %s, and its file system is not mounted, so they can't be copied. Mount it on the File System page first."), storage_vol()) if $AWAY;
     return $T->($key, $default) unless $UNSAFE;
     return $T->('lxc_volume_unsafe', "Only administrators may write in the containers' folder. On the Shared folders page, open it and choose Only administrators. It is not shared then, so a folder just for containers is best.");
   };
@@ -285,6 +288,20 @@ sub view ($self) {
     }
   }
 
+  ##### detach: keep them on no volume, while there are none #####
+  if ($post && $action eq "detach") {
+    my $was = storage_vol();
+    my %systems = systems_list();
+    if (%systems) {
+      $result = "fail"; $msg = $T->('lxc_detach_not_empty', 'There are still containers. Delete them, or move them to another folder.');
+    } elsif ($was eq "" || helper("detach")) {
+      write_log("lxc","INFO","Container storage $was detached") if $was ne "";
+      $result = "success"; $msg = $T->('lxc_detached', 'The folder is detached. You choose one again when you create a container.');
+    } else {
+      $result = "fail"; $msg = $T->('lxc_failed', 'That did not work. See /var/log/easynas/lxc.log.');
+    }
+  }
+
   ##### pages #####
   $self->stash(addon => $addon, TEXT => \%TEXT, result => $result, msg => $msg);
   # The terminal: a page of its own (it opens in a new tab) that talks to ws()
@@ -302,7 +319,8 @@ sub view ($self) {
   }
   if ($action eq "storagemenu") {
     my %vol = vol_info();
-    $self->render(template => 'easynas/lxc_storage', volumes => \%vol, storage_vol => storage_vol());
+    my %systems = systems_list();
+    $self->render(template => 'easynas/lxc_storage', volumes => \%vol, storage_vol => storage_vol(), empty => %systems ? 0 : 1);
     return;
   }
   my %systems = systems_list();

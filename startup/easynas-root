@@ -197,7 +197,7 @@
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
 #       subvolumes, device-stats, status <balance|scrub|replace>, smart-scan,
 #       smart-info, smart-health, du <fs> <volume>, holders <mount point>,
-#       iscsi-targets, snapper-config.
+#       using <fs>, iscsi-targets, snapper-config.
 #
 # Exit status: 0 done, 1 the command failed, 2 refused (bad arguments).
 #
@@ -1133,7 +1133,7 @@ sub query_cmd {
   $what //= '';
   my %n = ('btrfs-show' => [0, 1], 'btrfs-df' => [1, 1], 'btrfs-usage' => [1, 1], subvolumes => [1, 1],
            'device-stats' => [1, 1], status => [2, 2], 'smart-scan' => [0, 0], 'smart-info' => [1, 1],
-           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0],
+           'smart-health' => [1, 1], du => [2, 2], holders => [1, 1], using => [1, 1], 'iscsi-targets' => [0, 0], 'snapper-config' => [0, 0],
            databases => [0, 0], qgroups => [1, 1]);
   my $r = $n{$what} or refuse("usage: query <what> ...");
   refuse("usage: query $what ...") if @a < $r->[0] || @a > $r->[1] || grep { !defined } @a;
@@ -1184,11 +1184,57 @@ sub query_cmd {
     refuse("$a[0]/$a[1] is not a volume") unless @st && S_ISDIR($st[2]);
     run_exec(bin('du'), '-h', '-s', '--', $p);
   }
+  if ($what eq 'using') { print map { "$_\n" } using_fs(not_system(fs_arg($a[0]))); exit 0 }
   # holders <mount point>: the processes with a file open under it, or in it,
   # as "name(pid)" lines -- why an unmount failed.
   refuse("not a file system's mount point") if $a[0] eq '/';
   print map { "$_->[0]($_->[1])\n" } holders_of(mount_arg($a[0]));
   exit 0;
+}
+# What has the file system <fs> (its label) mounted besides /mnt/<fs> itself, and
+# so keeps it in use once that is unmounted: "lxc" and "mariadb" show a folder
+# of it at /var/lib/lxc and /var/lib/mysql, Download Station and Jellyfin see
+# theirs in a view of their own. Those by the add-on's name; anything else as
+# the place it is mounted at, or the program that sees it.
+sub using_fs {
+  my ($fs) = @_;
+  my ($label, $uuid, @devs) = btrfs_show($fs);
+  return () unless defined $uuid && $label eq $fs;
+  my %dev = map { $_ => 1 } @devs;
+  my $at = "$MNT/$fs";
+  my (@who, %seen);
+  my $add = sub { my ($n) = @_; $n =~ s/[^\w.\/:\@+-]/?/g; push @who, $n unless $seen{$n}++ };
+  # mountinfo: id parent major:minor root PLACE options [fields] - TYPE SOURCE ...
+  my $places = sub {
+    my @p;
+    for (lines_of("$PREFIX/proc/$_[0]/mountinfo")) {
+      my ($place, $type, $src) = /^\d+ \d+ \S+ \S+ (\S+) .*? - (\S+) (\S+)/ or next;
+      push @p, $place if $type eq 'btrfs' && $dev{$src};
+    }
+    return @p;
+  };
+  my %host = map { $_ => 1 } $places->(1);
+  for my $p (sort keys %host) {
+    next if $p eq $at;
+    $add->($p eq '/var/lib/lxc' ? 'lxc' : $p eq '/var/lib/mysql' ? 'mariadb' : $p =~ m{^\Q$at\E/[^/]+/jellyfin/} ? 'jellyfin' : $p);
+  }
+  # Chosen, but not mounted there now (it failed): still what is kept on it.
+  if ($host{$at}) {
+    for (lines_of("$PREFIX/etc/fstab")) { $add->($1) if m{^\Q$at\E/\S+\s.*# easynas-(lxc|mariadb)-storage\s*$} }
+  }
+  opendir(my $pd, "$PREFIX/proc") or return @who;
+  for my $pid (sort { $a <=> $b } grep { /^\d+$/ && $_ != 1 } readdir $pd) {
+    # (Most have a view of their own that follows the NAS's: /mnt/<fs> in it
+    # goes when it is unmounted here.)
+    next unless grep { !$host{$_} } $places->($pid);
+    my $unit = join '', lines_of("$PREFIX/proc/$pid/cgroup");
+    my ($comm) = lines_of("$PREFIX/proc/$pid/comm");
+    chomp($comm //= '?');
+    $add->($unit =~ /easynas-download\.service/ ? 'download' : $unit =~ /easynas-jellyfin\.service/ ? 'jellyfin'
+         : $unit =~ /\bmariadb\.service/ ? 'mariadb' : $unit =~ /\blxc\.(?:payload|monitor)/ ? 'lxc' : $comm);
+  }
+  closedir $pd;
+  return @who;
 }
 # The processes with a file open under $real, or their directory in it:
 # ([name, pid], ...).

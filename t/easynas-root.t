@@ -761,7 +761,42 @@ open(my $q, '-|', $^X, $helper, qw(query holders /mnt/data)) or die;
 my $held = do { local $/; <$q> };
 close $q;
 is $held, "smbd(1234)\n", 'query holders: what keeps a mount busy (not /mnt/data2)';
-for my $bad ([qw(btrfs-df /etc)], ['smart-info', '/dev/sda;id'], [qw(du data ../..)], [qw(holders /)],
+# using: what keeps a file system in use besides its own mount
+{
+  my $u = 'cccccccc-1111-2222-3333-444444444444';
+  put("$d/show/tank", "Label: 'tank'  uuid: $u\n\tTotal devices 2 FS bytes used 1.00GiB\n\tdevid    1 size 4.00TiB used 1.00GiB path /dev/sdx\n\tdevid    2 size 4.00TiB used 1.00GiB path /dev/sdy\n");
+  my $fstab = slurp("$r/etc/fstab");
+  my $sys  = "20 1 0:20 /@ / rw,relatime shared:1 - btrfs /dev/sda3 rw\n";
+  my $own  = "30 20 0:30 / /mnt/tank rw,relatime shared:9 - btrfs /dev/sdy rw,space_cache=v2\n";
+  my $line = sub { my ($root, $at) = @_; "31 20 0:31 $root $at rw,relatime - btrfs /dev/sdx rw\n" };
+  mkdir "$r/proc/$_" for 1, 501 .. 505;
+  my $using = sub {
+    my (%p) = @_;
+    for my $pid (1, 501 .. 505) {
+      my $x = $p{$pid} // [$p{1}[0]];
+      put("$r/proc/$pid/mountinfo", $x->[0]); put("$r/proc/$pid/comm", ($x->[1] // 'systemd') . "\n"); put("$r/proc/$pid/cgroup", '0::' . ($x->[2] // '/') . "\n");
+    }
+    open(my $q, '-|', $^X, $helper, qw(query using tank)) or die;
+    my @l = <$q>; close $q; chomp @l; return "@l";
+  };
+  is $using->(1 => [$sys . $own]), '', 'using: only mounted where it belongs: nothing';
+  is $using->(1 => [$sys . $own], 501 => ["$sys$own" =~ s/ shared:\d+/ master:1/gr, 'haveged', '/system.slice/haveged.service']), '', '...also in the view a service has of its own';
+  is $using->(1 => [$sys . $line->('/media/lxc', '/var/lib/lxc')]), 'lxc', 'unmounted, with the containers\' folder left: lxc, once';
+  is $using->(1 => [$sys . $own . $line->('/db/mariadb', '/var/lib/mysql')]), 'mariadb', 'the databases, while it is still mounted';
+  is $using->(1 => [$sys . $own], 502 => [$sys . $line->('/dl', '/mnt/tank/dl'), 'aria2c', '/system.slice/easynas-download.service'],
+              503 => [$sys . $line->('/jf/jellyfin/config', '/config'), 'jellyfin', '/system.slice/easynas-jellyfin.service/libpod-1'],
+              504 => [$line->('/media/lxc/web/rootfs', '/'), 'init', '/lxc.payload.web']), 'download jellyfin lxc', 'views of their own: Download Station, Jellyfin, a container';
+  is $using->(1 => [$sys], 505 => [$sys . $own, "od<d\x01"]), 'od?d?', 'unmounted, but a program still sees it: its name, made harmless';
+  is $using->(1 => [$sys . $own . $line->('/x', '/srv/x')]), '/srv/x', 'mounted by hand somewhere else: where';
+  is $using->(1 => [$sys . $own . "32 20 0:32 / /srv/other rw - btrfs /dev/sdz rw\n33 20 0:33 / /srv/ext rw - ext4 /dev/sdx rw\n"]), '', 'another file system\'s: not counted';
+  put("$r/etc/fstab", "$fstab/mnt/tank/c/lxc /var/lib/lxc none bind 0 0 # easynas-lxc-storage\n/mnt/tank2/c/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n");
+  is $using->(1 => [$sys . $own]), 'lxc', 'kept on it though not shown now: from fstab (not another file system\'s)';
+  is $using->(1 => [$sys]), '', '...a dead file system\'s line is not in the way';
+  put("$r/etc/fstab", $fstab);
+  system('rm', '-r', map { "$r/proc/$_" } 1, 501 .. 505);
+  unlink "$d/show/tank";
+}
+for my $bad ([qw(using ROOT)], [qw(using a/b)], [qw(using)], [qw(btrfs-df /etc)], ['smart-info', '/dev/sda;id'], [qw(du data ../..)], [qw(holders /)],
              [qw(status defrag /mnt/data)], [qw(btrfs-show --all-devices)], [qw(nosuch)], [qw(qgroups /etc)], [qw(qgroups)]) {
   ($rc, $calls) = run('query', @$bad);
   is $rc, 2, "refused: query @$bad";

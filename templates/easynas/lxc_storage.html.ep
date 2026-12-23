@@ -26,5 +26,14 @@
    </center></div>
    </form>
   </div>
+% if ($empty && $storage_vol ne '') {
+  <div class="panel panel-default" id="lxc-detach">
+   <div class="panel-heading"><label><%= ($TEXT->{'lxc_detach'} || 'Detach the folder') %></label></div>
+   <div class="panel-body">
+    <p class="text-muted"><%= sprintf($TEXT->{'lxc_detach_help'} || 'There are no containers. Detach %s to use the folder for something else, or to delete it or its file system.', $storage_vol) %></p>
+    <a data-post class="btn btn-default" href="?action=detach"><%= ($TEXT->{'lxc_detach'} || 'Detach the folder') %></a>
+   </div>
+  </div>
+% }
  </div>
 </div>

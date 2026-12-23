@@ -171,6 +171,33 @@ $t->post_ok('/lxc' => form => { action => 'setstorage', vol => '../etc' })->cont
 $t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/nope' })->content_like(qr/Pick a folder/);
 $t->post_ok('/lxc' => form => { action => 'setstorage', radio_sel => 'internal' })->content_like(qr/Pick a folder/, 'no going back to the system disk');
 is_deeply $helper->(), [['storage', '/mnt/pool/media']], 'storage targets';
+put_file($fstab, "LABEL=pool /mnt/pool btrfs rw 0 0\n/mnt/pool/data/lxc /var/lib/lxc none bind 0 0 # easynas-lxc-storage\n");
+@RC = (4 << 8);
+$t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->element_exists('.alert-danger')
+  ->content_like(qr{Nothing was moved\. The containers are kept on pool/data, and its file system is not mounted}, 'their file system is not mounted: says so');
+
+# ---- detach: only while there are none
+@SYS = ();
+$t->get_ok('/lxc?action=storagemenu')->element_exists_not('#lxc-detach', 'containers: no detaching');
+$t->post_ok('/lxc' => form => { action => 'detach' })->content_like(qr/There are still containers/);
+is_deeply $helper->(), [], '...not even when asked';
+{
+  local $PIPE{'lxc-helper.sh list'} = 'NAME  STATE   AUTOSTART IPV4';
+  $t->get_ok('/lxc?action=storagemenu')->element_exists('#lxc-detach a[data-post][href="?action=detach"]', 'none: it can be detached')
+    ->text_like('#lxc-detach p' => qr{Detach pool/data to});
+  @SYS = ();
+  $t->get_ok('/lxc?action=detach');
+  is_deeply $helper->(), [], 'only by POST';
+  @RC = (256);
+  $t->post_ok('/lxc' => form => { action => 'detach' })->element_exists('.alert-danger', 'it failed: says so');
+  @SYS = ();
+  $t->post_ok('/lxc' => form => { action => 'detach' })->element_exists('.alert-success')->content_like(qr/folder is detached/);
+  is_deeply $helper->(), [['detach']], 'what the helper is asked';
+  my $was = Mojo::File->new("$fstab")->slurp;
+  put_file($fstab, "LABEL=pool /mnt/pool btrfs rw 0 0\n");
+  $t->get_ok('/lxc?action=storagemenu')->element_exists_not('#lxc-detach', 'no folder: nothing to detach');
+  put_file($fstab, $was);
+}
 
 # ---- terminal
 # The page: xterm.js, connecting back to /lxc/ws for this container.
