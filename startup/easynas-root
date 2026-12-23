@@ -1992,13 +1992,14 @@ sub root_password_cmd {
 #   - the volumes' snapshot schedules are removed (their snapshots stay);
 #   - the cloud backups and their accounts are removed (the copies in the
 #     cloud stay);
-#   - the alerts and messages on the bell, and where they are emailed, go;
+#   - the alerts and messages on the bell, and where they are emailed, go, and
+#     what each administrator chose to see on Home;
 #   - every network interface goes back to DHCP, the update channel to stable;
 #   - a domain is left (on this NAS: its computer account stays there).
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
 # add-ons, the root password and the host name.
-my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf);
+my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf home.json);
 
 # The settings files as the add-ons' %post first writes them (easynas.spec).
 my %FACTORY = (

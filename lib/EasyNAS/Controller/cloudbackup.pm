@@ -101,6 +101,43 @@ sub failed {
  return 0;
 }
 
+##### home_widget #####
+# What Home shows of it (docs/home-design.md).
+# "today 02:00", or the date when it is not about now.
+sub near_text {
+ my ($t) = @_;
+ my $day = strftime('%Y-%m-%d', localtime $t);
+ my @now = localtime;
+ for my $d (['home_cloud_yesterday', -1], ['home_cloud_today', 0], ['home_cloud_tomorrow', 1]) {
+  return sprintf($TEXT{$d->[0]}, strftime('%H:%M', localtime $t))
+    if $day eq strftime('%Y-%m-%d', localtime mktime(0, 0, 12, $now[3] + $d->[1], $now[4], $now[5], 0, 0, -1));
+ }
+ return $day;
+}
+sub home_widget {
+ my %s = status();
+ my @jobs = @{$s{jobs}};
+ return { big => $TEXT{home_cloud_none} // 'Not set up', sub => $TEXT{home_cloud_none_sub} // '' } unless @jobs;
+ my (@rows, $running, $failed, $last, $next);
+ for my $j (@jobs) {
+  my $r = $j->{run} // {};
+  my $res = $r->{result} // '';
+  my $end = ($r->{end} // '') =~ /^(\d+)$/ ? $1 : 0;
+  $running++ if $res =~ /^(?:waiting|running)$/;
+  $failed++  if $res =~ /^(?:failed|interrupted)$/;
+  $last = $end if $res eq 'ok' && $end > ($last // 0);
+  $next = $j->{next} if $j->{next} && (!$next || $j->{next} < $next);
+  push @rows, { name => $j->{volume},
+                text => $res =~ /^(?:waiting|running)$/ ? $TEXT{home_cloud_running}
+                      : $res =~ /^(?:failed|interrupted)$/ ? $TEXT{home_cloud_failed}
+                      : $end ? near_text($end) : $TEXT{home_cloud_never},
+                level => $res =~ /^(?:failed|interrupted)$/ ? 'warn' : '' };
+ }
+ my @sub = (($last ? sprintf($TEXT{home_cloud_last}, near_text($last)) : ()), ($next ? sprintf($TEXT{home_cloud_next}, near_text($next)) : ()));
+ return { big => $running ? $TEXT{home_cloud_running} : $failed ? $TEXT{home_cloud_failed} : $last ? $TEXT{home_cloud_ok} : $TEXT{home_cloud_never},
+          sub => join(' ', @sub), level => $failed ? 'warn' : '', rows => \@rows };
+}
+
 ##### view #####
 sub view ($self) {
   if (!($self->session('is_auth'))) {

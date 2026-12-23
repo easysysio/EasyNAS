@@ -1,207 +1,53 @@
 % layout 'default';
+%# Home: how the NAS is, the widgets, the favourite apps. The page comes
+%# empty; js/easynas-home.js fills it, and changes it for "Edit Home"
+%# (docs/home-design.md).
+% content_for top_buttons => begin
+                <button type="button" class="top-button" id="home-edit" aria-pressed="false" title="<%= $TEXT->{home_edit} %>"><i class="fa fa-pen fa-fw" aria-hidden="true"></i><span><%= $TEXT->{home_edit} %></span></button>
+% end
 
-
-% if ($missing_update) {
-<div class="alert alert-info alert-dismissable">
-<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
-<i class="fa fa-arrow-circle-up"></i>
-<%= ($TEXT->{'dashboard_update_available'} || 'Updates are available for EasyNAS and its add-ons.') %>
+<section id="home-state" class="home-state" data-level="" aria-live="polite">
+    <span class="home-mark" aria-hidden="true"><i class="fa fa-ellipsis"></i></span>
+    <h1 id="home-title"><%= $TEXT->{home_checking} %></h1>
+    <p id="home-text"></p>
+    <ul id="home-problems" hidden></ul>
+    <a id="home-see" class="btn btn-primary" href="/" hidden><%= $TEXT->{home_see} %></a>
 % if ($update_count) {
-(<%= $update_count %>)
+    <a id="home-updates" href="/addons"><i class="fa fa-arrow-circle-up" aria-hidden="true"></i> <%= sprintf $TEXT->{home_updates}, $update_count %></a>
 % }
-<a href="<%= ($addons->{'addons'}->{program} || 'addons') %>" class="alert-link"><%= ($TEXT->{'dashboard_update_here'} || 'Open Add-ons') %></a></div>
-%}
-% if ($cloud_failed) {
-<div class="alert alert-danger" id="dashboard-cloud-failed">
-<i class="fa fa-cloud-arrow-up"></i>
-<%= ($TEXT->{'dashboard_cloud_failed'} || 'A cloud backup failed.') %>
-<a href="/<%= ($addons->{'cloudbackup'}->{program} || 'cloudbackup') %>" class="alert-link"><%= ($TEXT->{'dashboard_cloud_open'} || 'Open Cloud Backup') %></a></div>
+</section>
+
+<section id="home-tools" class="home-tools" hidden>
+    <p><%= $TEXT->{home_edit_help} %> <span id="home-note" role="status"></span></p>
+    <div><strong><%= $TEXT->{home_add_widget} %></strong><span id="add-widgets" class="home-add"></span></div>
+    <div><strong><%= $TEXT->{home_add_app} %></strong><span id="add-apps" class="home-add"></span></div>
+    <div class="home-done"><button type="button" class="btn btn-default" id="home-reset"><%= $TEXT->{home_reset} %></button>
+    <button type="button" class="btn btn-primary" id="home-done"><%= $TEXT->{home_done} %></button></div>
+</section>
+
+<div id="widgets" class="widgets">
+% for my $w (@$widgets) {
+    <section class="widget" id="widget-<%= $w->{name} %>" data-name="<%= $w->{name} %>" data-title="<%= $w->{title} %>" data-size="<%= $w->{size} %>"<%== $w->{addon} ? ' data-addon' : '' %><%== $w->{on} ? '' : ' hidden' %>>
+        <h2>\
+% if ($w->{href} ne '') {
+<a href="<%= $w->{href} %>"><%= $w->{title} %></a>\
+% } else {
+<%= $w->{title} %>\
 % }
-<div class="row"><div class="col-lg-3 col-md-6"><div class="panel panel-green"><div class="panel-heading"><div class="row"><div class="col-xs-3"><i class="fa-regular fa-hard-drive fa-5x"></i></div><div class="col-xs-9 text-right"><div class="huge"><%= $disk_number %></div><div><%= ($TEXT->{'dashboard_drives'}) %></div></div></div></div><a href="<%= ($addons->{disk}->{program}) %>"><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_view_details'}) %></span><span class="pull-right"><i class="fa fa-arrow-circle-right"></i></span><div class="clearfix"></div></div></a></div></div><div class="col-lg-3 col-md-6"><div class="panel panel-primary"><div class="panel-heading">
-
-<div class="row"><div class="col-xs-3"><i class="fa fa-database fa-5x"></i></div><div class="col-xs-9 text-right"><div class="huge"><%= $fs_number %></div><div><%= ($TEXT->{'dashboard_filesystems'}) %></div></div></div></div><a href="<%= ($addons->{'filesystem'}->{program}) %>"><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_view_details'}) %></span><span class="pull-right"><i class="fa fa-arrow-circle-right"></i></span><div class="clearfix"></div></div></a></div></div><div class="col-lg-3 col-md-6"><div class="panel panel-yellow"><div class="panel-heading">
-
-<div class="row"><div class="col-xs-3"><i class="fa fa-folder fa-5x"></i></div><div class="col-xs-9 text-right"><div class="huge"><%= $vol_number %></div><div><%= ($TEXT->{'dashboard_volumes'}) %></div></div></div></div><a href="<%= ($addons->{'volume'}->{program}) %>"><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_view_details'}) %></span><span class="pull-right"><i class="fa fa-arrow-circle-right"></i></span><div class="clearfix"></div></div></a></div></div><div class="col-lg-3 col-md-6"><div class="panel panel-red"><div class="panel-heading">
-
-<div class="row"><div class="col-xs-3"><i class="fa fa-users fa-5x"></i></div><div class="col-xs-9 text-right"><div class="huge"><%= $user_number %></div><div><%= ($TEXT->{'dashboard_users'}) %></div></div></div></div><a href="<%= ($addons->{'users'}->{program}) %>"><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_view_details'}) %></span><span class="pull-right"><i class="fa fa-arrow-circle-right"></i></span><div class="clearfix"></div></div></a></div></div>
-
-
-%# Two real column containers so each column stacks independently (no float
-%# catching between uneven panel heights). Left column: CPU then Disk; right
-%# column: Memory then File System -- so the top row reads CPU | Memory and
-%# the bottom row Disk | File System.
-<div class="col-lg-6">
-
-<div class="panel panel-default"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_cpu'}) %></div><div class="panel-body">
-<i id="cpu-icon" class="fa fa-microchip fa-3x" style="color:<%= $cpu->{usage} > 90 ? "red" : "green" %>"></i>
-&nbsp;<%= $cpu->{model} %> (<%= $cpu->{cores} %> <%= ($TEXT->{'dashboard_cores'}) %>)
-<div style="text-align:center">
-<svg viewBox="0 0 120 68" style="width:170px;max-width:100%" role="img" aria-label="<%= ($TEXT->{'dashboard_cpu'} || 'CPU') %>">
- <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#e5e5e5" stroke-width="11" stroke-linecap="round"/>
- <path id="cpu-gauge" d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="<%= $cpu->{usage} > 90 ? "#d9534f" : "#5cb85c" %>" stroke-width="11" stroke-linecap="round" stroke-dasharray="157.08" stroke-dashoffset="<%= sprintf('%.1f', 157.08*(1-$cpu->{usage}/100)) %>"/>
- <text id="cpu-gauge-text" x="60" y="55" text-anchor="middle" font-size="22" font-weight="bold" fill="#666"><%= $cpu->{usage} %>%</text>
-</svg>
-</div>
-<%= ($TEXT->{'dashboard_load'}) %>: <span id="cpu-load"><%= $cpu->{load1} %> / <%= $cpu->{load5} %> / <%= $cpu->{load15} %></span>
-</div></div></div><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_load'}) %>&nbsp;1/5/15&nbsp;min</span><div class="clearfix"></div></div></div>
-
-<div class="panel panel-default"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_disk'} || 'Disk') %></div><div class="panel-body">
-<table>
-<tr>
-% foreach my $disk (keys (%$disks)) {
- % if ( $disks->{$disk}[3] eq "disk_system") {
-<td><a href="<%= ($addons->{'disk'}->{program}) %>?disk=<%= $disk %>"><i class="fa-regular fa-hard-drive fa-5x" style="color:blue" title="<%= $disk %>"></i></a>&nbsp</td>
- %}
- % if ( $disks->{$disk}[3] eq "disk_failed") {
-<td><a href="<%= ($addons->{'disk'}->{program}) %>?disk=<%= $disk %>"><i class="fa-regular fa-hard-drive fa-5x" style="color:red" title="<%= $disk %>"></i></a>&nbsp</td>
- %}
- % if ( $disks->{$disk}[3] eq "disk_used") {
-<td><a href="<%= ($addons->{'disk'}->{program}) %>?disk=<%= $disk %>"><i class="fa-regular fa-hard-drive fa-5x" style="color:green" title="<%= $disk %>"></i></a>&nbsp</td>
- %}
- % if ( $disks->{$disk}[3] eq "disk_free") {
-<td><a href="<%= ($addons->{'disk'}->{program}) %>?disk=<%= $disk %>"><i class="fa-regular fa-hard-drive fa-5x" style="color:gray" title="<%= $disk %>"></i></a>&nbsp</td>
- %}
-%}
-</tr>
-<tr>
-% foreach my $disk (keys (%$disks)) {
- <td><%= $disks->{$disk}[2] %></td>
-%}
-</tr>
-</table>
-
-</div></div></div><div class="panel-footer"><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:red"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'disk_failed'} || 'Failed') %></span><br><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:green"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'disk_used'} || 'Used') %></span><br><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:blue"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'disk_system'} || 'System') %></span><br><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:gray"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'disk_free'} || 'Free') %></span><div class="clearfix"></div></div></div>
-
-</div><!-- /left column -->
-
-<div class="col-lg-6">
-
-<div class="panel panel-default"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_memory'}) %></div><div class="panel-body">
-<i id="mem-icon" class="fa fa-memory fa-3x" style="color:<%= $memory->{percentage} > 90 ? "red" : "green" %>"></i>
-&nbsp;<span id="mem-usedtotal"><%= $memory->{used} %> / <%= $memory->{total} %></span>
-<div style="text-align:center">
-<svg viewBox="0 0 120 68" style="width:170px;max-width:100%" role="img" aria-label="<%= ($TEXT->{'dashboard_memory'} || 'Memory') %>">
- <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#e5e5e5" stroke-width="11" stroke-linecap="round"/>
- <path id="mem-gauge" d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="<%= $memory->{percentage} > 90 ? "#d9534f" : "#5cb85c" %>" stroke-width="11" stroke-linecap="round" stroke-dasharray="157.08" stroke-dashoffset="<%= sprintf('%.1f', 157.08*(1-$memory->{percentage}/100)) %>"/>
- <text id="mem-gauge-text" x="60" y="55" text-anchor="middle" font-size="22" font-weight="bold" fill="#666"><%= $memory->{percentage} %>%</text>
-</svg>
-</div>
-% if ($memory->{has_swap}) {
-<%= ($TEXT->{'dashboard_swap'}) %>: <%= $memory->{swap_used} %> / <%= $memory->{swap_total} %>
-<div class="progress" role="progressbar" aria-label="<%= ($TEXT->{'dashboard_swap'} || 'Swap') %>" aria-valuenow="<%= $memory->{swap_percentage} %>" aria-valuemin="0" aria-valuemax="100">
- <%= $memory->{swap_percentage} %>%<div class="progress-bar" style="width: <%= $memory->{swap_percentage} %>%"></div>
-</div>
+</h2>
+        <strong class="widget-big">&hellip;</strong>
+        <span class="widget-sub"></span>
+        <div class="widget-more"></div>
+    </section>
 % }
-</div></div></div><div class="panel-footer"><span class="pull-left"><%= ($TEXT->{'dashboard_memory_available'}) %>:&nbsp;<span id="mem-available"><%= $memory->{available} %></span></span><div class="clearfix"></div></div></div>
-
-<div class="panel panel-default"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_filesystem'} || 'File System') %></div><div class="panel-body">
-<table style="border-collapse:separate;border-spacing:12px 10px">
-<tr>
-% foreach my $fs (keys (%$filesystems)) {
- % my $color = {good => 'green', one_copy => 'orange', insufficient => 'orange', disk_wearing => 'orange'}->{$filesystems->{$fs}[1]} || 'red';
-    <td><a href="<%= ($addons->{'filesystem'}->{program}) %>?action=settingsmenu&fs=<%= $fs %>"><i class="fa fa-database fa-5x" style="color:<%= $color %>" title="<%= $fs %>: <%= ($TEXT->{$filesystems->{$fs}[1]} || $filesystems->{$fs}[1]) %>"></i></a>&nbsp</td>
-%}
-</tr><tr>
-% foreach my $fs (keys (%$filesystems)) {
- <td>
-  <div class="progress" role="progressbar" aria-label="<%= $fs %>" aria-valuenow="<%= $filesystems->{$fs}[5] %>" aria-valuemin="0" aria-valuemax="100">
-   <%= $filesystems->{$fs}[5] %>%<div class="progress-bar" style="width: <%= $filesystems->{$fs}[5] %>%"></div>
-  </div>
-  % if ($filesystems->{$fs}[8] eq "Mounted") {
-  <%= $filesystems->{$fs}[3] %> / <%= $filesystems->{$fs}[2] %>
-  % }
- </td>
-%}
-</tr>
-</table>
-</div></div></div><div class="panel-footer"><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:red"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'dashboard_degreded'} || 'Degraded') %></span><br><span class="pull-left"><i class="fa fa-arrow-circle-right" style="color:green"></i></span><span class="pull-left">&nbsp;<%= ($TEXT->{'dashboard_good'} || 'Good') %></span><br></div></div>
-
-</div><!-- /right column -->
-
-%# Network: each connection's speed in and out, and the last 2 minutes as a
-%# graph. The page works the speeds out from the byte counters it polls.
-<div class="col-lg-12">
-<div class="panel panel-default" id="net-panel"><div class="panel-heading"><div class="row"><div class="col-xs-3"><%= ($TEXT->{'dashboard_network'} || 'Network') %></div><div class="panel-body">
-<p id="net-none" class="text-muted" data-none="<%= ($TEXT->{'dashboard_net_none'} || 'No network connection is up.') %>"><%= ($TEXT->{'dashboard_net_waiting'} || 'Measuring...') %></p>
-<div id="net-rows" class="row" data-ago="<%= ($TEXT->{'dashboard_net_ago'} || '%d min ago') %>" data-now="<%= ($TEXT->{'dashboard_net_now'} || 'now') %>"></div>
-</div></div></div><div class="panel-footer"><span class="pull-left"><i class="fa fa-arrow-down" style="color:#337ab7"></i>&nbsp;<%= ($TEXT->{'dashboard_net_in'} || 'In: received by the NAS') %>&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i>&nbsp;<%= ($TEXT->{'dashboard_net_out'} || 'Out: sent by the NAS') %></span><div class="clearfix"></div></div></div>
 </div>
 
+<nav id="home-apps" class="home-apps" aria-label="<%= $TEXT->{home_apps} %>">
+% for my $a (@$apps) {
+    <div class="app" data-name="<%= $a->{name} %>" data-title="<%= $a->{title} %>"<%== $a->{on} ? '' : ' hidden' %>><a href="/<%= $a->{name} %>"><span class="app-icon app-<%= $a->{kind} %>" aria-hidden="true"><i class="fa <%= $a->{icon} %>"></i></span><%= $a->{title} %></a></div>
+% }
+    <div class="app" id="all-apps"><a href="/addons"><span class="app-icon app-all" aria-hidden="true"><i class="fa fa-table-cells-large"></i></span><%= $TEXT->{home_all_apps} %></a></div>
+</nav>
 
-<script>
-// Live CPU + memory: poll the dashboard's JSON stats endpoint and update the
-// gauges in place, so they move without a page refresh.
-// Network: speeds from the change in each connection's byte counters since
-// the last poll; those of the last 2 minutes drawn as a graph, each at the
-// time it was measured (polls can be late: a slow NAS, a page in the back).
-var NET={last:null, hist:{}}, NET_SECS=120;
-function net_num(n, step, units){
-  var i=0;
-  while (n>=step && i<units.length-1) { n/=step; i++; }
-  return (i && n<10 ? n.toFixed(1).replace(/\.0$/,'') : Math.round(n))+' '+units[i];
-}
-function net_rate(bytes){ return net_num(bytes, 1024, ['B/s','KB/s','MB/s','GB/s']); }
-function net_link(mbit){ return net_num(mbit, 1000, ['Mbit/s','Gbit/s']); }
-// The top of the graph: the first of 10, 20, 50, 100, 200, 500 KB/s, 1 MB/s,
-// ... that the highest speed fits under.
-function net_top(max){
-  var steps=[1,2,5,10,20,50,100,200,500], unit=1024, i=3;
-  while (steps[i]*unit<max) { if (++i===steps.length) { i=0; unit*=1024; } }
-  return steps[i]*unit;
-}
-function net_esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return '&#'+c.charCodeAt(0)+';'; }); }
-function net(cur, t){
-  var last=NET.last; NET.last={net:cur, time:t};
-  if (!last) return;
-  var dt=t-last.time; if (!(dt>0)) return;
-  var names=Object.keys(cur).sort(), html='', rows=document.getElementById('net-rows'), axis=rows.getAttribute('data-ago');
-  names.forEach(function(n){
-    var p=last.net[n], c=cur[n];
-    var rin=p ? Math.max(0,(c.rx-p.rx)/dt) : 0, rout=p ? Math.max(0,(c.tx-p.tx)/dt) : 0;
-    var h=NET.hist[n]=(NET.hist[n]||[]); h.push([rin,rout,t]); while (h.length>1 && t-h[1][2]>=NET_SECS) h.shift();
-    var top=net_top(Math.max.apply(null, h.map(function(v){ return Math.max(v[0],v[1]); })));
-    function line(k){ return h.map(function(v){ return (200*(1-(t-v[2])/NET_SECS)).toFixed(1)+','+(49-48*v[k]/top).toFixed(1); }).join(' '); }
-    html+='<div class="col-md-6" style="margin-bottom:8px" data-if="'+net_esc(n)+'">'
-      +'<strong>'+net_esc(n)+'</strong>'+(c.speed ? ' <span class="text-muted">('+net_link(c.speed)+')</span>' : '')
-      +'<br><i class="fa fa-arrow-down" style="color:#337ab7"></i> <span class="net-in">'+net_rate(rin)+'</span>'
-      +'&nbsp;&nbsp;&nbsp;<i class="fa fa-arrow-up" style="color:#f0ad4e"></i> <span class="net-out">'+net_rate(rout)+'</span>'
-      +'<div style="display:flex;margin-top:4px"><small class="text-muted net-speeds" style="display:flex;flex-direction:column;justify-content:space-between;text-align:right;width:62px;padding-right:6px;line-height:1;white-space:nowrap">'
-      +'<span>'+net_rate(top)+'</span><span>'+net_rate(top/2)+'</span><span>0</span></small>'
-      +'<svg viewBox="0 0 200 50" preserveAspectRatio="none" style="display:block;flex:1;min-width:0;height:90px" role="img" aria-label="'+net_esc(n)+'">'
-      +'<path d="M0 1H200M0 25H200M0 49H200M0 0V50M50 0V50M100 0V50M150 0V50M200 0V50" fill="none" stroke="#999" stroke-opacity="0.35" vector-effect="non-scaling-stroke"/>'
-      +'<polyline fill="none" stroke="#337ab7" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(0)+'"/>'
-      +'<polyline fill="none" stroke="#f0ad4e" stroke-width="1.5" vector-effect="non-scaling-stroke" points="'+line(1)+'"/>'
-      +'</svg></div><small class="text-muted net-axis" style="margin-left:62px;display:flex;justify-content:space-between">'
-      +'<span>'+net_esc(axis.replace('%d',2))+'</span><span>'+net_esc(axis.replace('%d',1))+'</span><span>'+net_esc(rows.getAttribute('data-now'))+'</span></small></div>';
-  });
-  Object.keys(NET.hist).forEach(function(n){ if (!cur[n]) delete NET.hist[n]; });
-  rows.innerHTML=html;
-  var none=document.getElementById('net-none');
-  none.textContent=none.getAttribute('data-none'); none.style.display=names.length ? 'none' : '';
-}
-(function poll(){
-  var LEN=157.08; // arc length of the r=50 semicircle gauge (pi*r)
-  function txt(id,v){ var e=document.getElementById(id); if(e) e.textContent=v; }
-  function col(id,hot){ var e=document.getElementById(id); if(e) e.style.color=hot?'red':'green'; }
-  // Drive an SVG gauge: fill the arc to v% and colour it red past 90%.
-  function gauge(gid,tid,v){
-    var g=document.getElementById(gid);
-    if(g){ g.setAttribute('stroke-dashoffset', (LEN*(1-v/100)).toFixed(1));
-           g.setAttribute('stroke', v>90?'#d9534f':'#5cb85c'); }
-    var t=document.getElementById(tid); if(t) t.textContent=v+'%';
-  }
-  fetch('?action=stats', {headers:{'Accept':'application/json'}})
-   .then(function(r){ return r.json(); })
-   .then(function(d){
-     var c=d.cpu, m=d.memory;
-     gauge('cpu-gauge','cpu-gauge-text', c.usage); col('cpu-icon', c.usage>90);
-     txt('cpu-load', c.load1+' / '+c.load5+' / '+c.load15);
-     gauge('mem-gauge','mem-gauge-text', m.percentage); col('mem-icon', m.percentage>90);
-     txt('mem-usedtotal', m.used+' / '+m.total);
-     txt('mem-available', m.available);
-     if (d.net) net(d.net, d.time);
-   })
-   .catch(function(){})
-   .then(function(){ setTimeout(poll, 3000); });
-})();
-</script>
+<script type="application/json" id="home-say"><%== $say_json %></script>
+<script defer src="<%= easynas::asset_url($self, '/js/easynas-home.js') %>"></script>

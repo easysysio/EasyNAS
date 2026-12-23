@@ -8,4 +8,5 @@
  <program>cloudbackup</program>
  <service>easynas-cloudbackup.timer</service>
  <icon>fa-cloud-arrow-up</icon>
+ <widget>yes</widget>
 </addon>

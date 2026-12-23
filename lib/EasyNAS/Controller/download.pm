@@ -217,6 +217,27 @@ sub set_settings ($self) {
 }
 
 ##### view #####
+# What Home shows of it (docs/home-design.md).
+sub home_widget {
+ my $list = get_service_status($service) ? downloads() : undef;
+ return { big => $TEXT{home_dl_off} // 'Off', sub => $TEXT{home_dl_off_sub} // '' } unless defined $list;
+ my @on   = grep { $_->{state} eq 'active' } @$list;
+ my @wait = grep { $_->{state} =~ /^(?:waiting|paused)$/ } @$list;
+ my @done = grep { $_->{state} =~ /^(?:complete|seeding)$/ } @$list;
+ my @bad  = grep { $_->{state} eq 'error' } @$list;
+ my %h = (level => @bad ? 'warn' : '',
+          rows => [map { { name => $_->{name}, text => join(', ', grep { $_ ne '' } $_->{down}, $_->{eta}), percent => $_->{percent} } } @on]);
+ $h{big} = @on ? sprintf($TEXT{home_dl_running}, scalar @on) : @wait ? sprintf($TEXT{home_dl_waiting}, scalar @wait) : $TEXT{home_dl_none};
+ if (@on == 1) {
+  $h{sub} = $on[0]{name} . ($on[0]{eta} ne '' ? ', ' . sprintf($TEXT{home_dl_left}, $on[0]{eta}) : '');
+  $h{percent} = $on[0]{percent};
+ }
+ else {
+  $h{sub} = join ', ', (@bad ? sprintf($TEXT{home_dl_failed}, scalar @bad) : ()), (@done ? sprintf($TEXT{home_dl_done}, scalar @done) : ());
+ }
+ return \%h;
+}
+
 sub view ($self) {
   if (!($self->session('is_auth'))) {
         $self->redirect_to('login');

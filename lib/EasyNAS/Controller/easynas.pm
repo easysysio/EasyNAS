@@ -26,6 +26,7 @@ use warnings;
 use File::Path qw( make_path );
 use Exporter;
 use Number::Bytes::Human qw(format_bytes parse_bytes);
+use Mojo::JSON ();
 our @ISA = qw(Exporter);
 our @EXPORT_OK = qw();
 our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count mounted mount_table
@@ -37,6 +38,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      fs_quotas size_text
                      get_update_state update_progress raid_status notice_needed notice_agree
                      notifications notification_clear notify notify_settings notify_save notify_mail_test
+                     home_layout home_layout_save
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -394,6 +396,43 @@ sub notice_agree
  close $fh;
  write_log("easynas", "INFO", "$user agreed to the notice: a NAS is no backup, and comes without warranty");
  return 1;
+}
+
+########### home ###########
+# What each administrator chose to see on Home, by name, in home.json (the web
+# interface's own file; a factory reset deletes it):
+#   widgets [[name, small|wide], ...] and hidden [name, ...]
+#   apps    [program, ...]            and noapps [program, ...]
+# What is in neither list is new since (an add-on installed): the Dashboard
+# decides. undef for one who never changed anything.
+my $home_file = "$conf_dir/home.json";
+sub home_layouts
+{
+ open(my $fh, '<:raw', $home_file) or return {};
+ local $/;
+ my $h = eval { Mojo::JSON::decode_json(<$fh> // '') };
+ close $fh;
+ return ref $h eq 'HASH' ? $h : {};
+}
+sub home_layout
+{
+ my ($user) = @_;
+ my $l = home_layouts()->{$user // ''};
+ return ref $l eq 'HASH' ? $l : undef;
+}
+# Without a layout: back to the standard one.
+sub home_layout_save
+{
+ my ($user, $layout) = @_;
+ return 0 unless ($user // '') ne '';
+ my $h = home_layouts();
+ if ($layout) { $h->{$user} = $layout } else { delete $h->{$user} }
+ my $old = umask 0077;
+ my $ok = open(my $fh, '>:raw', "$home_file.new");
+ umask $old;
+ return 0 unless $ok;
+ $ok = print $fh Mojo::JSON::encode_json($h);
+ return (close($fh) && $ok && rename("$home_file.new", $home_file)) ? 1 : 0;
 }
 
 ########### notifications ###########
@@ -932,6 +971,7 @@ sub get_addons
     my $addon_service;
     my $addon_program;
     my $addon_access;
+    my $addon_widget;
 
     # Serve from cache while the addon dir is unchanged (see %addons_cache).
     my $mtime = (stat($addons_dir))[9];
@@ -958,6 +998,7 @@ sub get_addons
             $addon_service="";
             $addon_program="";
             $addon_access="";
+            $addon_widget="";
 	    open(FR, "$addons_dir/$file") or die $!;
 	    while ($line = <FR>)
 	    {
@@ -1050,6 +1091,9 @@ sub get_addons
 		    $addon_access =~ s|<.?access>||g;
 		    $addon_access =~ s/^\s+|\s+$//g;
 		}
+		### "yes": its page has something for Home (home_widget, see
+		### docs/home-design.md)
+		$addon_widget = $1 if ($line =~ m{<widget>\s*(\w+)\s*</widget>}i);
                 if ($line =~ /<enable>/i)
 		{
  		    $addon_enable = $line;
@@ -1059,7 +1103,7 @@ sub get_addons
  		}
 	    }
 	    ### push collected infos in %addons
-   	     $addons{$addon_name}={enable=>$addon_enable, name=>$addon_name, description=>$addon_description, icon=>$addon_icon, version=>$addon_version, author=>$addon_author, type=>$addon_type, program=>$addon_program, config=>$addon_config, config2=>$addon_config2, clients=>$addon_clients, secrets=>$addon_secrets, service=>$addon_service, access=>$addon_access};
+   	     $addons{$addon_name}={enable=>$addon_enable, name=>$addon_name, description=>$addon_description, icon=>$addon_icon, version=>$addon_version, author=>$addon_author, type=>$addon_type, program=>$addon_program, config=>$addon_config, config2=>$addon_config2, clients=>$addon_clients, secrets=>$addon_secrets, service=>$addon_service, access=>$addon_access, widget=>$addon_widget};
 
 	    close(FR);
 

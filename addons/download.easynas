@@ -9,4 +9,5 @@
  <config>/etc/easynas/download.conf</config>
  <service>easynas-download.service</service>
  <icon>fa-cloud-arrow-down</icon>
+ <widget>yes</widget>
 </addon>

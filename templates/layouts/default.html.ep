@@ -11,7 +11,7 @@
  my $home = $program eq '';
  my ($group) = grep { grep { $_->{program} eq $program } @{$_->{pages}} } @menu;
  my $tab_name = sub { my ($p) = @_; $TEXT->{"tab_$p->{program}"} || $TEXT->{$p->{name}} || $p->{name} };
- my $title = $TEXT->{$addon->{'description'} // ''} || 'EasyNAS';
+ my $title = $home ? $TEXT->{menu_home} || 'Home' : $TEXT->{$addon->{'description'} // ''} || 'EasyNAS';
  # Only surface the update banner to a signed-in admin (the login page uses
  # this layout too).
  my $update = $username ? update_progress() : { state => "" };
@@ -82,6 +82,7 @@
             </div>
 
             <div class="top-buttons">
+                <%= content 'top_buttons' %>
 		<!-- The bell: alerts and messages -->
 % if ($username && ($self->session('role') // 'admin') eq 'admin') {
 % my $here = $self->req->url->path->to_string;
@@ -193,12 +194,12 @@
                     </script>
 % }
 
+% if (!$home) {
             <div class="window-top">
                 <h1><a href="/<%= $program %>"><%= $title %></a></h1>
-% if (!$home) {
                 <a class="top-button" id="window-close" href="/" title="<%= ($TEXT->{'menu_close'} || 'Back to Home') %>" aria-label="<%= ($TEXT->{'menu_close'} || 'Back to Home') %>"><i class="fa fa-xmark fa-fw"></i></a>
-% }
             </div>
+% }
 % if ($group && @{$group->{pages}} > 1) {
             <nav class="pages" id="pages" aria-label="<%= $TEXT->{"menu_$group->{id}"} // '' %>">
 % for my $p (@{$group->{pages}}) {

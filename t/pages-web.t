@@ -235,7 +235,10 @@ unlike calls(), qr/^mount/m, '...nor mounted';
   $t->get_ok('/filesystem')->text_is('tr.danger .label-danger' => 'Disk failing', 'a failing one: before anything else');
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('#status-health.alert-danger')
     ->text_is('#status-disks tr:nth-child(2) .label-danger' => 'Bad');
-  $t->get_ok('/')->element_exists('i.fa-database[style="color:red"][title="data: Disk failing"]', '...and on the dashboard');
+  my $h = $t->get_ok('/?action=status&part=health')->status_is(200)->tx->res->json;
+  is $h->{state}{level}, 'bad', '...and Home says so first';
+  ok +(grep { $_->{title} eq 'data: a disk is failing' } @{ $h->{state}{problems} }, $h->{state}), '...by name';
+  is $h->{widgets}{disks}{big}, '1 failing', '...with the Disks widget';
   put("$sm/vda", $kv->('smart=0', 'state=unknown', 'time=1800000000'));
   $t->get_ok('/disk?action=healthmenu&disk=/dev/vda')->status_is(200)->text_like('#smart p' => qr/no SMART/, 'a virtual disk');
   $t->get_ok('/disk?action=healthmenu&disk=/dev/nvme0n1')->status_is(200)->text_like('#smart p' => qr/Not read yet/, 'not read yet');
@@ -292,7 +295,8 @@ unlike calls(), qr/^mount/m, '...nor mounted';
     ->text_is('tr.warning .label-warning' => 'Copies missing', 'its health says so, in yellow');
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->element_exists('#status-health.alert-warning')
     ->element_exists('#status-restore[data-post][href="?action=restore&fs=data"]', '...and its Status tab offers it');
-  $t->get_ok('/')->status_is(200)->element_exists('i.fa-database[style="color:orange"][title="data: Copies missing"]', '...and the dashboard');
+  my $h = $t->get_ok('/?action=status&part=health')->status_is(200)->tx->res->json->{state};
+  ok +(grep { ($_->{title} // '') eq 'data: some files have one copy only' && $_->{level} eq 'warn' } @{ $h->{problems} }, $h), '...and Home';
   # At work on it already, between two steps of btrfs: not offered.
   put("$r/run/easynas-redundancy-$uuid", "4711\n");
   $r->child('proc/4711')->make_path;
@@ -311,18 +315,19 @@ unlike calls(), qr/^mount/m, '...nor mounted';
     ->element_exists_not('tr.warning')->content_unlike(qr/Copies missing/, 'restored: no longer');
 }
 
-# ---- a cloud backup that failed shows on the dashboard
+# ---- a cloud backup that failed shows on Home
 {
   my $cs = $tmp->child('cloudstate')->make_path;
   local $EasyNAS::Controller::Dashboard::CLOUD_STATE = "$cs";
   put("$cs/job1.status", "result=ok\nstart=1\n");
-  $t->get_ok('/')->status_is(200)->element_exists_not('#dashboard-cloud-failed', 'cloud backups that went well: nothing on the dashboard');
+  my $said = sub { my $s = $t->get_ok('/?action=status&part=health')->status_is(200)->tx->res->json->{state}; grep { ($_->{url} // '') eq '/cloudbackup' && $_->{title} eq 'A cloud backup failed' } @{ $s->{problems} }, $s };
+  ok !$said->(), 'cloud backups that went well: nothing on Home';
   put("$cs/job2.status", "result=failed\nstart=1\nerror=x\n");
   put("$cs/job3.log", "result=failed\n");
-  $t->get_ok('/')->element_exists('#dashboard-cloud-failed a[href="/cloudbackup"]', 'one that failed: the dashboard says so, with the way there');
+  is scalar(() = $said->()), 1, 'one that failed: Home says so, with the way there';
 }
 
-# ---- the Dashboard's Network panel: the connections that carry traffic
+# ---- Home's Network widget: the connections that carry traffic
 {
   my $n = $tmp->child('net')->make_path;
   local $EasyNAS::Controller::Dashboard::NET = "$n";
@@ -352,9 +357,7 @@ unlike calls(), qr/^mount/m, '...nor mounted';
     'stats: the connections that are up and carry traffic; not lo, a port in a bond or bridge, a container\'s cable or bridge, or one that is down';
   like $j->{time}, qr/^\d+(\.\d+)?$/, '...and the time, to work out the speeds';
   ok $j->{cpu} && $j->{memory}, '...with CPU and memory as before';
-  $t->get_ok('/')->status_is(200)->element_exists('#net-panel #net-rows', 'the Dashboard has the Network panel')
-    ->element_exists('#net-rows[data-ago="%d min ago"][data-now="now"]', '...with the minutes under the graph')
-    ->element_exists('#net-none[data-none="No network connection is up."]', '...saying so when none is up');
+  $t->get_ok('/')->status_is(200)->element_exists('#widget-network', 'Home has the Network widget');
 }
 
 # ---- every page the menu and the router know
@@ -423,7 +426,7 @@ sub collect { my ($at, $dom) = @_;
 }
 
 # Some pages' lists, so a test appliance that shows nothing is noticed.
-my %SHOWS = ('/' => qr/data/, '/filesystem' => qr/fs=data/, '/volume' => qr/vol=music/, '/samba' => qr/share=music/,
+my %SHOWS = ('/' => qr/widget-storage/, '/filesystem' => qr/fs=data/, '/volume' => qr/vol=music/, '/samba' => qr/share=music/,
   '/nfs' => qr/vol=music/, '/rsyncd' => qr/share=m\b/, '/radius' => qr/client=ap/, '/iscsi' => qr/iqn\.2026/,
   '/users' => qr/alice/, '/groups' => qr/staff/, '/network' => qr/eth0/, '/disk' => qr/sdb/);
 # A service's own account is no person: systemd's for the DLNA add-on's run

@@ -20,6 +20,17 @@
 #########################################################################
 
 ##### Cloud Backup #####
+$TEXT{'home_cloud_none'} = "Not set up";
+$TEXT{'home_cloud_none_sub'} = "No folder is backed up to the cloud.";
+$TEXT{'home_cloud_ok'} = "Up to date";
+$TEXT{'home_cloud_running'} = "Backing up";
+$TEXT{'home_cloud_failed'} = "Failed";
+$TEXT{'home_cloud_never'} = "Not run yet";
+$TEXT{'home_cloud_yesterday'} = "yesterday %s";
+$TEXT{'home_cloud_today'} = "today %s";
+$TEXT{'home_cloud_tomorrow'} = "tomorrow %s";
+$TEXT{'home_cloud_last'} = "Last: %s.";
+$TEXT{'home_cloud_next'} = "Next: %s.";
 $TEXT{'cloudbackup'} = "Cloud Backup";
 $TEXT{'about_cloudbackup_long'} = "Back up volumes to Google Drive, Box or Dropbox. The cloud copy follows the NAS, one way: files changed or deleted on the NAS are kept in the cloud, in dated versions, for the days you choose. Nothing in the cloud ever changes the NAS, except a restore you start.";
 $TEXT{'cloud_accounts'} = "Cloud accounts";

@@ -107,6 +107,7 @@ sub startup ($self) {
   # The Firmware page is gone -- the Add-ons page updates EasyNAS and its
   # add-ons -- so an old bookmark lands there.
   $admin->get('/firmware' => sub ($c) { $c->redirect_to('/addons') });
+  $admin->post('/home')->to('dashboard#save');
   $admin->post('/notice')->to('notice#agree');
   $admin->post('/notifications')->to('notifications#clear');
   foreach my $item (sort keys %addons) {
