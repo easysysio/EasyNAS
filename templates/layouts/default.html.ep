@@ -27,7 +27,7 @@
 %>
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-background="<%= easynas::background() %>">
 
     <head>
         <meta charset="utf-8">

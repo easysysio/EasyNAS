@@ -66,3 +66,14 @@ A widget in neither list came since, and is shown. The row starts empty, and is
 not there at all until an administrator adds an app: the menu has them all. `POST /home` saves it (`layout=<JSON>`) or forgets it
 (`reset=1`), and keeps only names that exist. A broken file gives the standard
 Home. A factory reset deletes it.
+
+## The background
+
+Settings, Appearance: one of four (`@BACKGROUNDS` in `easynas.pm`: rings,
+mountains, sea, dunes), the same for everyone and on the sign-in page. Its name
+is in `/etc/easynas/background`; the layouts put it on `<html>` as
+`data-background`, and `css/easynas.css` draws it. The rings are a gradient; the
+others are our own drawings, `images/backgrounds/<name>-day.svg` and
+`-night.svg`. Text stands on them, so by day they stay light and by night dark.
+A new one needs its two drawings, its rules in the stylesheet, its name in the
+list and `settings_background_<name>`. A factory reset goes back to the rings.

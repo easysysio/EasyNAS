@@ -21,6 +21,30 @@ body::before { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 
   background: radial-gradient(circle at 50% calc(100% + 220px),
     var(--w4) 0, var(--w4) 440px, var(--w3) 441px, var(--w3) 620px,
     var(--w2) 621px, var(--w2) 800px, var(--w1) 801px, var(--w1) 980px, var(--w0) 981px); }
+/* The other backgrounds (Settings, Appearance), each by day and by night. The
+   sky's colour is behind the picture, and around the mark in the logo. */
+html[data-background=mountains] { --w0: #e3eef0; }
+html[data-background=sea] { --w0: #e2f1f6; }
+html[data-background=dunes] { --w0: #fbeee2; }
+html.easynas-dark[data-background=mountains] { --w0: #0d171f; }
+html.easynas-dark[data-background=sea] { --w0: #0b1526; }
+html.easynas-dark[data-background=dunes] { --w0: #17121f; }
+html[data-background=mountains] body::before, .background[data-background=mountains] { background: url(/images/backgrounds/mountains-day.svg) center bottom / cover; }
+html[data-background=sea] body::before, .background[data-background=sea] { background: url(/images/backgrounds/sea-day.svg) center bottom / cover; }
+html[data-background=dunes] body::before, .background[data-background=dunes] { background: url(/images/backgrounds/dunes-day.svg) center bottom / cover; }
+html.easynas-dark[data-background=mountains] body::before, html.easynas-dark .background[data-background=mountains] { background-image: url(/images/backgrounds/mountains-night.svg); }
+html.easynas-dark[data-background=sea] body::before, html.easynas-dark .background[data-background=sea] { background-image: url(/images/backgrounds/sea-night.svg); }
+html.easynas-dark[data-background=dunes] body::before, html.easynas-dark .background[data-background=dunes] { background-image: url(/images/backgrounds/dunes-night.svg); }
+/* Choosing one: a small picture of each */
+.backgrounds { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.backgrounds legend { grid-column: 1 / -1; margin: 0 0 10px; border: 0; color: var(--ink); font-size: 16px; font-weight: 600; }
+.backgrounds label { position: relative; margin: 0; font-weight: 600; text-align: center; cursor: pointer; }
+.backgrounds input { position: absolute; opacity: 0; }
+.background { display: block; aspect-ratio: 16 / 10; margin-bottom: 8px; border-radius: 14px; box-shadow: 0 0 0 1px var(--line2); }
+.background[data-background=rings] { background: radial-gradient(circle at 50% 122%, #98a5df 0 44%, #b1bbe9 44.5% 62%, #c6cef1 62.5% 80%, #d8def7 80.5% 98%, #e6eafb 98.5%); }
+html.easynas-dark .background[data-background=rings] { background: radial-gradient(circle at 50% 122%, #364178 0 44%, #2a3361 44.5% 62%, #20274d 62.5% 80%, #181d3c 80.5% 98%, #12152b 98.5%); }
+.backgrounds input:checked + .background { box-shadow: 0 0 0 4px var(--acc); }
+.backgrounds input:focus-visible + .background { outline: 2px solid var(--acc); outline-offset: 6px; }
 a { color: var(--acc); }
 a:hover, a:focus { color: var(--ink); }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible {

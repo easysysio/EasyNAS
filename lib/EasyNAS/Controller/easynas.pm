@@ -38,7 +38,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      fs_quotas size_text folder_access
                      get_update_state update_progress raid_status notice_needed notice_agree
                      notifications notification_clear notify notify_settings notify_save notify_mail_test
-                     home_layout home_layout_save
+                     home_layout home_layout_save background background_save
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -433,6 +433,29 @@ sub home_layout_save
  return 0 unless $ok;
  $ok = print $fh Mojo::JSON::encode_json($h);
  return (close($fh) && $ok && rename("$home_file.new", $home_file)) ? 1 : 0;
+}
+
+########### the background ###########
+# What is behind every page, the sign-in page too: one for the whole NAS, its
+# name in the web interface's own file "background" (a factory reset deletes
+# it). The layouts put it on <html>, css/easynas.css draws it.
+our @BACKGROUNDS = qw(rings mountains sea dunes);
+my $background_file = "$conf_dir/background";
+sub background
+{
+ open(my $fh, '<', $background_file) or return $BACKGROUNDS[0];
+ my $n = <$fh> // '';
+ close $fh;
+ chomp $n;
+ return (grep { $_ eq $n } @BACKGROUNDS) ? $n : $BACKGROUNDS[0];
+}
+sub background_save
+{
+ my ($n) = @_;
+ return 0 unless grep { $_ eq ($n // '') } @BACKGROUNDS;
+ open(my $fh, '>', "$background_file.new") or return 0;
+ my $ok = print $fh "$n\n";
+ return (close($fh) && $ok && rename("$background_file.new", $background_file)) ? 1 : 0;
 }
 
 ########### notifications ###########

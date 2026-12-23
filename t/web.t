@@ -29,7 +29,8 @@ our \@EXPORT = qw(get_addon_info get_lang_text write_log get_update_state
                  users_info groups_info get_group_default get_mount_dir setup_needed
                  zypper_run zypper_reason service_ctl
                  root_read root_lines root_write root_append drop_block get_block
-                 root_query root_do root_feed notify_settings notify_save notify_mail_test);
+                 root_query root_do root_feed notify_settings notify_save notify_mail_test
+                 background background_save);
 our \@LOG;
 our \$UPDATE_STATE = '';
 sub get_addon_info { return { name => \$_[0], program => \$_[0] } }
@@ -58,6 +59,10 @@ our (\%MAIL, \@MAILTEST, \$MAIL_SAVED);
 sub notify_settings { return +{ \%MAIL } }
 sub notify_save { \$MAIL_SAVED = { \%{\$_[0]} }; \%MAIL = \%{\$_[0]}; 1 }
 sub notify_mail_test { push \@main::SYS, ['mail-test']; \@MAILTEST ? \@MAILTEST : (1, '') }
+our \@BACKGROUNDS = qw(rings mountains sea dunes);
+our (\$BACKGROUND, \$BACKGROUND_OK) = ('rings', 1);
+sub background      { \$BACKGROUND }
+sub background_save { return 0 unless \$BACKGROUND_OK && grep { \$_ eq \$_[0] } \@BACKGROUNDS; \$BACKGROUND = \$_[0]; 1 }
 sub get_mount_dir { '/mnt' }
 our \$SETUP = 0;
 sub setup_needed { \$SETUP }
@@ -128,7 +133,7 @@ get '/settings_page' => sub {
             today => '2026-11-22', now => '10:00', cert_info => '', result => '', msg => '',
             repos => [@repos], channel => $c->param('ch'), channels => {},
             ntp => { map { split /=/, $_, 2 } split /,/, ($c->param('ntp') // '') },
-            mail => {}, open_tab => '');
+            mail => {}, open_tab => '', background => 'rings', backgrounds => ['rings']);
   $c->render(template => 'easynas/settings');
 };
 
@@ -196,6 +201,24 @@ is_deeply $zyp->(), [], 'unknown channel: nothing run';
 
 $switch->(POST => 'testing')->content_like(qr/already on this channel/);
 is_deeply $zyp->(), [], 'same channel: nothing run';
+
+# ===================== Settings > Appearance: the background picture =====================
+{
+  my $set = sub ($n) { $ts->post_ok('/settings' => form => { action => 'setbackground', background => $n }); return $ts };
+  $ts->get_ok('/settings');
+  is $ts->tx->res->dom->find('#background-form input[name=background]')->map(attr => 'value')->join(' '), 'rings mountains sea dunes', 'four backgrounds to choose from';
+  is $ts->tx->res->dom->find('#background-form label')->map('all_text')->map(sub { s/\s+//gr })->join(' '), 'Rings Mountains Sea Dunes', '...each with its name';
+  $ts->element_exists('#background-form input[value=rings][checked]', 'the one in use is marked');
+  $set->('sea')->status_is(200)->text_like('.alert-success' => qr/The background picture is changed/)
+    ->element_exists('#background-form input[value=sea][checked]', 'saved, and marked')
+    ->content_like(qr/addEventListener\('DOMContentLoaded', function \(\) \{ \$\('a\[href="#tabs-look"\]'\)\.tab\('show'\)/, '...on its own tab, once jQuery is there');
+  is $easynas::BACKGROUND, 'sea', '...that one';
+  $ts->get_ok('/settings?action=setbackground&background=dunes');
+  is $easynas::BACKGROUND, 'sea', 'a GET changes nothing';
+  $set->('../x')->element_exists('.alert-danger', 'one there is not: refused');
+  { local $easynas::BACKGROUND_OK = 0; $set->('dunes')->text_like('.alert-danger' => qr/could not be saved/) }
+  is $easynas::BACKGROUND, 'sea', '...and it stays as it was';
+}
 
 # ===================== Settings > Notifications: where alerts are emailed =====================
 {

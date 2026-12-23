@@ -72,6 +72,13 @@ sub view ($self) {
    setmail($self) and $action eq "mailtest" and mailtest($self);
   }
 
+######### setbackground #########
+  # The Appearance tab. POST only.
+  if (defined $action && $action eq "setbackground" && $self->req->method eq "POST") {
+   $open_tab='tabs-look';
+   setbackground($self);
+  }
+
 ##### menu ######
   my $hostname=`/bin/hostname`;
   # Current date/time to seed the Date/Time tab inputs.
@@ -105,6 +112,8 @@ sub view ($self) {
 	       cert_info => $cert_info,
 	       mail => (notify_settings() // {}),
 	       open_tab => $open_tab,
+	       background => background(),
+	       backgrounds => \@easynas::BACKGROUNDS,
 	       result => $result,
 	       msg => $msg);
   $self->render(template => 'easynas/settings');
@@ -361,6 +370,18 @@ sub setmail($self) {
  write_log("settings","INFO",$c{to} ne '' ? "alerts are emailed to $c{to} through $c{server}".($c{messages} ? ", messages too" : "") : "alerts are not emailed");
  ($result,$msg)=("success",$c{to} ne '' ? ($TEXT{'settings_mail_saved'} || 'Saved: alerts will be emailed.') : ($TEXT{'settings_mail_off'} || 'Saved: no email (alerts are on the bell only).'));
  return 1;
+}
+
+######## the background ########
+sub setbackground($self) {
+ my $n=$self->param("background") // '';
+ if (background_save($n)) {
+  write_log("settings","INFO","the background is now $n");
+  ($result,$msg)=("success",$TEXT{'settings_background_saved'});
+ } else {
+  write_log("settings","ERROR","the background could not be saved");
+  ($result,$msg)=("fail",$TEXT{'settings_background_not_saved'});
+ }
 }
 
 sub mailtest($self) {

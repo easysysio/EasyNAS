@@ -37,6 +37,7 @@ sub get_lang_text  {
 sub write_log      { push \@LOG, [\@_] }
 sub get_mount_dir  { '$vols' }
 sub asset_url      { \$_[1] }
+sub background     { 'rings' }
 sub user_pages     { { name => 'files', icon => 'fa-folder-open', program => 'files' } }
 1;
 EOF

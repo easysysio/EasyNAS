@@ -27,6 +27,7 @@
       <li><a href="#tabs-3" data-toggle="tab"><%= ($TEXT->{'settings_cert'}) %></a></li>
       <li><a href="#tabs-4" data-toggle="tab"><%= ($TEXT->{'settings_repo'}) %></a></li>
       <li><a href="#tabs-mail" data-toggle="tab"><%= ($TEXT->{'settings_mail'} || 'Notifications') %></a></li>
+      <li><a href="#tabs-look" data-toggle="tab"><%= $TEXT->{'settings_look'} %></a></li>
      </ul>
      <div class="tab-content">
      <div class="tab-pane fade in active" id="tabs-1">
@@ -241,9 +242,34 @@
        </div>
       </form>
      </div><!-- end of #tab-mail -->
+     <div class="tab-pane fade" id="tabs-look">
+      <br>
+      <form role="form" method="post" action="/settings" id="background-form">
+       <input type="hidden" name="action" value="setbackground">
+       <fieldset class="backgrounds">
+        <legend><%= $TEXT->{'settings_background'} %></legend>
+        % for my $b (@$backgrounds) {
+        <label><input type="radio" name="background" value="<%= $b %>"<%== $b eq $background ? ' checked' : '' %>>
+         <span class="background" data-background="<%= $b %>" aria-hidden="true"></span><span><%= $TEXT->{"settings_background_$b"} %></span></label>
+        % }
+       </fieldset>
+       <span class="help-block"><small><%= $TEXT->{'settings_background_help'} %></small></span>
+       <div class="panel-footer">
+        <center>
+         <button type="submit" class="btn btn-default"><%= ($TEXT->{'settings_save'}) %></button>
+        </center>
+       </div>
+      </form>
+      <script>
+       // The one picked is shown behind the page at once; Save keeps it.
+       document.getElementById('background-form').addEventListener('change', function (e) {
+        if (e.target.name === 'background') document.documentElement.setAttribute('data-background', e.target.value);
+       });
+      </script>
+     </div><!-- end of #tab-look -->
    </div><!-- end of .tab_container -->
 % if ($open_tab) {
-   <script>$(function () { $('a[href="#<%= $open_tab %>"]').tab('show'); });</script>
+   <script>document.addEventListener('DOMContentLoaded', function () { $('a[href="#<%= $open_tab %>"]').tab('show'); });</script>
 % }
 </div></div></div></div>
 

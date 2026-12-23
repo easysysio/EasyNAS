@@ -30,6 +30,8 @@ put("$addons/off.easynas", "<addon>\n <name>off</name>\n <description>off</descr
 my $pm = slurp("$root/lib/EasyNAS/Controller/easynas.pm");
 $pm =~ s{"/easynas/addons"}{"$addons"} or die 'no $addons_dir';
 $pm =~ s{"/easynas/lang"}{"$root/lang"} or die 'no $lang_dir';
+my $conf = $tmp->child('conf')->make_path;
+$pm =~ s{"/etc/easynas"}{"$conf"} or die 'no $conf_dir';
 put($tmp->child('easynas.pm'), $pm);
 unshift @INC, "$tmp";
 require easynas;
@@ -153,6 +155,30 @@ $t->get_ok('/as-user/profile')->status_is(200)->element_exists_not('#dock', 'no 
   ->element_exists('#account a[href="/logout"]')->element_exists('main.window #mine');
 rename "$tmp/files.away", "$addons/files.easynas" or die $!;
 utime 2, 2, "$addons";
+
+# ---- the background: one for the whole NAS
+{
+  my $shown = sub ($p) { $t->get_ok($p)->tx->res->dom->at('html')->attr('data-background') };
+  is $shown->('/'), 'rings', 'none chosen: the rings';
+  my $css = slurp("$root/public/css/easynas.css");
+  for my $b (@easynas::BACKGROUNDS) {
+    is easynas::background_save($b), 1, "$b: saved";
+    is $shown->('/'), $b, '...behind an administrator\'s pages';
+    is $shown->('/as-user/profile'), $b, "...and a NAS user's";
+    next if $b eq 'rings';
+    for my $when (qw(day night)) {
+      like $css, qr{url\(/images/backgrounds/$b-$when\.svg\)}, "...the stylesheet has its picture by $when";
+      $t->get_ok("/images/backgrounds/$b-$when.svg")->status_is(200)->content_type_is('image/svg+xml');
+      ok eval { Mojo::DOM->new->xml(1)->parse($t->tx->res->body)->at('svg > path') }, '...and it is a drawing';
+    }
+  }
+  is easynas::background_save($_), 0, 'not one there is: not saved' for '../x', '', undef, "sea\nx";
+  is easynas::background(), $easynas::BACKGROUNDS[-1], '...the last one stays';
+  put("$conf/background", "\"><script>\n");
+  is $shown->('/'), 'rings', 'a damaged file: the rings';
+  unlink "$conf/background";
+  like slurp("$root/templates/layouts/login.html.ep"), qr/<html lang="en" data-background="<%= easynas::background\(\) %>">/, 'the sign-in page has it too';
+}
 
 # ---- a group with nothing installed isn't in the menu
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin cloudbackup);

@@ -79,7 +79,7 @@ $TEXT{'find_mariadb'} = "database mysql sql";
 $TEXT{'find_phpmyadmin'} = "database mysql sql";
 $TEXT{'find_lxc'} = "container virtual linux";
 $TEXT{'find_radius'} = "wi-fi wifi vpn sign-in";
-$TEXT{'find_settings'} = "password clock time ntp zone email alerts port hostname certificate https channel factory reset";
+$TEXT{'find_settings'} = "password clock time ntp zone email alerts port hostname certificate https channel factory reset background picture wallpaper appearance";
 $TEXT{'find_network'} = "ip address dns gateway ethernet";
 $TEXT{'find_logs'} = "errors messages journal";
 $TEXT{'find_wizard'} = "first setup start";
@@ -238,6 +238,15 @@ $TEXT{'free_swap_memory'} = "Free Swap Memory";
 
 #### Settings ####
 $TEXT{'settings'} = "Settings"; 
+$TEXT{'settings_look'} = "Appearance";
+$TEXT{'settings_background'} = "Background picture";
+$TEXT{'settings_background_rings'} = "Rings";
+$TEXT{'settings_background_mountains'} = "Mountains";
+$TEXT{'settings_background_sea'} = "Sea";
+$TEXT{'settings_background_dunes'} = "Dunes";
+$TEXT{'settings_background_help'} = "Behind every page, for everyone who uses this NAS, and on the sign-in page. Each has a day and a night version, and follows the moon button.";
+$TEXT{'settings_background_saved'} = "The background picture is changed.";
+$TEXT{'settings_background_not_saved'} = "The background picture could not be saved.";
 $TEXT{'settings_date_time'} = "Date / Time";
 $TEXT{'settings_date'} = "Date";
 $TEXT{'settings_time'} = "Time";
