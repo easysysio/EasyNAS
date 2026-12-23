@@ -198,6 +198,8 @@ packs installed before.
    Volumes page, owner `root`, user *read & write*, group and others *read
    only* or *deny*. Use a volume just for containers; shares on it would be
    read only.
+   From EasyNAS 2.3.3, *Change* also has **Detach**, shown while there are no
+   containers: the volume is then free to be deleted, with its file system.
 3. Downloading takes a few minutes; the list shows it as *Creating...* and
    updates by itself.
 
