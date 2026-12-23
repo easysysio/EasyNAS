@@ -132,6 +132,7 @@ is $args->(), '', '...nothing run';
 # ---- a NAS user: no bell
 %as = (is_auth => 1, user => 'carol', role => 'user');
 $note->('1800000400-e.notice', 1800000400, 'alert', 'secret');
+$t->reset_session;   # a new connection: the wait above is as long as the server keeps an idle one
 $t->get_ok('/filesystem')->element_exists_not('#bell', 'a NAS user: no bell');
 unlike $t->tx->res->body, qr/secret/, '...nor what it says';
 %as = ();
