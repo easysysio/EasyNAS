@@ -62,6 +62,8 @@
 #   easynas-root fs replace-cancel <mount point>
 #   easynas-root fs device-add <mount point> <device>
 #   easynas-root fs device-remove <mount point> <device | missing>
+#       In the background: fs-redundancy.pl remove.
+#   easynas-root fs remove-cancel <mount point>
 #   easynas-root fs stats-reset <device>
 #   easynas-root fs quota <mount point> on|off         (simple quotas)
 #   easynas-root sizes
@@ -725,7 +727,7 @@ sub fs_cmd {
   $op //= '';
   my %n = (mkdir => 1, rmdir => 1, mount => 1, 'mount-label' => 2, 'mount-degraded' => 2, remount => 2, restore => 1, umount => 1, wipe => 1,
            label => 2, balance => 2, convert => 2, scrub => 2, 'check-every' => 2, 'replace-cancel' => 1, replace => 3,
-           'device-add' => 2, 'device-remove' => 2, 'stats-reset' => 1, quota => 2);
+           'device-add' => 2, 'device-remove' => 2, 'remove-cancel' => 1, 'stats-reset' => 1, quota => 2);
   refuse("usage: fs <action> ...") unless $n{$op} && @a == $n{$op} && !grep { !defined } @a;
 
   if ($op eq 'mkdir') {
@@ -850,7 +852,8 @@ sub fs_cmd {
   }
   background_checked(bin('fs-redundancy'), 'restore', $m)                if $op eq 'restore';
   run_exec(bin('btrfs'), 'device', 'add', '-f', disk_unused($a[1]), $m) if $op eq 'device-add';
-  background(bin('btrfs'), 'device', 'remove', $a[1] eq 'missing' ? 'missing' : dev_arg($a[1]), $m)       if $op eq 'device-remove';
+  background_checked(bin('fs-redundancy'), 'remove', $a[1] eq 'missing' ? 'missing' : dev_arg($a[1]), $m) if $op eq 'device-remove';
+  run_exec(bin('btrfs'), 'device', 'remove', 'cancel', $m)              if $op eq 'remove-cancel';
   refuse("unknown fs action \"$op\"");
 }
 

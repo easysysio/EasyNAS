@@ -20,7 +20,7 @@ open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
 my $real = do { local $/; <$fh> };
 my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
 my $subs = '';
-for my $n (qw(iso_date fs_check fs_devices fs_note fs_info)) { $real =~ /^((?:our \$(?:CHECKS_DIR|SYS_BTRFS)[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
+for my $n (qw(iso_date fs_check fs_devices fs_note fs_removing fs_info)) { $real =~ /^((?:our (?:\$CHECKS_DIR|\$SYS_BTRFS|\(\$RUN_DIR,)[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
 put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
@@ -149,5 +149,45 @@ is_deeply \@easynas::DID, ['fs umount data'], '...and it goes no further';
 $easynas::OK = 1;
 $delete->()->element_exists('.alert-success');
 is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in the way: unmounted, then wiped';
+
+# ---- a disk is being removed: how far it is, and nothing else meanwhile
+{
+  my $sys = tempdir;
+  local ($easynas::SYS_BTRFS, $easynas::RUN_DIR, $easynas::PROC_DIR) = ("$sys/btrfs", "$sys/run", "$sys/proc");
+  $sys->child($_)->make_path for "btrfs/$u", 'run', 'proc/77';
+  my $op   = sub { put_file($sys->child("btrfs/$u/exclusive_operation"), "$_[0]\n") };
+  my $note = sub { put_file($sys->child("run/easynas-remove-$u"), "$_[0]\n") };
+  my $left = sub { my $s = $show =~ s{size 4\.00TiB used 1\.00GiB path /dev/sdc}{size 0 used $_[0] path /dev/sdc}r; @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($s) x 2; return [easynas::fs_removing($u, split /^/, $s)] };
+  $op->('none');
+  is_deeply $left->('1.00GiB'), [], 'none';
+  $op->('device remove');
+  is_deeply $left->('1.00GiB'), ['', ''], 'started by hand: only that it is';
+  $op->('none'); $note->('77 /dev/sdc 1073741824');
+  is_deeply $left->('1.00GiB'), ['/dev/sdc', 0], 'just started';
+  is_deeply $left->('256.00MiB'), ['/dev/sdc', 75], 'three quarters moved';
+  is_deeply $left->('0'), ['/dev/sdc', 99], 'all moved: not done until btrfs says so';
+  is_deeply $left->('2.00GiB'), ['/dev/sdc', 0], 'never below nothing';
+  $note->('78 /dev/sdc 1073741824');
+  is_deeply $left->('256.00MiB'), [], 'its process is gone: so is it';
+  $note->('77 missing 0');
+  is_deeply $left->('256.00MiB'), ['missing', ''], 'the one that is gone: how far is not known';
+
+  $note->('77 /dev/sdc 1073741824'); $left->('256.00MiB');
+  $t->get_ok('/filesystem')->text_like('td .label-info' => qr/Removing a disk 75%/, 'the list says so')
+    ->element_exists('a[href="?action=progress&fs=data"]')->element_exists('a[data-post][href="?action=stopop&fs=data"]', '...and can stop it')
+    ->element_exists_not('a[href*="action=unmount"]', '...no unmounting');
+  $t->get_ok('/filesystem?action=progress&fs=data')->text_like('.progress-bar' => qr/75%/, 'its progress')
+    ->text_like('#remove-help' => qr/Don't unplug the disk/)->element_exists_not('a[href*="pauseop"]', 'it has no pause');
+  $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(302, 'the settings are locked');
+  @easynas::DID = ();
+  $t->post_ok('/filesystem' => form => {action => $_, fs => 'data', disk => '/dev/sdb'})->text_like('.alert-danger' => qr/Removing a disk 75%/, "no $_ meanwhile") for qw(removehd Balance Scrub);
+  is_deeply \@easynas::DID, [], '...nothing done';
+  $t->post_ok('/filesystem' => form => {action => 'stopop', fs => 'data'});
+  is_deeply \@easynas::DID, ['fs remove-cancel /mnt/data'], 'stopped';
+  $easynas::OK = 0; $op->('none'); unlink $sys->child("run/easynas-remove-$u");
+  $t->post_ok('/filesystem' => form => {action => 'removehd', fs => 'data', disk => '/dev/sdc'})->text_like('.alert-danger' => qr/Could not remove the disk/, 'refused: says why');
+  $easynas::OK = 1;
+  @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($show) x 2;
+}
 
 done_testing;

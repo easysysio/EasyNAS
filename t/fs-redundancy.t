@@ -23,12 +23,14 @@ case "\$1 \$2" in
   "replace start") [ -e $d/too-small ] && { echo "ERROR: target device smaller than source device" >&2; exit 1; }; exit 0 ;;
   "replace status") n=\$(cat $d/n); echo \$((n+1)) > $d/n; [ \$n -lt 2 ] && echo "\$n.5% done, 0 write errs, 0 uncorr. read errs" || cat $d/end ;;
   "filesystem df") cat $d/df ;;
-  "filesystem show") echo "Label: 'data'  uuid: $u" ;;
+  "filesystem show") echo "Label: 'data'  uuid: $u"; printf '\tdevid 1 size 4000 used 1000 path /dev/sdb\n\tdevid 2 size 4000 used 2000 path /dev/sdc\n' ;;
+  "device remove") cat $d/root/run/easynas-remove-$u > $d/removing; . $d/remove ;;
 esac
 exit 0
 SH
 put("$d/bin/fs-check", "#!/bin/sh\necho \"fs-check \$*\" >> $d/calls\n[ ! -e $d/check-fails ]\n");
-chmod 0755, "$d/bin/btrfs", "$d/bin/fs-check";
+put("$d/bin/notify", "#!/bin/sh\nprintf '%s|' \"\$\@\" >> $d/notices\n");
+chmod 0755, "$d/bin/btrfs", "$d/bin/fs-check", "$d/bin/notify";
 @ENV{qw(EASYNAS_BIN_DIR EASYNAS_ROOT_PREFIX EASYNAS_WAIT)} = ("$d/bin", "$d/root", 0);
 
 my $note = "$d/root/etc/easynas/checks/$u.degraded";
@@ -131,5 +133,49 @@ is $rc, 1, 'the check stopped: not done';
 ok -e $note, '...the note stays, for the next start or the button';
 unlink "$d/check-fails";
 
-for my $bad ([], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
+# ---- a disk is taken out
+$ENV{EASYNAS_GRACE} = 1;
+my $remove = sub {     # what btrfs does; then: status, how long that took, calls, output, notices
+  my ($sh, $dev) = @_;
+  put("$d/remove", $sh); unlink "$d/notices", "$d/removing", "$d/calls";
+  my $start = time;
+  # (its status when it has started or not; the output closes at the end)
+  my $rc = system("$^X $script remove $dev /mnt/data > $d/out 2>&1") >> 8;
+  my $took = time - $start;
+  my $f = "$d/root/run/easynas-remove-$u";
+  my $on = -e $f;
+  for (1 .. 100) { last unless -e $f; select undef, undef, undef, 0.1 }
+  return { rc => $rc, on => $on, took => $took, calls => slurp("$d/calls"), out => slurp("$d/out"), notices => slurp("$d/notices"), left => -e $f };
+};
+my $o = $remove->("echo done\n", '/dev/sdc');
+is $o->{rc}, 0, 'a disk with little on it: out at once';
+like $o->{calls}, qr{^btrfs device remove /dev/sdc /mnt/data$}m, '...by btrfs';
+like slurp("$d/removing"), qr{^\d+ /dev/sdc 2000$}, '...noting which, and what was on it';
+is $o->{notices}, "add|message|fs.remove.$u|sdc was removed from data|Its data is on the other disks. The disk is free now.|", '...a message says so';
+ok !$o->{left}, '...and the note goes';
+
+$o = $remove->("sleep 3\n", '/dev/sdc');
+is $o->{rc}, 0, 'one that takes long: started';
+ok $o->{took} < 3, '...not waited for';
+ok $o->{on} && !$o->{left}, '...it says it works, until it is done';
+like $o->{notices}, qr/^add\|message\|.*sdc was removed/, '...then the message';
+
+$o = $remove->("echo \"ERROR: error removing device '/dev/sdc': unable to go below two devices on raid1\" >&2; exit 1\n", '/dev/sdc');
+is $o->{rc}, 1, 'btrfs refuses: the page says so';
+is $o->{notices}, '', '...no notice as well';
+like $o->{out}, qr/not removed.*unable to go below two/, '...its reason is in the log';
+ok !$o->{left}, '...no note';
+
+$o = $remove->("sleep 2; echo \"ERROR: error removing device '/dev/sdc': No space left on device\" >&2; exit 1\n", '/dev/sdc');
+is $o->{rc}, 0, 'it starts, and fails later';
+like $o->{notices}, qr/^add\|alert\|fs\.remove\.$u\|sdc could not be removed from data\|It is still part of .*don't unplug it.*No space left on device\|$/, '...an alert, with the reason';
+
+$o = $remove->("sleep 2; echo \"ERROR: error removing device '/dev/sdc': Operation canceled\" >&2; exit 1\n", '/dev/sdc');
+is $o->{notices}, '', 'stopped: no notice';
+
+$o = $remove->("exit 0\n", 'missing');
+like slurp("$d/removing"), qr/^\d+ missing 0$/, 'the one that is gone';
+like $o->{notices}, qr/\|The missing disk was removed from data\|/, '...its message';
+
+for my $bad ([], ['remove', 'missing'], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
 done_testing;

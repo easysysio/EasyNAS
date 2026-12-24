@@ -448,7 +448,11 @@ for my $bad (['0', '/dev/sdf'], ['-1', '/dev/sdf'], ['missing', '/dev/sdf'], ['2
 ($rc, $calls) = run(qw(fs restore /mnt/data));
 like $calls, qr{/fs-redundancy restore \Q$r\E/mnt/data$}m, 'a disk that is back gets its copies';
 ($rc, $calls) = run(qw(fs device-remove /mnt/data missing));
-like $calls, qr{-- \S+/btrfs device remove missing \Q$r\E/mnt/data$}m, 'remove the one that is missing';
+like $calls, qr{-p Type=forking .*-- \S+/fs-redundancy remove missing \Q$r\E/mnt/data$}m, 'remove the one that is missing';
+($rc, $calls) = run(qw(fs device-remove /mnt/data /dev/sdc));
+like $calls, qr{-- \S+/fs-redundancy remove /dev/sdc \Q$r\E/mnt/data$}m, '...or another';
+($rc, $calls) = run(qw(fs remove-cancel /mnt/data));
+is $calls, "btrfs device remove cancel $r/mnt/data\n", '...or stop that';
 
 # Mounting without a missing disk
 mkdir "$r/mnt/pool3";
@@ -473,7 +477,7 @@ is $calls, "btrfs quota enable --simple $r/mnt/data\n", 'quotas on: simple ones'
 is $calls, "btrfs quota disable $r/mnt/data\n", 'quotas off';
 for my $bad ([qw(balance start /etc)], [qw(balance start /mnt/data/vol)], [qw(balance defrag /mnt/data)],
              [qw(convert /mnt/data raid9)], [qw(replace /mnt/data /dev/sdc /dev/sda)],
-             [qw(device-add /mnt/data /dev/sdc)], [qw(device-remove /mnt/data sdc)], [qw(scrub start)],
+             [qw(device-add /mnt/data /dev/sdc)], [qw(device-remove /mnt/data sdc)], [qw(device-remove /mnt/data cancel)], [qw(remove-cancel /etc)], [qw(scrub start)],
              [qw(quota /mnt/data full)], [qw(quota /etc on)], [qw(quota / on)], [qw(quota /mnt/data)]) {
   ($rc, $calls) = run('fs', @$bad);
   is $rc, 2, "refused: fs @$bad";

@@ -7,6 +7,7 @@ use strict;
 use warnings;
 use Test::More;
 use File::Temp qw(tempdir);
+use File::Path 'make_path';
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
 use POSIX qw(strftime);
@@ -145,7 +146,9 @@ put("$d/fs/data/balance", "Balance on '/mnt/data' is running\n");
 is $turn->(91), '', 'a balance is running: another night';
 unlink "$d/fs/data/balance"; put("$d/fs/data/replace", "12.5% done, 0 write errs, 0 uncorr. read errs\n");
 is $turn->(91), '', '...a disk is being replaced: too';
-unlink "$d/fs/data/replace"; put("$d/fs/data/status", status('running', $now));
+unlink "$d/fs/data/replace"; make_path("$r/sys/fs/btrfs/$uuid{data}"); put("$r/sys/fs/btrfs/$uuid{data}/exclusive_operation", "device remove\n");
+is $turn->(91), '', '...a disk is being removed: too';
+put("$r/sys/fs/btrfs/$uuid{data}/exclusive_operation", "none\n"); put("$d/fs/data/status", status('running', $now));
 is $turn->(91), '', '...a check is running: too';
 
 chmod 0777, $checks;

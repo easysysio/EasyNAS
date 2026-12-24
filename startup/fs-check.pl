@@ -7,7 +7,7 @@
 #   fs-check.pl due                  check the ones whose turn it is
 #       Run every night by easynas-check.timer (on the next start, when the
 #       NAS was off). One at a time: they may share a controller. One with a
-#       balance, a disk replacement or a check running waits for another night.
+#       balance, a disk replacement, the removal of a disk or a check running waits for another night.
 #   fs-check.pl run <mount point>    check this one now, and wait for it
 #       The File System page's "Check now", in its own unit (easynas-root).
 #   fs-check.pl every <uuid> <weekly|monthly|quarterly|never>
@@ -165,6 +165,8 @@ sub busy {
   return 'a balance' if output('btrfs', 'balance', 'status', $mp) =~ /running|paused/i;
   my $r = output('btrfs', 'replace', 'status', '-1', $mp);
   return 'a disk replacement' if $r =~ /% done/ && $r !~ /finished|never started|canceled/i;
+  my ($uuid) = output('btrfs', 'filesystem', 'show', $mp) =~ /uuid:\s*($UUID_RE)/;
+  return 'the removal of a disk' if defined $uuid && read_file("$PREFIX/sys/fs/btrfs/$uuid/exclusive_operation") =~ /^device remove/;
   return '';
 }
 

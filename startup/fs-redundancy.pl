@@ -1,8 +1,9 @@
 #!/usr/bin/perl
 #========================================================================
 # fs-redundancy.pl -- give a file system that lost a disk its second copies
-# back. The root helper (easynas-root fs replace|restore) runs it in a unit of
-# its own; what it and btrfs say goes to balance.log.
+# back, and take a disk out of one. The root helper (easynas-root fs
+# replace|restore|device-remove) runs it in a unit of its own; what it and
+# btrfs say goes to balance.log.
 #
 #   fs-redundancy.pl replace <device | devid> <new device> <mount point>
 #       btrfs replace: rebuild what was on the old disk, from the disk itself
@@ -15,12 +16,19 @@
 #       a scrub gives it what it missed. Goes on in the background too. The
 #       error counts of the disks start from 0 again when all was repaired:
 #       those were its old copies.
+#   fs-redundancy.pl remove <device | missing> <mount point>
+#       btrfs device remove: move what is on the disk to the others, and let it
+#       go. btrfs says nothing until it is done, which can take hours: what it
+#       refuses at once (too few disks) is 1, and else this goes on in the
+#       background, with a notice for the administrator at the end.
+#       /run/easynas-remove-<uuid> says meanwhile, for the pages (easynas.pm,
+#       fs_removing): this process, the disk, and the bytes that were on it.
 #   fs-redundancy.pl due
 #       At each start (easynas-restore.service): restore, one after another,
 #       the mounted file systems whose missing disk is back, as "restore" does,
 #       and wait for it. One with a disk missing still waits for the button.
 #
-# They end with the conversion btrfs doesn't do by itself: what was written
+# replace, restore and due end with the conversion btrfs doesn't do by itself: what was written
 # while too few disks were there has a single copy, and stays so, also on a
 # complete RAID 1. Those parts only are converted ("soft").
 #
@@ -36,6 +44,7 @@
 use strict;
 use warnings;
 use POSIX ();
+use IO::Select;
 
 $ENV{PATH} = '/usr/sbin:/usr/bin:/sbin:/bin' unless defined $ENV{EASYNAS_BIN_DIR};
 $ENV{LC_ALL} = 'C';        # btrfs's words are read below
@@ -45,11 +54,13 @@ my $BIN    = defined $ENV{EASYNAS_BIN_DIR} ? "$ENV{EASYNAS_BIN_DIR}/" : '';
 my $PREFIX = $ENV{EASYNAS_ROOT_PREFIX} // '';
 my $DIR    = "$PREFIX/etc/easynas/checks";
 my $WAIT   = $ENV{EASYNAS_WAIT} // 5;
+my $GRACE  = $ENV{EASYNAS_GRACE} // 3;    # seconds for btrfs to refuse a removal
 my $CHECK  = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}fs-check" : '/easynas/startup/fs-check.pl';
+my $NOTIFY = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}notify" : '/easynas/startup/notify.pl';
 
 $| = 1;
 sub say_log { print scalar(localtime), " redundancy: @_\n" }
-sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | due\n"; exit 2 }
+sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | remove <device|missing> <mount point> | due\n"; exit 2 }
 sub btrfs   { no warnings 'exec'; return system({ "${BIN}btrfs" } 'btrfs', @_) >> 8 }
 sub output {
   my $pid = open(my $fh, '-|') // return '';
@@ -156,7 +167,64 @@ sub busy {   # at work on it already?
   return defined $pid && kill(0, $pid);
 }
 
-if ($cmd eq 'replace' && @a == 3) {
+# Take a disk out: 0 when it is out, or btrfs is at work on it.
+sub remove {
+  my ($dev, $mp) = @_;
+  my $show = output('filesystem', 'show', '--raw', $mp);
+  my ($uuid)  = $show =~ /uuid:\s*([0-9a-f-]{36})/;
+  my ($label) = $show =~ /Label:\s*'([^']+)'/;
+  my ($used)  = $show =~ /\bused\s+(\d+)\s+path\s+\Q$dev\E\s*$/m;
+  $label //= $mp;
+  pipe(my $r, my $w) or die "fs-redundancy: pipe: $!\n";
+  my $pid = fork() // die "fs-redundancy: fork: $!\n";
+  if ($pid) { close $w; return (<$r> // '') =~ /^ok/ ? 0 : 1 }
+
+  close $r;
+  POSIX::setsid();
+  open(STDIN, '<', '/dev/null');
+  if (defined $uuid) {
+    my $f = "$PREFIX/run/easynas-remove-$uuid";
+    unlink $f;
+    if (open(my $n, '>', $f)) { print $n "$$ $dev ", $used // 0, "\n"; close $n; chmod 0644, $f; $RUN = $f }
+  }
+  my $btrfs = open(my $out, '-|') // die "fs-redundancy: fork: $!\n";
+  if (!$btrfs) { open(STDERR, '>&', \*STDOUT); no warnings 'exec'; exec { "${BIN}btrfs" } 'btrfs', 'device', 'remove', $dev, $mp; POSIX::_exit(127) }
+  my ($said, $until, $sel) = ('', time + $GRACE, IO::Select->new($out));
+  my $answer = sub { return unless defined $w; { local $SIG{PIPE} = 'IGNORE'; print $w "$_[0]\n"; close $w } undef $w };
+  while (1) {
+    if (defined $w) {
+      my $left = $until - time;
+      if ($left <= 0 || !$sel->can_read($left)) { $answer->('ok'); next }
+    }
+    last unless sysread($out, $said, 4096, length $said);
+  }
+  close $out;
+  my $rc = $? >> 8 || ($? ? 1 : 0);
+  $said =~ s/\s+/ /g; $said =~ s/^ | $//g;
+  my $name = $dev eq 'missing' ? 'The missing disk' : $dev =~ s{^/dev/}{}r;
+  if ($rc == 0) {
+    say_log("$mp: $dev is removed");
+    $answer->('ok');
+    notify('message', "fs.remove.$uuid", "$name was removed from $label",
+           $dev eq 'missing' ? 'Its data is on the other disks again.' : 'Its data is on the other disks. The disk is free now.') if defined $uuid;
+    return 0;
+  }
+  say_log("$mp: $dev is not removed (btrfs: $rc): $said");
+  if (defined $w) { $answer->('no'); return 1 }           # the page says so
+  if ($said =~ /cancel/i) { return 1 }                    # someone stopped it
+  notify('alert', "fs.remove.$uuid", $dev eq 'missing' ? "The missing disk could not be removed from $label" : "$name could not be removed from $label",
+         ($dev eq 'missing' ? '' : "It is still part of the file system, so don't unplug it. ") . 'The other disks may not have room for its data.'
+         . ($said ne '' ? " btrfs: $said" : '')) if defined $uuid;
+  return 1;
+}
+sub notify { no warnings 'exec'; system({ $NOTIFY } $NOTIFY, 'add', @_) == 0 or say_log("the notice was not posted: $_[2]") }
+
+if ($cmd eq 'remove' && @a == 2) {
+  my ($dev, $mp) = @a;
+  say_log("$mp: remove $dev");
+  exit(remove($dev, $mp));
+}
+elsif ($cmd eq 'replace' && @a == 3) {
   my ($old, $new, $mp) = @a;
   say_log("$mp: replace $old with $new");
   my $uuid = uuid_of($mp);

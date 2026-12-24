@@ -135,12 +135,17 @@ sub in_use {
 
 ####### fs_op_info #######
 # The background operation on a filesystem, as (type, percent, paused):
-# ("balance", 42, 0), ("scrub", 10, 0), ("replace", 55, 0), or () when idle.
+# ("balance", 42, 0), ("scrub", 10, 0), ("replace", 55, 0), ("remove", 70, 0),
+# or () when idle.
 # A paused balance still counts as an operation (the array is mid-rewrite).
 sub fs_op_info {
  my $fs=shift;
  return () unless (mounted($fs) eq "Mounted");
  my $mount=fs_mount($fs);
+ my @show=root_query('btrfs-show',$fs);
+ my ($uuid)=join('',@show) =~ /uuid:\s*([0-9a-fA-F-]{36})/;
+ my ($disk,$moved)=fs_removing($uuid,@show);
+ return ("remove",$moved,0) if (defined $disk);
  my $out=root_query('status','balance',$mount);
  if ($out =~ /running|paused/i) {
   my $pct=($out =~ /(\d+)% left/) ? (100-$1) : "";
@@ -156,7 +161,6 @@ sub fs_op_info {
   return ("replace",int($1),0);
  }
  # Between its steps (replace, then balance) btrfs has nothing to show.
- my ($uuid)=root_query('btrfs-show',$fs) =~ /uuid:\s*([0-9a-fA-F-]{36})/;
  return ("restore","",0) if (fs_restoring($uuid));
  return ();
 }
@@ -633,6 +637,9 @@ sub opcontrol {
  elsif ($what eq "stopop" && $type eq "replace") {
   @do=('fs','replace-cancel',$mount);
  }
+ elsif ($what eq "stopop" && $type eq "remove") {
+  @do=('fs','remove-cancel',$mount);
+ }
  else {
   $result="fail";
   $msg=$TEXT{'fs_op_no_pause'} || "This operation can only be stopped, not paused.";
@@ -731,7 +738,8 @@ sub repairhd($self) {
 
 ####### removehd #######
 # Remove a device from the pool. btrfs migrates its data onto the remaining
-# devices first, so this is long-running -- run detached. "missing": the one
+# devices first, so this is long-running -- run detached
+# (startup/fs-redundancy.pl, which posts a notice at the end). "missing": the one
 # that is gone, where the others are enough; its data is copied again from them.
 sub removehd($self) {
  my $fs=$self->param("fs");
@@ -741,7 +749,7 @@ sub removehd($self) {
  return if deny_if_op($fs);
  return if ($disk ne "missing" && deny_if_missing($fs));
  my $mount=fs_mount($fs);
- return unless fs_do("remove $disk from $fs",$TEXT{'fs_op_ctl_failed'} || "Could not remove the disk.",'fs','device-remove',$mount,$disk);
+ return unless fs_do("remove $disk from $fs",$TEXT{'fs_remove_failed'},'fs','device-remove',$mount,$disk);
  $result="success";
  $msg=$TEXT{'fs_removing_disk'} || "Removing the disk in the background; its data is being migrated.";
 }
