@@ -126,6 +126,20 @@ the old copies it corrected; they don't mean the disk is failing.
 With JBOD (single) or RAID 0 there are no second copies. The NAS still starts, but the
 filesystem can't be used without the disk: restore it from a backup.
 
+### Remove a disk
+
+Click the filesystem, open **Disks**, and click the trash can next to the disk. Its data is
+moved to the other disks first, which can take hours. You can use your files meanwhile.
+Don't unplug the disk before it has finished.
+
+The other disks need room for that data, and there must be enough of them left for the RAID
+level.
+
+*From EasyNAS 2.3.4:* the File System page shows how far it is, and the filesystem's settings
+are locked until it is done. A notice on the bell says when the disk is out, or why it could
+not be removed. **Stop** ends it early: the disk then stays in the filesystem. If the NAS
+restarts meanwhile, remove the disk again.
+
 <!-- TODO: per-action walkthroughs -->
 
 ## Volumes
