@@ -47,9 +47,6 @@
 </div>
 
 % unless ($op_paused) {
-<script>
-// Track the operation live; when it finishes the controller falls back to
-// the filesystem list on the next reload.
-setTimeout(function(){ location.replace(location.pathname + location.search); }, 5000);
-</script>
+%# Followed as it goes on; when it has finished this address shows the list.
+<div data-refresh="5" data-refresh-to="?action=progress&fs=<%= $fs_name %>" hidden></div>
 % }

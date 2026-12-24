@@ -400,6 +400,30 @@
         </script>
 
         <script>
+        // A page that has to look again has an element with data-refresh="<seconds>":
+        // it is asked for again by its own address, or by data-refresh-to (never
+        // reloaded: that would repeat a POST). Not once the admin clicked on to
+        // another page: a page can take longer to open than that, and asking for
+        // this one again would cancel it.
+        (function () {
+          var el = document.querySelector('[data-refresh]'), timer;
+          if (!el) return;
+          function again(s) {
+            clearTimeout(timer);
+            timer = setTimeout(function () { location.replace(location.pathname + (el.getAttribute('data-refresh-to') || '')); }, s * 1000);
+          }
+          function leaving() { again(120); }          // (still here by then: look again)
+          again(+el.getAttribute('data-refresh') || 10);
+          window.addEventListener('beforeunload', leaving);
+          document.addEventListener('submit', function (e) { if (!e.defaultPrevented) leaving(); });
+          document.addEventListener('click', function (e) {       // (no beforeunload on an iPhone)
+            var a = e.target.closest && e.target.closest('a[href]');
+            if (a && a.getAttribute('href').charAt(0) !== '#' && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey) leaving();
+          });
+        })();
+        </script>
+
+        <script>
         // Changes are made by POST only (see lib/EasyNAS.pm): a link marked
         // data-post sends its query string as a POST form to its own page, so
         // the many "?action=..." links keep working. An onclick that cancels
