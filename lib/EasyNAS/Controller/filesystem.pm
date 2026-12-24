@@ -677,7 +677,7 @@ sub balance($self) {
  return if deny_if_op($fs);
  return if deny_if_missing($fs);
  my $mount=fs_mount($fs);
- return unless fs_do("balance $fs",$TEXT{'fs_op_ctl_failed'} || "Could not start the balance.",'fs','balance','start',$mount);
+ return unless fs_do("balance $fs",$TEXT{'fs_balance_failed'},'fs','balance','start',$mount);
  $result="success";
  $msg=$TEXT{'fs_balancing'} || "Balancing the filesystem in the background.";
 }
@@ -784,7 +784,8 @@ sub addhd($self) {
  my $mount=fs_mount($fs);
  return unless fs_do("add /dev/$disk to $fs",$TEXT{'fs_failed_adding_disk'} || "Failed to add the disk.",'fs','device-add',$mount,"/dev/$disk");
  $result="success";
- $msg=$TEXT{'fs_disk_added'} || "Disk added. Run Balance to spread data across it.";
+ $msg=$TEXT{'fs_disk_added'} || "Disk added.";
+ $self->stash(balance_now => $fs);     # the message has a button for it
 }
 
 

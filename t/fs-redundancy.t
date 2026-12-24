@@ -22,6 +22,7 @@ case "\$1 \$2" in "balance start"|"replace status") cat $d/root/run/easynas-redu
 case "\$1 \$2" in
   "replace start") [ -e $d/too-small ] && { echo "ERROR: target device smaller than source device" >&2; exit 1; }; exit 0 ;;
   "replace status") n=\$(cat $d/n); echo \$((n+1)) > $d/n; [ \$n -lt 2 ] && echo "\$n.5% done, 0 write errs, 0 uncorr. read errs" || cat $d/end ;;
+  "balance start"|"balance resume") [ -e $d/balance ] && . $d/balance ;;
   "filesystem df") cat $d/df ;;
   "filesystem show") echo "Label: 'data'  uuid: $u"; printf '\tdevid 1 size 4000 used 1000 path /dev/sdb\n\tdevid 2 size 4000 used 2000 path /dev/sdc\n' ;;
   "device remove") cat $d/root/run/easynas-remove-$u > $d/removing; . $d/remove ;;
@@ -177,5 +178,31 @@ $o = $remove->("exit 0\n", 'missing');
 like slurp("$d/removing"), qr/^\d+ missing 0$/, 'the one that is gone';
 like $o->{notices}, qr/\|The missing disk was removed from data\|/, '...its message';
 
-for my $bad ([], ['remove', 'missing'], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
+# ---- a balance, or a conversion
+my $balance = sub {
+  my ($sh, @args) = @_;
+  put("$d/balance", $sh); unlink "$d/notices", "$d/calls", "$d/ended";
+  my $rc = system("($^X $script balance @args; echo \$? > $d/rc) 2>&1 | cat > $d/out; true") >> 8;   # to the end of it all
+  return { rc => slurp("$d/rc") + 0, calls => join('', grep { !/^btrfs filesystem/ } split /^/, slurp("$d/calls")), notices => slurp("$d/notices"), out => slurp("$d/out") };
+};
+$o = $balance->("sleep 2; echo Done, had to relocate 5 out of 5 chunks\n", 'start', '/mnt/data');
+is $o->{rc}, 0, 'a balance: started';
+is $o->{calls}, "btrfs balance start --full-balance /mnt/data\n", '...without btrfs waiting first';
+is $o->{notices}, "add|message|fs.balance.$u|The balance of data finished|Its data is spread over all its disks.|", '...a message at the end';
+$o = $balance->("sleep 2; echo \"ERROR: error during balancing '/mnt/data': No space left on device\" >&2; exit 1\n", 'resume', '/mnt/data');
+is $o->{calls}, "btrfs balance resume /mnt/data\n", 'one that was paused goes on';
+like $o->{notices}, qr/^add\|alert\|fs\.balance\.$u\|The balance of data did not finish\|.*No space left on device\|$/, '...it fails: an alert, with the reason';
+for my $by ('paused', 'canceled') {
+  $o = $balance->("sleep 2; echo 'balance $by by user' >&2; exit 0\n", 'start', '/mnt/data');
+  is $o->{notices}, '', "$by: no notice";
+}
+$o = $balance->("echo 'ERROR: unable to start balance with target data profile raid5' >&2; exit 1\n", 'convert', '/mnt/data', '--force', '-dconvert=raid5,soft', '-mconvert=raid1,soft');
+is $o->{rc}, 1, 'a conversion btrfs refuses: the page says so';
+is $o->{notices}, '', '...no notice as well';
+is $o->{calls}, "btrfs balance start --force -dconvert=raid5,soft -mconvert=raid1,soft /mnt/data\n", '...as it was given';
+$o = $balance->("exit 0\n", 'convert', '/mnt/data', '-dconvert=raid1,soft');
+like $o->{notices}, qr/\|The RAID conversion of data finished\|\|$/, 'one that ends: a message';
+unlink "$d/balance";
+
+for my $bad ([], ['balance', 'start'], ['balance', 'stop', '/mnt/data'], ['balance', 'convert', '/mnt/data'], ['remove', 'missing'], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
 done_testing;

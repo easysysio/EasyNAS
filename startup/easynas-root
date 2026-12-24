@@ -824,8 +824,7 @@ sub fs_cmd {
   run_exec(bin('btrfs'), 'device', 'stats', '-z', dev_arg($a[0])) if $op eq 'stats-reset';
   if ($op eq 'balance') {
     my ($what, $mp) = ($a[0], mount_arg($a[1]));
-    background(bin('btrfs'), 'balance', 'start', $mp)        if $what eq 'start';
-    background(bin('btrfs'), 'balance', 'resume', $mp)       if $what eq 'resume';    # runs until done
+    background_checked(bin('fs-redundancy'), 'balance', $what, $mp) if $what eq 'start' || $what eq 'resume';
     run_exec(bin('btrfs'), 'balance', $what, $mp)            if $what eq 'pause' || $what eq 'cancel';
     refuse("unknown balance action \"$what\"");
   }
@@ -847,7 +846,7 @@ sub fs_cmd {
     my $p = profile_arg($a[1]);
     # soft: what is at that level already stays, so this also only moves the
     # metadata of a RAID 5/6 pool that has it at its own level.
-    background(bin('btrfs'), 'balance', 'start', '--force', "-dconvert=$p,soft", '-mconvert=' . meta_of($p) . ',soft', $m);
+    background_checked(bin('fs-redundancy'), 'balance', 'convert', $m, '--force', "-dconvert=$p,soft", '-mconvert=' . meta_of($p) . ',soft');
   }
   run_exec(bin('btrfs'), 'replace', 'cancel', $m)           if $op eq 'replace-cancel';
   # quota <mount point> on|off: what each volume holds is counted, so it can

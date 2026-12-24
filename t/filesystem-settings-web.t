@@ -93,10 +93,13 @@ my $does = sub {
   is_deeply \@easynas::DID, $want, '...as asked';
 };
 $does->({action => 'addhd', disk => 'sde 4T'}, ['fs device-add /mnt/data /dev/sde'], 'add a disk');
+$t->element_exists('.alert-success form#balance-now[method=post] input[name=action][value=Balance]', '...offering to balance')
+  ->element_exists('#balance-now input[name=fs][value=data]')->text_like('#balance-now button' => qr/Balance now/);
 $does->({action => 'replacehd', olddisk => '/dev/sdc', disk => 'sde 4T'}, ['fs replace /mnt/data /dev/sdc /dev/sde'], 'replace one');
 $does->({action => 'removehd', disk => '/dev/sdc'}, ['fs device-remove /mnt/data /dev/sdc'], 'remove one');
 $does->({action => 'repairhd', disk => '/dev/sdc'}, ['fs scrub start /mnt/data'], 'repair one');
 $does->({action => 'Balance'}, ['fs balance start /mnt/data'], 'balance');
+$t->element_exists_not('#balance-now', '...only after a disk was added');
 $does->({action => 'Scrub'}, ['fs scrub start /mnt/data'], 'scrub');
 
 # ---- quotas

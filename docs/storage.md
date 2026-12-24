@@ -126,6 +126,17 @@ the old copies it corrected; they don't mean the disk is failing.
 With JBOD (single) or RAID 0 there are no second copies. The NAS still starts, but the
 filesystem can't be used without the disk: restore it from a backup.
 
+### Add a disk
+
+Click the filesystem, open **Disks**, and click **Add Hard Disk**. The disk is erased. New
+files use it at once; what is there already stays on the other disks until you click
+**Balance**. That spreads all the data over all the disks, so that all of the new space can be
+used, above all with RAID 5 or 6. It can take hours; the File System page shows how far it is,
+and you can pause it. To add several disks, balance once, after the last one.
+
+*From EasyNAS 2.4:* the message after adding a disk has a **Balance now** button, and a notice
+on the bell says when the balance has finished or why it did not.
+
 ### Remove a disk
 
 Click the filesystem, open **Disks**, and click the trash can next to the disk. Its data is

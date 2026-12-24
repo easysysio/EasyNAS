@@ -415,16 +415,16 @@ is $rc, 2, 'rmdir refused: mounted';
 
 ($rc, $calls) = run(qw(fs balance start /mnt/data));
 is $rc, 0, 'balance start';
-like $calls, qr{^systemd-run --collect --quiet -p StandardOutput=append:\Q$r\E/var/log/easynas/balance\.log -p StandardError=append:\S+ -- \Q$d\E/bin/btrfs balance start \Q$r\E/mnt/data$}m,
+like $calls, qr{^systemd-run --collect --quiet -p Type=forking .*-p StandardOutput=append:\Q$r\E/var/log/easynas/balance\.log -p StandardError=append:\S+ -- \Q$d\E/bin/fs-redundancy balance start \Q$r\E/mnt/data$}m,
      '...in its own unit, logging to balance.log';
 ($rc, $calls) = run(qw(fs balance pause /mnt/data));
 is $calls, "btrfs balance pause $r/mnt/data\n", 'balance pause';
 ($rc, $calls) = run(qw(fs convert /mnt/data raid1));
-like $calls, qr{-- \S+/btrfs balance start --force -dconvert=raid1,soft -mconvert=raid1,soft \Q$r\E/mnt/data$}m, 'convert';
+like $calls, qr{-- \S+/fs-redundancy balance convert \Q$r\E/mnt/data --force -dconvert=raid1,soft -mconvert=raid1,soft$}m, 'convert';
 ($rc, $calls) = run(qw(fs convert /mnt/data raid5));
-like $calls, qr{ -dconvert=raid5,soft -mconvert=raid1,soft \Q$r\E/mnt/data$}m, '...RAID 5 keeps its metadata in RAID 1';
+like $calls, qr{ -dconvert=raid5,soft -mconvert=raid1,soft$}m, '...RAID 5 keeps its metadata in RAID 1';
 ($rc, $calls) = run(qw(fs convert /mnt/data raid6));
-like $calls, qr{ -dconvert=raid6,soft -mconvert=raid1c3,soft \Q$r\E/mnt/data$}m, '...RAID 6 in RAID 1C3';
+like $calls, qr{ -dconvert=raid6,soft -mconvert=raid1c3,soft$}m, '...RAID 6 in RAID 1C3';
 ($rc, $calls) = run(qw(fs scrub start /mnt/data));
 like $calls, qr{-- \S+/fs-check run \Q$r\E/mnt/data$}m, 'scrub: fs-check.pl runs it, and notes what it found';
 ($rc, $calls) = run(qw(fs scrub cancel /mnt/data));

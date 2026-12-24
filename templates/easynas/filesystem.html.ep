@@ -11,6 +11,9 @@
 <div class="alert alert-success alert-dismissible">
  <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
  <%= $msg %>
+% if (my $bfs = stash 'balance_now') {
+ <form method="post" action="/filesystem" id="balance-now" style="margin-top:10px"><input type="hidden" name="action" value="Balance"><input type="hidden" name="fs" value="<%= $bfs %>"><button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-refresh"></i> <%= $TEXT->{'fs_balance_now'} %></button></form>
+% }
 </div>
  %}
 

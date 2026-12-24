@@ -1,8 +1,8 @@
 #!/usr/bin/perl
 #========================================================================
 # fs-redundancy.pl -- give a file system that lost a disk its second copies
-# back, and take a disk out of one. The root helper (easynas-root fs
-# replace|restore|device-remove) runs it in a unit of its own; what it and
+# back, take a disk out of one, and balance one. The root helper (easynas-root
+# fs replace|restore|device-remove|balance|convert) runs it in a unit of its own; what it and
 # btrfs say goes to balance.log.
 #
 #   fs-redundancy.pl replace <device | devid> <new device> <mount point>
@@ -23,6 +23,11 @@
 #       background, with a notice for the administrator at the end.
 #       /run/easynas-remove-<uuid> says meanwhile, for the pages (easynas.pm,
 #       fs_removing): this process, the disk, and the bytes that were on it.
+#   fs-redundancy.pl balance start|resume <mount point>
+#   fs-redundancy.pl balance convert <mount point> <btrfs's options>...
+#       btrfs balance: the same way, 1 when btrfs refuses it, and a notice at
+#       the end, unless it was paused or stopped. (One that goes on by itself
+#       after a restart has none.)
 #   fs-redundancy.pl due
 #       At each start (easynas-restore.service): restore, one after another,
 #       the mounted file systems whose missing disk is back, as "restore" does,
@@ -60,7 +65,7 @@ my $NOTIFY = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}notify" : '/easynas/startup/
 
 $| = 1;
 sub say_log { print scalar(localtime), " redundancy: @_\n" }
-sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | remove <device|missing> <mount point> | due\n"; exit 2 }
+sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | remove <device|missing> <mount point> | balance start|resume|convert <mount point> [<option>...] | due\n"; exit 2 }
 sub btrfs   { no warnings 'exec'; return system({ "${BIN}btrfs" } 'btrfs', @_) >> 8 }
 sub output {
   my $pid = open(my $fh, '-|') // return '';
@@ -167,28 +172,22 @@ sub busy {   # at work on it already?
   return defined $pid && kill(0, $pid);
 }
 
-# Take a disk out: 0 when it is out, or btrfs is at work on it.
-sub remove {
-  my ($dev, $mp) = @_;
-  my $show = output('filesystem', 'show', '--raw', $mp);
-  my ($uuid)  = $show =~ /uuid:\s*([0-9a-f-]{36})/;
-  my ($label) = $show =~ /Label:\s*'([^']+)'/;
-  my ($used)  = $show =~ /\bused\s+(\d+)\s+path\s+\Q$dev\E\s*$/m;
-  $label //= $mp;
+# btrfs <args>, watched to its end: what it refuses at once ends this program
+# with 1, for the page to say; else this program has said yes (0) and goes on
+# in the background. Then: its status, what it said, and whether the page was
+# still waiting. $begin runs before it.
+sub watched {
+  my ($begin, @args) = @_;
   pipe(my $r, my $w) or die "fs-redundancy: pipe: $!\n";
   my $pid = fork() // die "fs-redundancy: fork: $!\n";
-  if ($pid) { close $w; return (<$r> // '') =~ /^ok/ ? 0 : 1 }
+  if ($pid) { close $w; POSIX::_exit((<$r> // '') =~ /^ok/ ? 0 : 1) }
 
   close $r;
   POSIX::setsid();
   open(STDIN, '<', '/dev/null');
-  if (defined $uuid) {
-    my $f = "$PREFIX/run/easynas-remove-$uuid";
-    unlink $f;
-    if (open(my $n, '>', $f)) { print $n "$$ $dev ", $used // 0, "\n"; close $n; chmod 0644, $f; $RUN = $f }
-  }
+  $begin->() if $begin;
   my $btrfs = open(my $out, '-|') // die "fs-redundancy: fork: $!\n";
-  if (!$btrfs) { open(STDERR, '>&', \*STDOUT); no warnings 'exec'; exec { "${BIN}btrfs" } 'btrfs', 'device', 'remove', $dev, $mp; POSIX::_exit(127) }
+  if (!$btrfs) { open(STDERR, '>&', \*STDOUT); no warnings 'exec'; exec { "${BIN}btrfs" } 'btrfs', @args; POSIX::_exit(127) }
   my ($said, $until, $sel) = ('', time + $GRACE, IO::Select->new($out));
   my $answer = sub { return unless defined $w; { local $SIG{PIPE} = 'IGNORE'; print $w "$_[0]\n"; close $w } undef $w };
   while (1) {
@@ -201,20 +200,58 @@ sub remove {
   close $out;
   my $rc = $? >> 8 || ($? ? 1 : 0);
   $said =~ s/\s+/ /g; $said =~ s/^ | $//g;
+  my $waiting = defined $w;
+  $answer->($rc == 0 ? 'ok' : 'no');
+  return ($rc, $said, $waiting);
+}
+sub label_of { my ($show, $mp) = @_; return $show =~ /Label:\s*'([^']+)'/ ? $1 : $mp }
+
+# Take a disk out: 0 when it is out.
+sub remove {
+  my ($dev, $mp) = @_;
+  my $show = output('filesystem', 'show', '--raw', $mp);
+  my ($uuid) = $show =~ /uuid:\s*([0-9a-f-]{36})/;
+  my ($used) = $show =~ /\bused\s+(\d+)\s+path\s+\Q$dev\E\s*$/m;
+  my $label  = label_of($show, $mp);
+  my ($rc, $said, $waiting) = watched(sub {
+    return unless defined $uuid;
+    my $f = "$PREFIX/run/easynas-remove-$uuid";
+    unlink $f;
+    if (open(my $n, '>', $f)) { print $n "$$ $dev ", $used // 0, "\n"; close $n; chmod 0644, $f; $RUN = $f }
+  }, 'device', 'remove', $dev, $mp);
   my $name = $dev eq 'missing' ? 'The missing disk' : $dev =~ s{^/dev/}{}r;
   if ($rc == 0) {
     say_log("$mp: $dev is removed");
-    $answer->('ok');
     notify('message', "fs.remove.$uuid", "$name was removed from $label",
            $dev eq 'missing' ? 'Its data is on the other disks again.' : 'Its data is on the other disks. The disk is free now.') if defined $uuid;
     return 0;
   }
   say_log("$mp: $dev is not removed (btrfs: $rc): $said");
-  if (defined $w) { $answer->('no'); return 1 }           # the page says so
-  if ($said =~ /cancel/i) { return 1 }                    # someone stopped it
-  notify('alert', "fs.remove.$uuid", $dev eq 'missing' ? "The missing disk could not be removed from $label" : "$name could not be removed from $label",
+  return 1 if $waiting || $said =~ /cancel/i;             # the page says so; someone stopped it
+  notify('alert', "fs.remove.$uuid", "$name could not be removed from $label",
          ($dev eq 'missing' ? '' : "It is still part of the file system, so don't unplug it. ") . 'The other disks may not have room for its data.'
          . ($said ne '' ? " btrfs: $said" : '')) if defined $uuid;
+  return 1;
+}
+
+# Balance it, go on with a paused balance, or convert it (what btrfs is given).
+sub balance {
+  my ($what, $mp, @how) = @_;
+  my $show = output('filesystem', 'show', '--raw', $mp);
+  my ($uuid) = $show =~ /uuid:\s*([0-9a-f-]{36})/;
+  my $label  = label_of($show, $mp);
+  my ($rc, $said, $waiting) = watched(undef, 'balance', $what eq 'resume' ? 'resume' : 'start', @how, $mp);
+  say_log("$mp: $what: " . ($rc == 0 ? 'ended' : "did not finish (btrfs: $rc)") . ($said ne '' ? ": $said" : ''));
+  return 0 if $said =~ /(?:paused|cancell?ed) by user/i;  # (btrfs says 0 then)
+  my $title = $what eq 'convert' ? "The RAID conversion of $label" : "The balance of $label";
+  if ($rc == 0) {
+    notify('message', "fs.balance.$uuid", "$title finished",
+           $what eq 'convert' ? '' : 'Its data is spread over all its disks.') if defined $uuid;
+    return 0;
+  }
+  return 1 if $waiting;
+  notify('alert', "fs.balance.$uuid", "$title did not finish",
+         'The file system works as before. There may not be enough free space on its disks.' . ($said ne '' ? " btrfs: $said" : '')) if defined $uuid;
   return 1;
 }
 sub notify { no warnings 'exec'; system({ $NOTIFY } $NOTIFY, 'add', @_) == 0 or say_log("the notice was not posted: $_[2]") }
@@ -223,6 +260,12 @@ if ($cmd eq 'remove' && @a == 2) {
   my ($dev, $mp) = @a;
   say_log("$mp: remove $dev");
   exit(remove($dev, $mp));
+}
+elsif ($cmd eq 'balance' && (@a == 2 && $a[0] =~ /^(?:start|resume)$/ || @a > 2 && $a[0] eq 'convert')) {
+  my ($what, $mp, @how) = @a;
+  say_log("$mp: balance: $what @how");
+  # Without filters btrfs waits 10 seconds first, with nothing to show.
+  exit(balance($what, $mp, $what eq 'start' ? '--full-balance' : @how));
 }
 elsif ($cmd eq 'replace' && @a == 3) {
   my ($old, $new, $mp) = @a;
