@@ -200,6 +200,7 @@ packs installed before.
    read only.
    From EasyNAS 2.3.3, *Change* also has **Detach**, shown while there are no
    containers: the volume is then free to be deleted, with its file system.
+   From 2.3.4, deleting the file system does this by itself.
 3. Downloading takes a few minutes; the list shows it as *Creating...* and
    updates by itself.
 

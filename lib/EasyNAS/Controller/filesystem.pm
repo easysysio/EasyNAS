@@ -120,12 +120,22 @@ sub fs_do {
  return 0;
 }
 
+####### users_of #######
+# What keeps a file system in use: add-ons ("lxc", "mariadb"...), programs.
+sub users_of { return grep { /\S/ } map { s/\s+\z//r } root_query('using',$_[0]) }
+
+####### detach_containers #######
+# Virtualization lets go of its folder: 1 when done. Its helper refuses while
+# there is a container, or one is being made.
+sub detach_containers { return system('/usr/bin/sudo','-n','/easynas/startup/lxc-helper.sh','detach') == 0 ? 1 : 0 }
+
 ####### in_use #######
 # 1, and the message says by what, while an add-on keeps something on the file
 # system or a program still has it mounted (beside /mnt/<fs> itself).
+# What is in @but doesn't count.
 sub in_use {
- my $fs=shift;
- my @who=grep { /\S/ } map { s/\s+\z//r } root_query('using',$fs);
+ my ($fs,@but)=@_;
+ my @who=grep { my $w=$_; !grep { $_ eq $w } @but } users_of($fs);
  return 0 unless @who;
  write_log("filesystem","WARNING","$fs is still in use by: @who");
  $result="fail";
@@ -481,8 +491,8 @@ sub deletefs($self) {
     }
 
     # Something is kept on it, or still has it open: said before anything is
-    # unmounted, not once it is.
-    return if in_use($fs);
+    # unmounted, not once it is. (The containers' folder: below.)
+    return if in_use($fs,'lxc');
 
     my @volumes    = (mounted($fs) eq "Mounted") ? root_query('subvolumes',"$mount_dir/$fs") : ();
 
@@ -491,6 +501,12 @@ sub deletefs($self) {
 	$result="fail";
 	$msg=$TEXT{'fs_filesystem_contain_vol'};
 	return;
+    }
+    # The containers' folder with no container left goes with it.
+    if (grep { $_ eq 'lxc' } users_of($fs))
+    {
+	write_log("filesystem","INFO","The containers' folder, empty, is detached from $fs") if detach_containers();
+	return if in_use($fs);
     }
     if (mounted($fs) eq "Mounted")
     {
