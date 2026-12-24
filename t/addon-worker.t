@@ -12,7 +12,7 @@ use File::Basename qw(dirname);
 
 my $worker = abs_path(dirname(__FILE__) . '/../startup/addon-worker.sh');
 my $d = tempdir(CLEANUP => 1);
-mkdir "$d/$_" for qw(bin run addons);
+mkdir "$d/$_" for qw(bin run);
 sub put { my ($f, $s) = @_; open my $fh, '>', $f or die "$f: $!"; print $fh $s; close $fh }
 sub slurp { my ($f) = @_; open my $fh, '<', $f or return undef; local $/; my $s = <$fh>; close $fh; $s }
 
@@ -27,6 +27,7 @@ case "\$*" in
     exit \$(cat $d/rc.\$p 2>/dev/null || echo 0) ;;
 esac
 SH
+put("$d/bin/root-helper", "#!/bin/sh\necho \"\$*\" >> $d/lists\n");
 put("$d/bin/flock", "#!/bin/sh\nexit 0\n");
 put("$d/bin/systemctl", <<"SH");
 #!/bin/sh
@@ -38,7 +39,7 @@ chmod 0755, glob("$d/bin/*");
 $ENV{PATH} = "$d/bin:$ENV{PATH}";
 $ENV{EASYNAS_ADDONQ_DIR} = "$d/run";
 $ENV{EASYNAS_UPDATE_LOG} = "$d/update.log";
-$ENV{EASYNAS_ADDONS_DIR} = "$d/addons";
+$ENV{EASYNAS_ROOT_HELPER} = "$d/bin/root-helper";
 $ENV{EASYNAS_SYSTEMCTL} = "$d/bin/systemctl";
 sub run { system('/bin/sh', $worker, @_); return $? >> 8 }
 
@@ -77,6 +78,7 @@ easynas-a\tfailed
 END
 is slurp("$d/ctl"), "restart easynas.service updating\n", 'one restart, while the pages still see an update running';
 ok !-e "$d/run/$_", "$_ gone at the end" for qw(addonq.cur addonq.done update.status);
+is slurp("$d/lists"), join('', map { "zypper info $_\nzypper update-list\n" } qw(easynas easynas-a easynas-b)), 'after each, the lists the pages read, by the root helper';
 like slurp("$d/update.log"), qr/easynas-b: zypper ended with 107 \(done\)/, 'installed, with a remark: not a failure';
 
 unlink "$d/seen", "$d/ctl";

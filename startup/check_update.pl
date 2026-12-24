@@ -21,7 +21,7 @@
 use lib '.';
 use XML::LibXML;
 
-# Runs as root (cron), so it calls zypper itself.
+# Runs as root (cron).
 
 ##### Declaration ####
 my $addons="/etc/easynas/addons/easynas.addons";
@@ -68,8 +68,11 @@ foreach (`/usr/bin/zypper --quiet lr -E 2>/dev/null`) {
   if (/\bEasyNAS_Beta\b/) { $repo="EasyNAS_Beta"; last; }
 }
 `/usr/bin/zypper --quiet --gpg-auto-import-keys refresh`;
-`/usr/bin/zypper --quiet --xmlout search easynas > /etc/easynas/addons/easynas.addons`;
-`/usr/bin/zypper --quiet --xmlout lu -a --repo $repo > /etc/easynas/addons/easynas.updates`;
+# The root helper writes the lists: when zypper fails (another one is running,
+# no network) they stay as they were.
+my $root="/easynas/startup/easynas-root";
+`$root zypper addon-list`;
+`$root zypper update-list`;
 
 ####### Core (firmware) image update #######
 # Fetch the channel's per-arch core-image manifest (version/date/file/sha256)
@@ -106,7 +109,7 @@ if (-e $addons) {
     $package =~ s/^\s+//;
     if ($package =~ /^easynas[A-Za-z0-9._+-]*$/)
     {
-     `/usr/bin/zypper --xmlout info $package > /etc/easynas/addons/$package.addon`;
+     `$root zypper info $package`;
     }
   }
 }

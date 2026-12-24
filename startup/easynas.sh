@@ -279,7 +279,13 @@ while [[ true ]] ; do
 	;;
 	
 	"5" )
+	    BEFORE=$(/usr/bin/rpm -qa 'easynas*' | sort)
 	    $ROOT zypper update-easynas
+	    if [[ "$(/usr/bin/rpm -qa 'easynas*' | sort)" != "$BEFORE" ]] ; then
+		# The pages load their code at start, and list what is pending.
+		$ROOT zypper update-list
+		$ROOT service restart easynas.service
+	    fi
             read -p "Press Enter key to continue ..."
 	;;
 
@@ -290,6 +296,7 @@ while [[ true ]] ; do
 	    PKGS=$(/usr/bin/rpm -qa --qf '%{NAME} ' 'easynas*')
 	    $ROOT zypper refresh
 	    $ROOT zypper reinstall $PKGS
+	    $ROOT zypper update-list
 	    $ROOT service restart easynas.service
 	    read -p "Press Enter key to continue ..."
 	;;

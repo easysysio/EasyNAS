@@ -30,8 +30,8 @@ QUEUE="$DIR/addonq"
 CUR="$DIR/addonq.cur"
 DONE="$DIR/addonq.done"
 LOG=${EASYNAS_UPDATE_LOG:-/var/log/easynas/update.log}
-ADDONDIR=${EASYNAS_ADDONS_DIR:-/etc/easynas/addons}
 SYSTEMCTL=${EASYNAS_SYSTEMCTL:-/usr/bin/systemctl}
+ROOT=${EASYNAS_ROOT_HELPER:-/easynas/startup/easynas-root}
 # The progress bar reads zypper's output, so it has to be in English.
 export LC_ALL=C.UTF-8
 mkdir -p -m 0755 "$DIR"
@@ -52,9 +52,6 @@ fi
 # One drainer only; another holder will see our queued line, so just leave.
 exec 9>>"$DIR/addonq.drainlock"
 flock -n 9 || exit 0
-
-repo=EasyNAS
-zypper --quiet lr -E 2>/dev/null | grep -q '\bEasyNAS_Beta\b' && repo=EasyNAS_Beta
 
 # Take the next op. It is in addonq.cur before it leaves the queue, so whoever
 # counts the two never finds an op missing.
@@ -112,8 +109,9 @@ while :; do
 
     # Reflect the new state: refresh this addon's info and the pending-update
     # list so the grid and the sidebar badge are correct on the next reload.
-    zypper --xmlout info "$pkg" > "$ADDONDIR/$pkg.addon" 2>/dev/null
-    zypper --quiet --xmlout lu -a --repo "$repo" > "$ADDONDIR/easynas.updates" 2>/dev/null
+    # (By the root helper: when zypper fails they stay as they were.)
+    "$ROOT" zypper info "$pkg" 2>/dev/null
+    "$ROOT" zypper update-list 2>/dev/null
     printf '%s\t%s\n' "$pkg" "$result" >> "$DONE"
     finished=$((finished + 1))
   done
