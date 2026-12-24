@@ -377,3 +377,11 @@ details.folder-more > summary { display: list-item; margin-bottom: 10px; color: 
 /* every group in use on a narrow phone: eight names side by side */
 @media (max-width: 400px) { .dock > a, .dock > button { padding: 6px 0; font-size: 10px; letter-spacing: -.02em; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* The actions of a table's row: icons side by side, far enough apart not to
+   click the wrong one. */
+td > a + a:not(.btn),
+td > a + form,
+td > form + a:not(.btn),
+td > form + form,
+td > a + i.fa-2x { margin-left: 12px; }
