@@ -41,14 +41,35 @@ foreach my $l (split /\n/, `git diff $range -- easynas.spec`) {
   elsif ($l =~ /^\+Release:/ && $ctx ne "") { $bumped{$ctx} = 1; }
 }
 
+##### what the spec itself holds of each subpackage, at both ends #####
+# Its tags, scriptlets and %files list, and the files %install writes for it.
+sub spec_text {
+  my ($rev) = @_;
+  my (%text, %made, %owner, $pkg, $made);
+  foreach (defined $rev ? `git show $rev:easynas.spec` : `cat easynas.spec`) {
+    if ($made) { if (/^EOF$/) { $made = undef } else { $made{$made} .= $_ } next }
+    if (m{^cat > %\{buildroot\}(\S+) << 'EOF'}) { $made = $1; next }
+    if (/^%(?:package|description|files|pre|post|preun|postun)\s+(\w\S*)/) { $pkg = $1 }
+    elsif (/^%(?:description|files|pre|post|preun|postun|prep|install|build|changelog)\b/) { $pkg = undef }
+    next if !$pkg || /^(?:Release:|#|\s*$)/;
+    $owner{$1} = $pkg if m{^(/\S+)};
+    $text{$pkg} .= $_;
+  }
+  $text{$owner{$_}} .= $made{$_} foreach grep { $owner{$_} } sort keys %made;
+  return \%text;
+}
+my ($from, $to) = split /\.\.\.?/, $range;
+my ($was, $is) = (spec_text($from), spec_text($range =~ /\.\./ ? $to || 'HEAD' : undef));   # a single commit: to the files as they are
+
 ##### verdict #####
 # %files entries may be globs (e.g. templates/easynas/samba*), so match the
 # changed paths against each entry as a pattern, not by string equality.
 my @errors;
 foreach my $p (sort keys %files) {
   next if $bumped{$p};
-  my @res = map { my $q = quotemeta($_); $q =~ s/\\\*/[^\/]*/g; qr/^$q$/ } @{$files{$p}};
+  my @res = map { my $q = quotemeta($_); $q =~ s/\\\*/[^\/]*/g; qr/^$q(?:\/.*)?$/ } @{$files{$p}};
   my @hit = grep { my $f = $_; grep { $f =~ $_ } @res } sort keys %changed;
+  push @hit, 'easynas.spec' if exists $was->{$p} && $was->{$p} ne $is->{$p};
   push @errors, "$p (files: @hit)" if @hit;
 }
 

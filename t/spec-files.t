@@ -30,8 +30,9 @@ while (<$spec>) {
   my $dir = s/^%dir\s+//;
   s/^%(?:config|attr|ghost|verify)(?:\([^)]*\))?\s+//;
   next unless m{^(/easynas/\S+)};
-  push @listed, $1 unless $1 =~ /[*?]/;
-  my $re = join '', map { $_ eq '*' ? '[^/]*' : $_ eq '?' ? '[^/]' : quotemeta } split /([*?])/, $1;
+  my $entry = $1;                                  # (the next match resets $1)
+  push @listed, $entry unless $entry =~ /[*?]/;
+  my $re = join '', map { $_ eq '*' ? '[^/]*' : $_ eq '?' ? '[^/]' : quotemeta } split /([*?])/, $entry;
   push @pat, $dir ? qr{^$re$} : qr{^$re(?:/.*)?$};
 }
 close $spec;
@@ -54,4 +55,12 @@ is_deeply \@missing, [], 'every shipped file is in a package';
 my %made = map { $_ => 1 } (`grep -oE '%\{buildroot\}/easynas/[^ ]+' $root/easynas.spec` =~ m{/easynas/(\S+)}g);
 my @gone = grep { (my $rel = $_) =~ s{^/easynas/}{}; !-e "$root/$rel" && !$made{$rel} } @listed;
 is_deeply \@gone, [], 'every file a package lists is there';
+
+# Every test is in the build's lists: seven were not, for months.
+SKIP: {
+  open(my $yml, '<', "$root/.github/workflows/build-rpm.yml") or skip 'no workflow here', 1;
+  my %run = map { $_ => 1 } do { local $/; <$yml> } =~ m{\b(t/[\w-]+\.t)\b}g;
+  $run{'t/basic.t'} = 1;                           # needs the whole app and its system
+  is_deeply [grep { !$run{$_} } map { s{^\Q$root\E/}{}r } glob("$root/t/*.t")], [], 'the build runs every test';
+}
 done_testing;
