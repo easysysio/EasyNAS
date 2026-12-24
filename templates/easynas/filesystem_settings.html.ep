@@ -225,7 +225,7 @@
 <a class="btn btn-danger btn-sm" href="?action=display&menu=exchange&disk=<%= $d->{number} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange"></i> <%= ($TEXT->{'fs_replace'} || 'Replace') %></a>
 % }
 % if ($is_mounted && $can_drop) {
-<a data-post class="btn btn-default btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_drop?'} || 'Go on with one disk less? Its data is copied again from the others, which takes a while.') %>')" href="?action=removehd&fs=<%= $fs_name %>&disk=missing"><i class="fa fa-trash"></i> <%= ($TEXT->{'fs_drop'} || 'Go on without it') %></a>
+<a data-post class="btn btn-default btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_drop?'} || 'Go on with one disk less? Its data is copied again from the others, which takes a while.') %>')" href="?action=removehd&fs=<%= $fs_name %>&disk=missing"><i class="fa fa-times"></i> <%= ($TEXT->{'fs_drop'} || 'Go on without it') %></a>
 % }
 </td>
 </tr>
@@ -238,7 +238,7 @@
 <td><%= $d->{size} %></td>
 <td><%= $d->{used} %></td>
 <td><%= $d->{status} %></td>
-<td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_remove_hd?'} || 'Remove this disk from the file system? Its data is moved to the other disks first.') %>')" href="?action=removehd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-trash fa-2x" title="<%= ($TEXT->{'fs_remove_hd'} || 'Remove the disk') %>"></i>&nbsp;</a><a href="?action=display&menu=exchange&disk=<%= $d->{disk} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange fa-2x" title="<%= ($TEXT->{'fs_replace'} || 'Replace') %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_repair_hd?'} || 'Repair this disk? A scrub rebuilds damaged blocks from the other copies.') %>')" href="?action=repairhd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-wrench fa-2x" title="<%= ($TEXT->{'fs_repair_hd'} || 'Repair the disk') %>"></i></a></td>
+<td><a href="disk?action=healthmenu&disk=<%= $d->{disk} %>"><i class="fa fa-sliders fa-2x" title="<%= ($TEXT->{'disk_health'}) %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_remove_hd?'} || 'Remove this disk from the file system? Its data is moved to the other disks first.') %>')" href="?action=removehd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-times fa-2x" title="<%= ($TEXT->{'fs_remove_hd'} || 'Remove the disk') %>"></i>&nbsp;</a><a href="?action=display&menu=exchange&disk=<%= $d->{disk} %>&fs=<%= $fs_name %>"><i class="fa fa-exchange fa-2x" title="<%= ($TEXT->{'fs_replace'} || 'Replace') %>"></i>&nbsp;</a><a data-post onclick="return confirm('<%= ($TEXT->{'fs_repair_hd?'} || 'Repair this disk? A scrub rebuilds damaged blocks from the other copies.') %>')" href="?action=repairhd&menu=none&fs=<%= $fs_name %>&uuid=<%= $uuid %>&disk=<%= $d->{disk} %>"><i class="fa fa-wrench fa-2x" title="<%= ($TEXT->{'fs_repair_hd'} || 'Repair the disk') %>"></i></a></td>
 </tr>
 % }
 </tbody>
