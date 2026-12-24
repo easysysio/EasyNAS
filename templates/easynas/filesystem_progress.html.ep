@@ -26,6 +26,9 @@
 % }
     </div>
     <p class="text-muted"><%= ($TEXT->{'fs_op_locked'} || 'The filesystem settings are locked until this operation finishes.') %></p>
+% if ($op_type eq 'remove') {
+    <p id="remove-help"><%= $TEXT->{'fs_op_remove_help'} %></p>
+% }
 % if ($op_type eq 'balance') {
 %  if ($op_paused) {
     <a data-post class="btn btn-default" href="?action=resumeop&fs=<%= $fs_name %>"><i class="fa fa-play"></i> <%= ($TEXT->{'resume'} || 'Resume') %></a>

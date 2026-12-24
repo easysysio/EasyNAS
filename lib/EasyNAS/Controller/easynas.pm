@@ -33,7 +33,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      get_group_default get_conf_webui get_conf_hosts  get_addons_update_dir 
 		     get_lang_text get_service_status get_menu asset_url get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
-                     disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring smart_state disk_of device_errors networks_info cpu_info memory_info
+                     disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring fs_removing smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text folder_access
                      get_update_state update_progress raid_status notice_needed notice_agree
@@ -1751,6 +1751,30 @@ sub fs_restoring
  my ($pid)=(<$fh> // "") =~ /^(\d+)$/;
  close $fh;
  return (defined $pid && -d "/proc/$pid") ? 1 : 0;
+}
+
+# Is a disk being taken out of it? () when not, else (the disk, how much of what
+# was on it is moved, in %): "" for what is not known. fs-redundancy.pl notes
+# the disk and what was on it; the kernel says so also when it was started by
+# hand. @show: `btrfs filesystem show` of it.
+our ($RUN_DIR,$PROC_DIR) = ('/run','/proc');
+sub fs_removing
+{
+ my ($uuid,@show)=@_;
+ return () unless (defined $uuid && $uuid =~ /^[0-9a-fA-F-]{36}$/);
+ $uuid=lc $uuid;
+ my $line=sub { open(my $fh,'<',$_[0]) or return ""; my $l=<$fh> // ""; close $fh; return $l; };
+ my ($pid,$dev,$was)=$line->("$RUN_DIR/easynas-remove-$uuid") =~ m{^(\d+) (/dev/[A-Za-z0-9]+|missing) (\d+)$};
+ my $noted=(defined $pid && -d "$PROC_DIR/$pid") ? 1 : 0;
+ return () unless ($noted || $line->("$SYS_BTRFS/$uuid/exclusive_operation") =~ /^device remove/);
+ return ("","") unless ($noted);
+ return ($dev,"") unless ($was);
+ foreach my $d (fs_devices(@show)) {
+  next unless ($d->{dev} eq $dev && $d->{used} =~ /^([\d.]+)\s*([KMGTPE]?)i?B?$/);
+  my $pct=int(100*(1-$1*1024**index(" KMGTPE",$2 || " ")/$was));
+  return ($dev,$pct < 0 ? 0 : $pct > 99 ? 99 : $pct);
+ }
+ return ($dev,"");
 }
 
 
