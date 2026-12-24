@@ -271,6 +271,9 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
 .modal-body { padding: 22px; }
 
 .alert { border: 0; border-radius: 14px; padding: 14px 18px; }
+/* Room for its x, which Bootstrap moves right by its own padding. */
+.alert-dismissable, .alert-dismissible { padding-right: 48px; }
+.alert-dismissable .close, .alert-dismissible .close { top: 0; right: -30px; }
 .alert-success { background: var(--okbg); color: var(--ok); }
 .alert-info { background: var(--infobg); color: var(--info); }
 .alert-warning { background: var(--warnbg); color: var(--warn); }
