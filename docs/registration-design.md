@@ -1,6 +1,7 @@
 # Registration
 
-A NAS can be registered for a small fee. *About* then shows a green checkmark.
+A NAS can be registered for a small fee, paid once. *About* then shows a green
+checkmark.
 Internal notes; not on the website.
 
 | Part | State |
@@ -75,7 +76,6 @@ issued 2027-03-01T10:15:00Z
 - `nas` must be this NAS's ID, so a statement copied to another NAS is worth
   nothing there.
 - `state` is `registered` or `ended` (refunded, or the key was moved).
-- With a yearly fee there is also `until <date>`.
 - The NAS takes a statement only if it is newer (`issued`) than the one it has.
 
 EasyNAS has the public key built in, and a second one whose private half is kept
@@ -91,8 +91,7 @@ pkeyutl -verify -rawin`; the package already needs openssl.
 | Asking again | with `check_update.pl`, once every 7 days |
 | Checkmark | *About* reads the statement; root checked the signature when saving it |
 
-- **No answer changes nothing.** The checkmark goes only after a signed `ended`,
-  or a passed `until`.
+- **No answer changes nothing.** The checkmark goes only after a signed `ended`.
 - A factory reset keeps the registration, as it keeps the ID.
 
 ## On the server
@@ -127,16 +126,19 @@ key again.
   accounts, delete statistics after 90 days, and never join them.
 - A user can ask what we have about them, and to delete it.
 
+## Decided (2026-12-24)
+
+1. **A registered user gets the checkmark,** and nothing else. The page where
+   they pay says so.
+2. **The fee is paid once.** A registration does not run out.
+3. **One key is for one NAS.** It can be moved to another.
+
 ## To decide
 
-1. **What a registered user gets:** only the checkmark, or something extra such
-   as support by email? Suggested: start with the checkmark, and promise nothing
-   that takes time to keep up.
-2. **Once or yearly?** Suggested: once. Yearly brings reminders, failed payments
-   and checkmarks that disappear.
-3. **The payment provider.** One that is itself the seller handles VAT in each
-   country. To check with an accountant before choosing.
-4. **How many NASes for one key?** Suggested: one.
+- **The payment provider.** One that is itself the seller handles VAT in each
+  country. To check with an accountant before choosing. Only the last step
+  below waits for it.
+- **The price.**
 
 ## Order of work
 
