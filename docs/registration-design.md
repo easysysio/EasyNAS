@@ -118,9 +118,8 @@ key again.
 
 ## Privacy
 
-- Today each NAS sends its architecture, version, IP address and ID every 6
-  hours, and the website doesn't say so. **Say it there before registration
-  opens**, and add a switch to turn the statistics off.
+- Each NAS sends its architecture, version, IP address and ID every 6 hours.
+  The privacy policy says so, and *Settings* can turn it off (2.4.0).
 - The statistics and the registrations have the same ID, so together they show
   the IP addresses and versions of someone who paid. Keep them on separate
   accounts, delete statistics after 90 days, and never join them.
@@ -143,7 +142,7 @@ key again.
 ## Order of work
 
 1. The NAS ID (done).
-2. The website says what is sent; a switch to turn it off.
+2. The website says what is sent; a switch to turn it off (done).
 3. The server: tables, signing, the calls, with test keys.
 4. The NAS: `easynas-root register`, *About*, the weekly check.
 5. The payment provider, first in its test mode.

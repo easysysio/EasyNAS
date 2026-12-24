@@ -188,6 +188,16 @@ utime 2, 2, "$addons";
   like slurp("$root/templates/layouts/login.html.ep"), qr/<html lang="en" data-background="<%= easynas::background\(\) %>">/, 'the sign-in page has it too';
 }
 
+# ---- statistics: on, unless turned off
+is easynas::stats_on(), 1, 'statistics: on at first';
+is easynas::stats_save(1), 1, '...turned on when they are: fine';
+is easynas::stats_save(0), 1, '...turned off';
+ok -e "$conf/stats.off", '...in the file check_update.pl looks for';
+is easynas::stats_on(), 0, '...off';
+is easynas::stats_save(0), 1, '...again: still off';
+is easynas::stats_save(1), 1, '...and on again';
+is easynas::stats_on(), 1, '...on';
+
 # ---- a group with nothing installed isn't in the menu
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin cloudbackup);
 utime 1, 1, "$addons";

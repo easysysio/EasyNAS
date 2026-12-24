@@ -38,7 +38,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
                      fs_quotas size_text folder_access
                      get_update_state update_progress raid_status notice_needed notice_agree
                      notifications notification_clear notify notify_settings notify_save notify_mail_test
-                     home_layout home_layout_save background background_save
+                     home_layout home_layout_save background background_save stats_on stats_save
                      get_admin_group is_nas_admin directory_joined domain_accounts person_uid
                      setup_needed setup_done zypper_run zypper_reason service_ctl
                      root_read root_lines root_write root_append drop_block get_block
@@ -478,6 +478,20 @@ sub background_save
  open(my $fh, '>', "$background_file.new") or return 0;
  my $ok = print $fh "$n\n";
  return (close($fh) && $ok && rename("$background_file.new", $background_file)) ? 1 : 0;
+}
+
+########### statistics ###########
+# check_update.pl sends a few with each check for updates, unless the web
+# interface's own file "stats.off" is there. A factory reset leaves it: a NAS
+# told not to send any never starts again by itself.
+my $stats_off = "$conf_dir/stats.off";
+sub stats_on { return -e $stats_off ? 0 : 1 }
+sub stats_save
+{
+ my ($on) = @_;
+ return (!-e $stats_off || unlink($stats_off)) ? 1 : 0 if $on;
+ open(my $fh, '>', $stats_off) or return 0;
+ return close($fh) ? 1 : 0;
 }
 
 ########### notifications ###########

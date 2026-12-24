@@ -55,6 +55,20 @@
         </center>
        </div>
       </form>
+      <br>
+      <form role="form" method="post" action="/settings" id="stats-form">
+       <input type="hidden" name="action" value="setstats">
+       <div class="checkbox">
+        <label><input type="checkbox" name="stats" value="1"<%== $stats ? ' checked' : '' %>> <%= $TEXT->{'settings_stats'} %></label>
+        <span class="help-block"><small><%= $TEXT->{'settings_stats_help'} %>
+         <a href="https://easynas.org/privacy/#easynas-statistics" target="_blank" rel="noopener noreferrer"><%= $TEXT->{'settings_stats_more'} %></a></small></span>
+       </div>
+       <div class="panel-footer">
+        <center>
+         <button type="submit" class="btn btn-default"><%= ($TEXT->{'settings_save'}) %></button>
+        </center>
+       </div>
+      </form>
      </div><!-- end of #tab1 -->
      <div class="tab-pane fade" id="tabs-2">
       <br>

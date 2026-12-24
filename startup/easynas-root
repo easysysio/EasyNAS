@@ -2318,7 +2318,8 @@ sub root_password_cmd {
 #   - a domain is left (on this NAS: its computer account stays there).
 # Not touched: the file systems, the volumes and what is on them (with the
 # databases and containers kept there, and where they are kept), the installed
-# add-ons, the root password, the host name and the NAS ID (nas.id).
+# add-ons, the root password, the host name, the NAS ID (nas.id) and that
+# statistics are off (stats.off).
 my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf home.json background);
 
 # The settings files as the add-ons' %post first writes them (easynas.spec).

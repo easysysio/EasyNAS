@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-description: What the EasySYS websites collect about visitors, why, and for how long, and what EasyNAS Cloud Backup does with the cloud account you connect.
+description: What the EasySYS websites collect about visitors, why, and for how long, what a NAS running EasyNAS sends, and what EasyNAS Cloud Backup does with the cloud account you connect.
 ---
 
 <!-- This policy is published twice: at easysys.io/privacy/ (EasySys-web,
@@ -10,13 +10,14 @@ Change both copies together. -->
 
 # Privacy policy
 
-*Last updated: 18 December 2026*
+*Last updated: 24 December 2026*
 
 This policy explains what the EasySYS websites learn about you when you visit
 them, what we do with it, and the choices you have. In short: the sites have
 no accounts, no forms and no advertising. They count visits with Google
 Analytics, but only after you accept, and you can change your mind at any
-time. EasyNAS Cloud Backup sends your backups straight from your NAS to the
+time. A NAS running EasyNAS sends us a few statistics, which you can turn off
+from EasyNAS 2.4. EasyNAS Cloud Backup sends your backups straight from your NAS to the
 cloud account you connect, never to us.
 
 ## Who we are
@@ -45,8 +46,10 @@ It does not cover sites we only link to, such as GitHub, Discord and X. They
 have their own privacy policies.
 
 The EasySYS software runs on your own systems, and what it stores stays there.
-The one exception is EasyNAS Cloud Backup, which copies your files to a cloud
-account you choose: see [EasyNAS Cloud Backup](#easynas-cloud-backup) below.
+There are two exceptions, both in EasyNAS: it sends us a few
+[statistics](#easynas-statistics), and its Cloud Backup add-on copies your
+files to a cloud account you choose: see
+[EasyNAS Cloud Backup](#easynas-cloud-backup) below.
 
 ## What we collect, and why
 
@@ -109,6 +112,34 @@ navigation. They stay in your browser and aren't sent to us.
 Fonts, scripts and images are served from our own servers. Apart from Google
 Analytics, if you accept it, the sites don't make your browser contact anyone
 else.
+
+## EasyNAS statistics
+
+A NAS running EasyNAS checks for updates every 6 hours. Each time, it also
+sends us:
+
+- **An ID.** From EasyNAS 2.4, a random one that the NAS makes for itself,
+  shown under **About**. Before that, the hardware ID (system UUID) of the
+  computer it runs on.
+- **The EasyNAS version.**
+- **The processor type,** such as `x86_64` or `aarch64`.
+- **Its internet address (IP address).** To find it out, the NAS asks
+  [ifconfig.io](https://ifconfig.io), a service we don't run, which therefore
+  sees that address too.
+
+It never sends your files, the names of files, folders or users, passwords or
+settings.
+
+We use the statistics only to count how many NASes run EasyNAS, which versions
+and on what hardware, so we know what to support. We don't use them to find out
+who you are, and we don't share them. They are deleted after 90 days.
+
+**To turn them off,** from EasyNAS 2.4: clear **Send statistics to the EasyNAS
+project** in **Settings**. The NAS still checks for updates, which leaves the
+usual [server logs](#server-logs).
+
+Legal basis: our legitimate interest in knowing which versions and hardware are
+in use (GDPR Article 6(1)(f)).
 
 ## EasyNAS Cloud Backup
 
@@ -178,8 +209,9 @@ can withdraw it at any time, which doesn't affect what was done before.
 
 To use these rights, write to
 [support@easysys.io](mailto:support@easysys.io). Note that we usually can't
-link server logs or analytics to a person, so we may not be able to find
-data about you in them.
+link server logs, analytics or statistics to a person, so we may not be able to
+find data about you in them. If you send us the ID of your NAS, we can find its
+statistics and delete them.
 
 If you think we've handled your data wrongly, please tell us first. You also
 have the right to complain to the data protection authority where you live or

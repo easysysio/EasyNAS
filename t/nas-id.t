@@ -1,6 +1,6 @@
 #!/usr/bin/perl
 # The NAS ID (docs/registration-design.md): firstboot.sh makes it once and
-# keeps it, and check_update.pl sends it, and nothing but it.
+# keeps it. check_update.pl sends it with the statistics, unless they are off.
 #
 # Run: prove -v t/nas-id.t      (core Perl only)
 use strict;
@@ -40,16 +40,24 @@ put("$d/nas.id", '');
 is make(''), '', 'nothing to make it from: no made-up one';
 is_deeply [glob "$d/.seed.*"], [], 'nothing is left behind';
 
-# check_update.pl's lines by themselves.
-my ($read) = slurp("$root/startup/check_update.pl") =~ /^(my \(\$serial\)=.*?;\n\$serial \/\/= "";\n)/ms;
-ok $read, 'check_update.pl reads it' or BAIL_OUT('no $serial');
-$read =~ s{/usr/bin/cat /etc/easynas/nas\.id}{cat $d/nas.id} or die 'no path';
-sub sent { my $s = eval "$read; \$serial"; die $@ if $@; return $s }
+# check_update.pl's statistics by themselves, with a curl that only writes down
+# how it was called.
+my ($part) = slurp("$root/startup/check_update.pl") =~ /^(##### Capture Stats #.*?)^####### Refresh Repo/ms;
+ok $part, 'check_update.pl sends statistics' or BAIL_OUT('no statistics');
+put("$d/curl", "#!/bin/sh\necho \"\$*\" >> $d/calls\ncase \"\$*\" in *ifconfig*) echo 203.0.113.7 ;; esac\n");
+chmod 0755, "$d/curl";
+put("$d/version", "EasyNAS-9.9-1\n");
+$part =~ s{/etc/easynas/}{$d/}g;
+$part =~ s{/etc/ImageVersion}{$d/version};
+$part =~ s{/usr/bin/cat}{cat}g;
+$part =~ s{`curl}{`$d/curl}g;
+sub calls { unlink "$d/calls"; eval "$part; 1" or die $@; return slurp("$d/calls") // '' }
 put("$d/nas.id", $a);
-is sent(), $a =~ s/\n//r, '...and sends it';
+like calls(), qr{/api/stats\.pl .*-d arc=\S+&ver=EasyNAS-9\.9-1&ip=203\.0\.113\.7&serial=0f8fad5b-d9cb-469f-a165-70867728950e$}m, '...with the NAS ID as "serial"';
 put("$d/nas.id", "\$(reboot)\n");
-is sent(), '', '...but nothing that is not an ID: it goes into a command of root\'s';
+like calls(), qr/&serial=$/m, '...but nothing that is not an ID: it goes into a command of root\'s';
 unlink "$d/nas.id";
-is sent(), '', '...and nothing when there is none';
-like slurp("$root/startup/check_update.pl"), qr/serial=\$serial"/, '...as "serial"';
+like calls(), qr/&serial=$/m, '...and nothing when there is none';
+put("$d/stats.off", '');
+is calls(), '', 'turned off: nobody is asked or told anything';
 done_testing;

@@ -30,7 +30,7 @@ our \@EXPORT = qw(get_addon_info get_lang_text write_log get_update_state
                  zypper_run zypper_reason service_ctl
                  root_read root_lines root_write root_append drop_block get_block
                  root_query root_do root_feed notify_settings notify_save notify_mail_test
-                 background background_save);
+                 background background_save stats_on stats_save);
 our \@LOG;
 our \$UPDATE_STATE = '';
 sub get_addon_info { return { name => \$_[0], program => \$_[0] } }
@@ -60,7 +60,9 @@ sub notify_settings { return +{ \%MAIL } }
 sub notify_save { \$MAIL_SAVED = { \%{\$_[0]} }; \%MAIL = \%{\$_[0]}; 1 }
 sub notify_mail_test { push \@main::SYS, ['mail-test']; \@MAILTEST ? \@MAILTEST : (1, '') }
 our \@BACKGROUNDS = qw(rings mountains sea dunes);
-our (\$BACKGROUND, \$BACKGROUND_OK) = ('rings', 1);
+our (\$BACKGROUND, \$BACKGROUND_OK, \$STATS, \$STATS_OK) = ('rings', 1, 1, 1);
+sub stats_on       { \$STATS }
+sub stats_save     { return 0 unless \$STATS_OK; \$STATS = \$_[0]; 1 }
 sub background      { \$BACKGROUND }
 sub background_save { return 0 unless \$BACKGROUND_OK && grep { \$_ eq \$_[0] } \@BACKGROUNDS; \$BACKGROUND = \$_[0]; 1 }
 sub get_mount_dir { '/mnt' }
@@ -133,7 +135,7 @@ get '/settings_page' => sub {
             today => '2026-11-22', now => '10:00', cert_info => '', result => '', msg => '',
             repos => [@repos], channel => $c->param('ch'), channels => {},
             ntp => { map { split /=/, $_, 2 } split /,/, ($c->param('ntp') // '') },
-            mail => {}, open_tab => '', background => 'rings', backgrounds => ['rings']);
+            mail => {}, open_tab => '', stats => 1, background => 'rings', backgrounds => ['rings']);
   $c->render(template => 'easynas/settings');
 };
 
@@ -201,6 +203,22 @@ is_deeply $zyp->(), [], 'unknown channel: nothing run';
 
 $switch->(POST => 'testing')->content_like(qr/already on this channel/);
 is_deeply $zyp->(), [], 'same channel: nothing run';
+
+# ===================== Settings: statistics =====================
+{
+  $ts->get_ok('/settings')->element_exists('#tabs-1 #stats-form input[name=stats][checked]', 'statistics: on, on the first tab')
+    ->text_like('#stats-form .help-block small' => qr/NAS ID.*EasyNAS version.*processor.*internet address/, '...with what is sent');
+  $ts->get_ok('/settings?action=setstats');
+  is $easynas::STATS, 1, 'a GET changes nothing';
+  $ts->post_ok('/settings' => form => { action => 'setstats' })->text_like('.alert-success' => qr/No more statistics/);
+  is $easynas::STATS, 0, 'not ticked: off';
+  $ts->element_exists('#stats-form input[name=stats]:not([checked])', '...and shown so');
+  { local $easynas::STATS_OK = 0;
+    $ts->post_ok('/settings' => form => { action => 'setstats', stats => 1 })->element_exists('.alert-danger', 'not saved: it says so') }
+  is $easynas::STATS, 0, '...and it stays as it was';
+  $ts->post_ok('/settings' => form => { action => 'setstats', stats => 1 })->text_like('.alert-success' => qr/are sent/);
+  is $easynas::STATS, 1, 'ticked: on';
+}
 
 # ===================== Settings > Appearance: the background picture =====================
 {

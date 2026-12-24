@@ -8,6 +8,15 @@
 - **Web UI port** — default `1443` (HTTPS); stored in the persistent configuration, so it
   survives updates
 
+### Statistics
+
+With each check for updates, every 6 hours, the NAS sends a few statistics to
+the EasyNAS project: an ID, the EasyNAS version, the processor type and its
+internet address. The [privacy policy](privacy.md#easynas-statistics) says what
+they are for. From EasyNAS 2.4, **Send statistics to the EasyNAS project** in
+**Settings** turns them off. The NAS still checks for updates then. A factory
+reset doesn't turn them on again.
+
 ### Date and time
 
 From EasyNAS 2.3, **Settings → Date / Time** can **set the clock automatically

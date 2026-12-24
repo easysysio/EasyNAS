@@ -79,6 +79,12 @@ sub view ($self) {
    setbackground($self);
   }
 
+######### setstats #########
+  # Statistics, on the first tab. POST only.
+  if (defined $action && $action eq "setstats" && $self->req->method eq "POST") {
+   setstats($self);
+  }
+
 ##### menu ######
   my $hostname=`/bin/hostname`;
   # Current date/time to seed the Date/Time tab inputs.
@@ -112,6 +118,7 @@ sub view ($self) {
 	       cert_info => $cert_info,
 	       mail => (notify_settings() // {}),
 	       open_tab => $open_tab,
+	       stats => stats_on(),
 	       background => background(),
 	       backgrounds => \@easynas::BACKGROUNDS,
 	       result => $result,
@@ -381,6 +388,17 @@ sub setbackground($self) {
  } else {
   write_log("settings","ERROR","the background could not be saved");
   ($result,$msg)=("fail",$TEXT{'settings_background_not_saved'});
+ }
+}
+
+sub setstats($self) {
+ my $on=($self->param("stats") // '') eq '1' ? 1 : 0;
+ if (stats_save($on)) {
+  write_log("settings","INFO","statistics are now ".($on ? "on" : "off"));
+  ($result,$msg)=("success",$TEXT{$on ? 'settings_stats_on' : 'settings_stats_off'});
+ } else {
+  write_log("settings","ERROR","the statistics setting could not be saved");
+  ($result,$msg)=("fail",$TEXT{'settings_failed'});
  }
 }
 
