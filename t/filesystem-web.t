@@ -129,12 +129,31 @@ is_deeply easynas::fs_check('../../etc/x'), { every => 'monthly', time => 0, fix
 
 # ---- deleting one: not while something is kept on it
 $easynas::OK = 1;
+{ no warnings 'redefine'; *EasyNAS::Controller::Filesystem::detach_containers = sub { 0 } }   # there are containers
 my $delete = sub { @easynas::DID = (); $t->post_ok('/filesystem' => form => {action => 'deletefs', fs => 'data', uuid => $u}) };
 for my $case (['lxc', qr/Virtualization \(the containers' folder/], ['mariadb', qr/MariaDB \(its databases/], ["download\njellyfin", qr/Download Station .*, Jellyfin /], ['haveged', qr/in use by: haveged\./]) {
   $easynas::Q{'using data'} = "$case->[0]\n";
   $delete->()->element_exists('.alert-danger');
   like $t->tx->res->dom->at('.alert-danger')->all_text, qr/Nothing was changed\..*data.*$case->[1]/s, "in use ($case->[0]): says by what" =~ s/\n/, /r;
   is_deeply \@easynas::DID, [], '...before anything is unmounted';
+}
+# (the containers' folder goes by itself, once there is no container left)
+{
+  no warnings 'redefine';
+  my ($asked, $empty) = (0, 0);
+  local *EasyNAS::Controller::Filesystem::detach_containers = sub { $asked++; push @easynas::DID, 'detach'; delete $easynas::Q{'using data'} if $empty; return $empty };
+  $easynas::Q{'using data'} = "lxc\n";
+  $delete->()->text_like('.alert-danger' => qr/Virtualization/, 'containers: refused');
+  is_deeply \@easynas::DID, ['detach'], '...as its helper says, and nothing else is done';
+  $easynas::Q{'using data'} = "lxc\nmariadb\n"; $asked = 0;
+  $delete->()->text_like('.alert-danger' => qr/MariaDB/, 'something else as well: refused');
+  is $asked, 0, '...the folder is left alone';
+  $easynas::Q{'using data'} = "lxc\n"; $easynas::Q{'subvolumes /mnt/data'} = "ID 256 gen 7 top level 5 path films\n";
+  $delete->()->element_exists('.alert-danger', 'folders on it: refused');
+  is $asked, 0, '...the folder is left alone';
+  delete $easynas::Q{'subvolumes /mnt/data'}; $empty = 1;
+  $delete->()->element_exists('.alert-success', 'no containers: deleted');
+  is_deeply [@easynas::DID[0, 1]], ['detach', 'fs umount data'], '...detached first';
 }
 delete $easynas::Q{'using data'};
 $easynas::Q{'subvolumes /mnt/data'} = "ID 256 gen 7 top level 5 path films\n";
