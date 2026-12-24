@@ -396,7 +396,8 @@ EOF
 cat > %{buildroot}/usr/lib/systemd/system/easynas-directory.service << 'EOF'
 [Unit]
 Description=EasyNAS Active Directory membership settings
-After=local-fs.target
+# firstboot mounts the kept /etc/samba.
+After=local-fs.target easynas-firstboot.service
 
 [Service]
 Type=oneshot
@@ -1247,7 +1248,7 @@ fi
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        9
+Release:        10
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1257,6 +1258,14 @@ Requires:       openssh
 
 %description fs-ssh
 SSH addon for EasyNAS
+
+%post fs-ssh
+# An update may bring other settings: a running one reads them only when it
+# starts. (Sessions already open stay: the unit's KillMode=process.)
+if [ -d /run/systemd/system ] ; then
+  /usr/bin/systemctl daemon-reload || true
+  /usr/bin/systemctl try-restart easynas-sshd.service || true
+fi
 
 %preun fs-ssh
 # On final removal (not upgrade): no more sign-ins. (Sessions already open stay:

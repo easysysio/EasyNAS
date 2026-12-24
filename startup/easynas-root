@@ -2536,6 +2536,7 @@ sub reset_cmd {
     }
     if ($try->('update channel', @z, 'addrepo', '--refresh', $REPO{EasyNAS}, 'EasyNAS')) {
       $try->('update channel', @z, 'removerepo', 'EasyNAS_Beta');
+      unlink "$CATALOG/easynas.updates";      # the testing channel's; the next check makes it again
     }
   }
 
@@ -2961,9 +2962,15 @@ EOF
     my $nss = read_config("$PREFIX/etc/nsswitch.conf");
     unless ($nss =~ /^passwd:.*\bwinbind\b/m && $nss =~ /^group:.*\bwinbind\b/m) { dir_nss(1); push @fixed, 'nsswitch.conf' }
     if (defined $dc && !-f "$PREFIX$DIR_NM") { dir_nm($dc, $realm); push @fixed, 'DNS' }
+    # On at every start (a new system under the old settings has it off).
+    unless (lstat "$PREFIX/etc/systemd/system/multi-user.target.wants/winbind.service") {
+      system { $SYSTEMCTL } $SYSTEMCTL, 'enable', 'winbind.service';
+      push @fixed, 'winbind at start';
+    }
     push @fixed, 'domain users named like local ones' if dir_shut_clashes($domain, dir_clashes($domain));
     if (@fixed) {
-      system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service', 'smb.service';
+      system { $SYSTEMCTL } $SYSTEMCTL, 'restart', 'winbind.service';
+      system { $SYSTEMCTL } $SYSTEMCTL, 'try-restart', 'smb.service';      # not when it is off
       print "put back: @fixed\n";
     }
     exit 0;

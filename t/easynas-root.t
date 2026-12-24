@@ -1708,8 +1708,10 @@ like $calls, qr/--no-block restart easynas\.service/, '...the web interface rest
 # On the testing channel: stable is added first, then testing goes
 put("$d/lr", "1 | EasyNAS_Beta | EasyNAS_Beta | Yes\n");
 seed_conf();
+make_path("$r/etc/easynas/addons"); put("$r/etc/easynas/addons/easynas.updates", "testing's\n");
 ($rc, $calls) = run(qw(reset factory));
 is $rc, 0, 'on the testing channel';
+ok !-e "$r/etc/easynas/addons/easynas.updates", '...its updates are no longer listed';
 like $calls, qr{^$Z --quiet removerepo EasyNAS\n$Z --quiet addrepo --refresh https://repo\.easysys\.io/easynas/stable/RPMS/ EasyNAS\n$Z --quiet removerepo EasyNAS_Beta$}m,
      '...the stable repo is added, then the testing one removed';
 unlink "$d/lr";
@@ -2079,7 +2081,9 @@ put("$r/etc/nsswitch.conf", "passwd:  compat systemd\ngroup:   compat systemd\n"
 unlink $nm;
 ($rc, $out, $calls) = out_of(qw(directory apply));
 is $rc, 0, 'apply';
-like $out, qr/^put back: smb\.conf nsswitch\.conf DNS$/m, '...all three';
+like $out, qr/^put back: smb\.conf nsswitch\.conf DNS winbind at start$/m, '...all of it';
+like $calls, qr/^enable winbind\.service\nrestart winbind\.service\ntry-restart smb\.service$/m, '...winbind on, Samba only if it runs';
+make_path("$r/etc/systemd/system/multi-user.target.wants"); symlink '/usr/lib/systemd/system/winbind.service', "$r/etc/systemd/system/multi-user.target.wants/winbind.service";
 like slurp("$r/etc/samba/smb.conf"), qr/^\tinclude = \/etc\/samba\/easynas-directory\.conf$/m, '...the include';
 like slurp("$r/etc/nsswitch.conf"), qr/^group:   compat systemd winbind$/m, '...winbind';
 ok -e $nm, '...the DNS setting';
