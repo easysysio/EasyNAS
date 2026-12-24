@@ -148,15 +148,15 @@ these.
 
 1. **Registration is free** to begin with. (First it was to be a small fee, paid
    once, with a key; this replaces that.)
-2. **Each user has an account,** with a user name and a password.
+2. **Each user has an account.** The email address is the user name.
 3. **An account has as many NASes** as the user has.
 4. **A registered NAS shows the checkmark,** and nothing else.
 5. **Later, subscriptions** to specific software are sold through the portal.
+6. **The portal is `my.easynas.org`,** on a server of its own, in the repository
+   EasyNAS-Portal. Its mail goes through our SMTP service.
 
 ## To decide
 
-- The portal's address, and the server it runs on.
-- What sends its mail (confirming an address, a forgotten password).
 - Before anything is sold: what, the price, and the payment provider (one that is
   itself the seller handles VAT in each country; to check with an accountant).
 
