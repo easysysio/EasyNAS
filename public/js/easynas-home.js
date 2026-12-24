@@ -27,7 +27,7 @@
     b.appendChild(f);
     return b;
   }
-  function number(v) { return typeof v === 'number' || (typeof v === 'string' && v !== '' && !isNaN(v)); }
+  function number(v) { return typeof v === 'number' || (typeof v === 'string' && v !== '' && !Number.isNaN(Number(v))); }
   var DATA = {};                                    // what each was last given
   function draw(name, d) {
     var w = widget(name);
@@ -127,7 +127,7 @@
     NET.last = { net: cur, time: t };
     if (!last || !(t > last.time)) return;
     NET.now = {};
-    Object.keys(cur).sort().forEach(function (n) {
+    Object.keys(cur).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) {
       var p = last.net[n], c = cur[n], dt = t - last.time;
       var v = p ? [Math.max(0, (c.rx - p.rx) / dt), Math.max(0, (c.tx - p.tx) / dt), t] : [0, 0, t];
       NET.now[n] = c.speed;
@@ -156,7 +156,7 @@
       more.appendChild(one);
     });
   }
-  function unit(s) { return String(s).replace(/\s*([KMGTP])$/, ' $1B'); }
+  function unit(s) { return String(s).replace(/\s?([KMGTP])$/, ' $1B'); }
   var CPU = [], MEMORY = [];
   function system(c, m, t) {
     var hot = function (n) { return n > 90 ? 'warn' : ''; };
@@ -178,7 +178,7 @@
     if (document.hidden && !first) { due.push(stats); return; }
     if (!['network', 'cpu', 'memory', 'system'].some(shown)) { setTimeout(stats, 3000); return; }
     ask('/?action=stats').then(function (d) { system(d.cpu, d.memory, d.time); measure(d.net, d.time); })
-      .catch(function () {}).then(function () { setTimeout(stats, first && NET.last ? 1000 : 3000); });
+      .catch(function () {}).finally(function () { setTimeout(stats, first && NET.last ? 1000 : 3000); });
   })();
   if (widget('network')) widget('network').querySelector('.widget-sub').textContent = say('net_waiting');
 
@@ -209,16 +209,16 @@
   function names(k, hidden) {
     return all(KIND[k].items, KIND[k].box).filter(function (x) { return x.hidden === hidden; }).map(function (x) { return x.getAttribute('data-name'); });
   }
-  // Saved one after the other, so the last change is the one that stays.
+  // Saved one after the other, so the last change is the one that stays. Then,
+  // if it was, "done".
   var saving = Promise.resolve();
-  function post(fields) {
+  function post(fields, done) {
     saving = saving.then(function () {
       return fetch('/home', { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(fields) });
     }).then(function (r) {
       if (r.redirected) { location.reload(); return false; }
       return r.ok ? r.json().then(function (d) { return !!d.ok; }) : false;
-    }).catch(function () { return false; }).then(function (ok) { note.textContent = ok ? '' : say('not_saved'); return ok; });
-    return saving;
+    }).catch(function () { return false; }).then(function (ok) { note.textContent = ok ? '' : say('not_saved'); if (ok && done) done(); });
   }
   function save() {
     post({ layout: JSON.stringify({
@@ -293,7 +293,7 @@
   edit.addEventListener('click', function () { mode(!editing); });
   id('home-done').addEventListener('click', function () { mode(false); edit.focus(); });
   id('home-reset').addEventListener('click', function () {
-    if (confirm(say('reset_ask'))) post({ reset: 1 }).then(function (ok) { if (ok) location.reload(); });
+    if (confirm(say('reset_ask'))) post({ reset: 1 }, function () { location.reload(); });
   });
 
   // Dragging: what is dragged moves in front of or behind what it is over.

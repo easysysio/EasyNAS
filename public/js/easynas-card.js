@@ -33,7 +33,7 @@
     var first = !last;
     fetch('/network?action=stats&interface=' + encodeURIComponent(box.getAttribute('data-interface')), { credentials: 'same-origin' })
       .then(function (r) { if (!r.ok || r.redirected) throw new Error(r.status); return r.json(); })
-      .then(show).catch(function () {}).then(function () { setTimeout(ask, first && last ? 1000 : 3000); });
+      .then(show).catch(function () {}).finally(function () { setTimeout(ask, first && last ? 1000 : 3000); });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && waiting) { waiting = false; ask(); } });
   ask();
