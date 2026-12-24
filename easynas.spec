@@ -29,6 +29,7 @@ Requires:       cron
 Requires:       hdparm
 Requires:       smartmontools
 Requires:       net-snmp
+Requires:       curl
 Requires:       openssl
 Requires:       sudo
 Requires:       tar
@@ -80,8 +81,9 @@ Provides:       easynas(download-helper) = 1
 # automatically), and samba upgrade (openSUSE's stock shares out of
 # smb.conf, plain shares for the NAS's users); 20: vol access (who may open
 # a volume, as POSIX ACLs) and the lines in smb.conf that go with it, and
-# user describe (a user's own full name)
-Provides:       easynas(root-helper) = 20
+# user describe (a user's own full name); 21: register (with the portal,
+# my.easynas.org)
+Provides:       easynas(root-helper) = 21
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. Add-ons older than this version
@@ -845,6 +847,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/power.pm
 /easynas/lib/EasyNAS/Controller/notice.pm
 /easynas/lib/EasyNAS/Controller/notifications.pm
+/easynas/lib/EasyNAS/Controller/registration.pm
 /easynas/lib/EasyNAS/Controller/wizard.pm
 /easynas/lib/EasyNAS/Controller/directory.pm
 /easynas/lib/EasyNAS/Controller/folders.pm

@@ -385,3 +385,10 @@ td > a + form,
 td > form + a:not(.btn),
 td > form + form,
 td > a + i.fa-2x { margin-left: 12px; }
+
+/* About: registering this NAS */
+#registration { margin: 20px 0 4px; }
+#registration .reg-done { color: var(--ok); font-size: 17px; font-weight: 600; }
+#registration .reg-code samp { font-size: 32px; font-weight: 700; letter-spacing: .06em; }
+#registration .help-block { max-width: 420px; margin: 12px auto 0; }
+#registration .reg-said { min-height: 1.45em; margin: 12px 0 0; color: var(--bad); }

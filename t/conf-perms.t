@@ -56,7 +56,7 @@ is owner($conf), "root:$group", '/etc/easynas: root:easynas';
 is mode($conf), '1775', '...sticky, group-writable';
 is owner($log), "root:$group", '/var/log/easynas: root:easynas';
 is mode($log), '1775', '...sticky, group-writable';
-for my $p (qw(rsyncd rsyncd/rsyncd.conf rsyncd/rsyncd.secrets raddb raddb/clients.conf addons tgt minidlna nas.id)) {
+for my $p (qw(rsyncd rsyncd/rsyncd.conf rsyncd/rsyncd.secrets raddb raddb/clients.conf addons tgt minidlna nas.id registration)) {
   is owner("$conf/$p"), 'root:root', "$p: root's";
 }
 is mode("$conf/raddb/clients.conf"), '644', 'raddb/clients.conf: writable by root only';

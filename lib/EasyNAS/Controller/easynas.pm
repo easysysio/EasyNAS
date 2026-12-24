@@ -50,6 +50,7 @@ my $demo_site   = "demo.easynas.org";
 my $lang_default="en-en";
 # The root helper (sudo allows it this one program): see startup/easynas-root.
 my $ROOT_HELPER = '/easynas/startup/easynas-root';
+my $registration_keys = '/easynas/startup/registration-keys';
 my $group_default = "users";
 # NAS accounts made administrators on the Users page are members of this
 # system group (a gid below 1000, so the Groups page never lists it).
@@ -108,9 +109,29 @@ sub easynas_info
  $easynas{'version'}=$version;
  $easynas{'arc'}=$arc;
  $easynas{'nas_id'}=$nas_id;
+ $easynas{'registration'}=registration();
  return(%easynas);
 }
 
+
+######## registration #######
+# What About shows (docs/registration-design.md): "registered", "pending" (a
+# code was made, and it is not known yet how that went), "open" (it can be),
+# or "" (it can't: no key to check the portal's answer with). The root helper
+# checked the signature before it kept the portal's statement; the directory
+# is root's.
+sub registration
+{
+ my $state='';
+ if (open(my $fh,'<',"$conf_dir/registration/statement")) {
+   while (my $line=<$fh>) { $state=$1 if $line =~ /^state ([a-z]+)$/ }
+   close $fh;
+ }
+ return 'registered' if $state eq 'registered';
+ my @keys=glob("$registration_keys/*.pem");
+ return '' unless @keys;
+ return -e "$conf_dir/registration/pending" ? 'pending' : 'open';
+}
 
 ######## cpu_info #######
 sub cpu_info

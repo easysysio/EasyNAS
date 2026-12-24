@@ -280,6 +280,22 @@
 % if ($easynas{'nas_id'}) {
 	 <p id="nas-id" class="text-center"><%= ($TEXT->{'nas_id'}) %>: <samp><%= $easynas{'nas_id'} %></samp></p>
 % }
+% if (my $registration = $easynas{'registration'}) {
+	 <div id="registration" class="text-center" data-state="<%= $registration %>" data-unreachable="<%= $TEXT->{'reg_unreachable'} %>" data-often="<%= $TEXT->{'reg_often'} %>" data-failed="<%= $TEXT->{'reg_failed'} %>" data-expired="<%= $TEXT->{'reg_expired'} %>">
+	  <p class="reg-done"<%= $registration eq 'registered' ? '' : Mojo::ByteStream->new(' hidden') %>><i class="fa fa-circle-check" aria-hidden="true"></i> <%= $TEXT->{'reg_registered'} %></p>
+	  <div class="reg-open"<%= $registration eq 'registered' ? Mojo::ByteStream->new(' hidden') : '' %>>
+	   <button type="button" class="btn btn-primary"><%= $TEXT->{'reg_register'} %></button>
+	   <p class="help-block"><%= $TEXT->{'reg_about'} %></p>
+	  </div>
+	  <div class="reg-code" hidden>
+	   <p><%= $TEXT->{'reg_same_code'} %></p>
+	   <p><samp></samp></p>
+	   <p><a class="btn btn-primary" target="_blank" rel="noopener noreferrer"><%= $TEXT->{'reg_go'} %></a></p>
+	   <p class="help-block"><%= $TEXT->{'reg_waiting'} %></p>
+	  </div>
+	  <p class="reg-said" role="status"></p>
+	 </div>
+% }
  	 <br> <center>Copyright &copy; 2013-2026</center>
 	 <h4><center><a href="<%= ($TEXT->{'easynas_url'}) %>" target="_blank" rel="noopener noreferrer"><%= ($TEXT->{'easynas_url'}) %></a></center></h4>
        </div>
@@ -298,6 +314,9 @@
         <script src="/js/dataTables/dataTables.bootstrap.min.js"></script>
         <script src="<%= easynas::asset_url($self, '/js/easynas-frame.js') %>"></script>
         <script src="<%= easynas::asset_url($self, '/js/easynas-theme.js') %>"></script>
+% if ($easynas{'registration'}) {
+        <script src="<%= easynas::asset_url($self, '/js/easynas-register.js') %>"></script>
+% }
 
 	<!-- A page's table with sorting and pages -->
         <script>

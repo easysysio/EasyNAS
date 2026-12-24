@@ -32,6 +32,8 @@ $pm =~ s{"/easynas/addons"}{"$addons"} or die 'no $addons_dir';
 $pm =~ s{"/easynas/lang"}{"$root/lang"} or die 'no $lang_dir';
 my $conf = $tmp->child('conf')->make_path;
 $pm =~ s{"/etc/easynas"}{"$conf"} or die 'no $conf_dir';
+my $keys = $tmp->child('keys')->make_path;
+$pm =~ s{'/easynas/startup/registration-keys'}{'$keys'} or die 'no $registration_keys';
 put($tmp->child('easynas.pm'), $pm);
 unshift @INC, "$tmp";
 require easynas;
@@ -41,6 +43,22 @@ my $id = '0f8fad5b-d9cb-469f-a165-70867728950e';
 is { easynas::easynas_info() }->{nas_id}, '', 'no NAS ID yet: empty';
 put("$conf/nas.id", "$id\n");
 is { easynas::easynas_info() }->{nas_id}, $id, 'the NAS ID, from its file';
+# Registering: only with a key to check the portal's answer with.
+my $reg = sub { my @r = map { easynas::registration() } 1 .. 3; return join '|', @r };
+is $reg->(), '||', 'no key: it can not be registered';
+put("$keys/README", 'x');
+is $reg->(), '||', '...and a README is none';
+put("$keys/portal.pem", 'x');
+is $reg->(), 'open|open|open', 'a key: it can (asked again and again)';
+mkdir "$conf/registration";
+put("$conf/registration/pending", 'x');
+is $reg->(), 'pending|pending|pending', 'a code was made';
+put("$conf/registration/statement", "easynas-registration 1\nnas $id\nstate registered\nissued 2027-01-01T00:00:00Z\n");
+is $reg->(), 'registered|registered|registered', 'the portal said so';
+put("$conf/registration/statement", "easynas-registration 1\nnas $id\nstate ended\nissued 2027-01-01T00:00:00Z\n");
+unlink "$conf/registration/pending";
+is $reg->(), 'open|open|open', 'ended: it can be again';
+is { easynas::easynas_info() }->{registration}, 'open', '...as About gets it';
 *easynas::easynas_info     = sub { %info };
 *easynas::update_progress  = sub { { state => '' } };
 *easynas::get_update_count = sub { $updates };
@@ -125,7 +143,14 @@ $t->element_exists("#account a[href=\"$_\"]", "the account's menu: $_") for qw(/
 $t->element_exists("#account a[data-target=\"#$_\"]")->element_exists(".modal#$_", "...and the $_ box") for qw(about restart shutdown);
 $t->element_exists_not('#nas-id', 'About: no line for an ID that is not there');
 $info{nas_id} = $id;
-$t->get_ok('/')->text_is('#about #nas-id samp' => $id, 'About shows the NAS ID');
+$t->get_ok('/')->text_is('#about #nas-id samp' => $id, 'About shows the NAS ID')
+  ->element_exists_not('#registration', '...no Register button where it can not be registered')->element_exists_not('script[src*=easynas-register]');
+$info{registration} = 'open';
+$t->get_ok('/')->element_exists('#about #registration .reg-open:not([hidden]) button')->element_exists('.reg-done[hidden]', '...it can: the button, no checkmark')
+  ->element_exists('.reg-code[hidden] a:not([href])')->element_exists('script[src*=easynas-register]');
+ok +(length $t->tx->res->dom->at('#registration')->attr("data-$_")), "...its words: $_" for qw(unreachable often failed expired);
+$info{registration} = 'registered';
+$t->get_ok('/')->text_like('.reg-done:not([hidden])' => qr/Registered/)->element_exists('.reg-open[hidden]', 'registered: the checkmark, no button');
 
 # ---- the styles and scripts are all there, and marked so an update is seen
 my $dom = $t->tx->res->dom;

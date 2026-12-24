@@ -27,6 +27,16 @@ $TEXT{'edit'} = "Edit";
 $TEXT{'delete'} = "Delete";
 $TEXT{'about'} = "About";
 $TEXT{'nas_id'} = "NAS ID";
+$TEXT{'reg_registered'} = "Registered";
+$TEXT{'reg_register'} = "Register this NAS";
+$TEXT{'reg_about'} = "It is free, with an account at my.easynas.org. The NAS sends its ID there, then asks once a week whether it is still registered. Everything works the same without it.";
+$TEXT{'reg_same_code'} = "Open the portal and sign in. It has to show this same code:";
+$TEXT{'reg_go'} = "Open my.easynas.org";
+$TEXT{'reg_waiting'} = "The code is good for 15 minutes. Leave this open: it shows when you are done.";
+$TEXT{'reg_expired'} = "Nobody confirmed the code in time. Try again.";
+$TEXT{'reg_unreachable'} = "The portal does not answer. Check that the NAS can reach the internet, then try again.";
+$TEXT{'reg_often'} = "That was too often. Wait an hour, then try again.";
+$TEXT{'reg_failed'} = "That did not work. The log says why (Settings, Logs).";
 $TEXT{'theme_dark'} = "Night mode";
 $TEXT{'theme_light'} = "Day mode";
 # The menu at the bottom of every page, the tabs of its pages (a page without

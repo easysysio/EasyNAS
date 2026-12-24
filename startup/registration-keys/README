@@ -1,0 +1,7 @@
+The public keys (Ed25519, *.pem) that a registration from my.easynas.org has to
+be signed with; any one of them will do. While there is none, About has no
+Register button. See docs/registration-design.md.
+
+On the portal's server:
+  openssl pkey -in /etc/easynas-portal/signing.pem -pubout
+Only what that prints belongs here, never the private key.

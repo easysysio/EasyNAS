@@ -74,6 +74,11 @@ my $root="/easynas/startup/easynas-root";
 `$root zypper addon-list`;
 `$root zypper update-list`;
 
+####### Registration #######
+# Whether this NAS is still registered: once a week, only if it is (or a code
+# was confirmed since). docs/registration-design.md
+`$root register refresh`;
+
 ####### Core (firmware) image update #######
 # Fetch the channel's per-arch core-image manifest (version/date/file/sha256)
 # into addons/easynas.core, for the core-update page to come (docs/core-update-design.md).

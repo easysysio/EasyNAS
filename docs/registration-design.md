@@ -10,7 +10,8 @@ Internal notes; not on the website.
 |---|---|
 | The NAS ID | in 2.4.0 |
 | The switch for the statistics, and what the website says about them | in 2.4.0 |
-| The portal, and registering a NAS | planned |
+| The portal (EasyNAS-portal) | first version written, not online yet |
+| Registering a NAS, in *About* | written; hidden until the portal's public key is in |
 | Subscriptions | later |
 
 ## What it is, and is not
@@ -90,16 +91,18 @@ issued 2027-03-01T10:15:00Z
   Lines the NAS does not know are left alone, so older versions keep working.
 - The NAS takes a statement only if it is newer (`issued`) than the one it has.
 
-EasyNAS has the public key built in, and a second one whose private half is kept
-offline, for the day the first has to be replaced. Checking takes `openssl
+EasyNAS has the public key built in, and is to have a second one whose private
+half is kept offline, for the day the first has to be replaced. Checking takes `openssl
 pkeyutl -verify -rawin`; the package already needs openssl.
 
 ## On the NAS
 
 | What | Where |
 |---|---|
-| Statement and signature | `/etc/easynas/registration`, `registration.sig`: root's, 0644 |
-| The secret | `/etc/easynas/registration.secret`: root's, 0600 |
+| All of it | `/etc/easynas/registration/`, a directory of root's: the web interface can show the checkmark, not make one |
+| Statement | `statement`, 0644 |
+| The secret | `secret`, 0600; `pending` while its code is not confirmed |
+| The portal's public keys | `/easynas/startup/registration-keys/*.pem`, in the package. **While there is none, *About* has no Register button** |
 | Asking for a code, fetching and checking a statement | `easynas-root register`; the secret is never on a command line or in a log |
 | Asking again | with `check_update.pl`, once every 7 days |
 | Checkmark | *About* reads the statement; root checked the signature when saving it |
@@ -164,6 +167,9 @@ these.
 
 1. The NAS ID (done).
 2. The website says what is sent; a switch to turn it off (done).
-3. The portal: accounts, my NASes, the two calls, signing.
-4. The NAS: `easynas-root register`, *About*, the weekly check.
-5. Subscriptions, first in the payment provider's test mode.
+3. The portal: accounts, my NASes, the two calls, signing (first version done).
+4. The NAS: `easynas-root register`, *About*, the weekly check (done).
+5. The portal goes online: its server, the signing key (and a second one, kept
+   offline), the public halves of both into `startup/registration-keys`, the
+   privacy policy, and a page about it in the guide.
+6. Subscriptions, first in the payment provider's test mode.

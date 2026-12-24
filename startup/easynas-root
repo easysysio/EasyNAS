@@ -195,6 +195,18 @@
 #       of EasyNAS's (not a guest share, no group of its own) is for the NAS's
 #       users only (valid users = @users).
 #
+#   easynas-root register start
+#   easynas-root register check
+#   easynas-root register refresh
+#       Registering this NAS with the portal (my.easynas.org;
+#       docs/registration-design.md). start prints a code for the user to
+#       confirm there, and for how many seconds it is good. check asks how it
+#       went, and prints none, waiting, expired, registered or ended; what the
+#       portal says counts only with its signature. refresh is check without a
+#       word, when it is time to ask again (check_update.pl).
+#       Exit status: 3 the portal gave no answer, 4 asked too often, 5 a
+#       wrong signature.
+#
 #   easynas-root query <what> ...
 #       Read-only: btrfs-show [<name|uuid|device>], btrfs-df, btrfs-usage,
 #       subvolumes, device-stats, status <balance|scrub|replace>, smart-scan,
@@ -599,6 +611,7 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
            'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
            download => '/easynas/startup/download-helper.sh',
+           curl => '/usr/bin/curl', openssl => '/usr/bin/openssl',
            getfacl => '/usr/bin/getfacl', setfacl => '/usr/bin/setfacl', find => '/usr/bin/find');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
@@ -3054,6 +3067,138 @@ my %ACTIONS = map { $_ => 1 } qw(start stop restart restart-later reload enable 
 # are files-helper.pl's to check: a file name can hold one.)
 refuse("a line break in an argument") if @ARGV && $ARGV[0] ne 'files' && grep { /[\r\n]/ } @ARGV;
 
+########## registration ##########
+# docs/registration-design.md. In a directory of root's, so that the web
+# interface can show the checkmark but not make one.
+my $PORTAL    = 'https://my.easynas.org';
+my $REG_DIR   = "$PREFIX/etc/easynas/registration";
+my $REG_KEYS  = $ENV{EASYNAS_REG_KEYS} // '/easynas/startup/registration-keys';
+my $REG_AGAIN = 7 * 86400;
+
+# A file only root can read (the secrets the portal knows this NAS by).
+sub write_secret {
+  my ($file, $text) = @_;
+  my $tmp = "$file.$$";
+  unlink $tmp;
+  my $fh;
+  my $ok = sysopen($fh, $tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600) && (print $fh $text) && close($fh) && rename($tmp, $file);
+  return if $ok;
+  my $e = $!;
+  unlink $tmp;
+  print STDERR "easynas-root: $file: $e\n";
+  exit 1;
+}
+sub reg_secret { my ($s) = lines_of("$REG_DIR/$_[0]"); return ($s // '') =~ /^([0-9a-f]{64})$/ ? $1 : undef }
+
+# Asks the portal: (HTTP status, its answer). What is sent goes in on standard
+# input: the arguments of a program are there for everyone to see.
+sub portal_ask {
+  my ($call, %send) = @_;
+  require IPC::Open2;
+  require JSON::PP;
+  local $SIG{PIPE} = 'IGNORE';
+  my ($out, $in);
+  my @curl = (bin('curl'), '-s', '--proto', '=https', '--connect-timeout', 5, '--max-time', 15, '--max-filesize', 65536,
+              '-w', '\n%{http_code}', '-d', '@-', "$PORTAL/api/1/$call");
+  my $pid = eval { IPC::Open2::open2($out, $in, @curl) } or do { print STDERR "easynas-root: curl: $@"; exit 3 };
+  print $in join('&', map { "$_=$send{$_}" } sort keys %send);         # (hex digits and dashes)
+  close $in;
+  my ($body, $status) = slurp_fh($out) =~ /\A(.*)\n(\d{3})\z/s;
+  close $out;
+  waitpid($pid, 0);
+  my $j = eval { JSON::PP->new->utf8->decode($body // '') };
+  if (($status // '') eq '429') { print STDERR "easynas-root: the portal was asked too often\n"; exit 4 }
+  if (ref $j ne 'HASH' || !$status) { print STDERR "easynas-root: no answer from $PORTAL\n"; exit 3 }
+  return ($status, $j);
+}
+
+# Whether one of our keys signed exactly this text.
+sub signed_by_us {
+  my ($text, $sig) = @_;
+  return 0 unless length($sig) == 64;
+  require File::Temp;
+  my $d = File::Temp::tempdir(DIR => "$PREFIX/run", CLEANUP => 1);
+  for (['text', $text], ['sig', $sig]) {
+    open(my $fh, '>:raw', "$d/$_->[0]") or return 0;
+    print $fh $_->[1];
+    close $fh or return 0;
+  }
+  for my $key (sort glob("$REG_KEYS/*.pem")) {
+    my (undef, $rc) = capture_all(bin('openssl'), 'pkeyutl', '-verify', '-rawin', '-pubin', '-inkey', $key, '-sigfile', "$d/sig", '-in', "$d/text");
+    return 1 if $rc == 0;
+  }
+  return 0;
+}
+
+# A statement in parts, if it is one about this NAS.
+sub reg_statement {
+  my ($text, $nas) = @_;
+  return undef unless defined $text && length($text) < 8192 && $text =~ /\Aeasynas-registration 1\n(?:[\x20-\x7e]+\n)+\z/;
+  my %s;
+  for (split /\n/, $text) { my ($k, $v) = split / /, $_, 2; $s{$k} //= $v // '' }
+  return undef unless ($s{nas} // '') eq $nas && ($s{state} // '') =~ /^(?:registered|ended)$/
+    && ($s{issued} // '') =~ /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+  return \%s;
+}
+
+sub register_cmd {
+  my ($op) = @_;
+  refuse("usage: register start|check|refresh") unless @_ == 1 && defined $op && $op =~ /^(?:start|check|refresh)$/;
+  my ($id) = lines_of("$PREFIX/etc/easynas/nas.id");
+  my ($nas) = ($id // '') =~ /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+  my $can = defined $nas && @{[glob("$REG_KEYS/*.pem")]};
+  if ($op eq 'refresh') {
+    exit 0 unless $can && (reg_secret('pending') || (reg_secret('secret') && time - ((stat "$REG_DIR/statement")[9] // 0) >= $REG_AGAIN));
+    open(STDOUT, '>', '/dev/null');
+    open(STDERR, '>', '/dev/null');
+  }
+  refuse("this NAS cannot be registered: it has no ID, or no key of the portal's") unless $can;
+  refuse("$REG_DIR is not root's") unless root_dir($REG_DIR, 1);
+  # one at a time
+  my $lock;
+  flock($lock, LOCK_EX) if open($lock, '>>', "$PREFIX/run/easynas-register.lock");
+
+  if ($op eq 'start') {
+    my ($status, $j) = portal_ask('pair', nas => $nas);
+    my ($code, $secret, $secs) = map { ref $_ ? '' : $_ // '' } @$j{qw(code secret seconds)};
+    unless ($status eq '200' && $code =~ /^[0-9A-Z]{4}-[0-9A-Z]{4}$/ && $secret =~ /^[0-9a-f]{64}$/ && $secs =~ /^[1-9][0-9]{0,4}$/) {
+      print STDERR "easynas-root: not an answer of the portal's\n";
+      exit 3;
+    }
+    # Apart from the secret in use: that one is good until the user confirmed.
+    write_secret("$REG_DIR/pending", "$secret\n");
+    print "$code $secs $PORTAL/add?code=$code\n";
+    exit 0;
+  }
+
+  my $which = reg_secret('pending') ? 'pending' : 'secret';
+  my $secret = reg_secret($which) // do { print "none\n"; exit 0 };
+  my ($status, $j) = portal_ask('registration', nas => $nas, secret => $secret);
+  my $state = ref $j->{state} ? '' : $j->{state} // '';
+  if ($state eq 'unknown') {      # a code nobody confirmed in time; else: only a signed word counts
+    unlink "$REG_DIR/pending" if $which eq 'pending';
+    print $which eq 'pending' ? "expired\n" : "none\n";
+    exit 0;
+  }
+  if ($state eq 'waiting') { print "waiting\n"; exit 0 }
+  require MIME::Base64;
+  my $text = ref $j->{statement} ? undef : $j->{statement};
+  my $said = $status eq '200' ? reg_statement($text, $nas) : undef;
+  unless ($said) { print STDERR "easynas-root: not an answer of the portal's\n"; exit 3 }
+  unless (signed_by_us($text, MIME::Base64::decode_base64(ref $j->{signature} ? '' : $j->{signature} // ''))) {
+    print STDERR "easynas-root: the portal's answer has a wrong signature\n";
+    exit 5;
+  }
+  # An older one says nothing about today.
+  my $had = reg_statement(join('', lines_of("$REG_DIR/statement")), $nas);
+  if ($had && $said->{issued} lt $had->{issued}) { print STDERR "easynas-root: the portal's answer is an old one\n"; exit 5 }
+  replace_file("$REG_DIR/statement", $text);
+  if ($said->{state} eq 'ended') { unlink "$REG_DIR/$which" }
+  elsif ($which eq 'pending')    { rename("$REG_DIR/pending", "$REG_DIR/secret") }
+  print "$said->{state}\n";
+  exit 0;
+}
+
 my $cmd = shift(@ARGV) // '';
 if ($cmd eq 'service') {
   refuse("usage: service <action> <unit>") unless @ARGV == 2;
@@ -3097,5 +3242,6 @@ if ($cmd eq 'power')        { my @a = splice(@ARGV, 0, 1); power_cmd(@a) }
 if ($cmd eq 'reset')        { my @a = splice(@ARGV, 0, 1); reset_cmd(@a) }
 if ($cmd eq 'directory')    { directory_cmd(splice(@ARGV)) }
 if ($cmd eq 'samba')        { samba_cmd(splice(@ARGV)) }
+if ($cmd eq 'register')     { register_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|wifi|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|wifi|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory|samba|register ...");
