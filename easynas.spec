@@ -922,7 +922,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        20
+Release:        21
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1379,7 +1379,7 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        4
+Release:        5
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1424,7 +1424,7 @@ fi
 # startup/cloudbackup-helper.sh (in the core, which sudoers names).
 %package        stg-cloudbackup
 Version:        %{version}
-Release:        6
+Release:        7
 Summary:        Cloud Backup addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

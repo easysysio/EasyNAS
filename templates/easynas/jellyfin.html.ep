@@ -25,10 +25,7 @@
 % if ($busy) {
     <div class="alert alert-info" id="jellyfin-busy"><i class="fa fa-spinner fa-spin"></i>
      <%= $TEXT->{$jelly->{state} eq 'moving' ? 'jellyfin_moving' : 'jellyfin_downloading'} %></div>
-    <script>
-    // Asked for again, not reloaded: a reload would repeat a POST.
-    setTimeout(function () { location.replace(location.pathname); }, 5000);
-    </script>
+    <div data-refresh="5" hidden></div>
 % } elsif ($jelly->{state} eq 'failed') {
     <div class="alert alert-danger" id="jellyfin-failed"><i class="fa fa-exclamation-triangle"></i>
      <%= $TEXT->{'jellyfin_job_failed'} %> /var/log/easynas/jellyfin.log</div>

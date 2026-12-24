@@ -67,10 +67,7 @@
 % if ($view eq 'main') {
     <p class="text-muted"><%= $T->('about_cloudbackup_long') %></p>
 %  if ($busy) {
-    <script>
-    // Asked for again, not reloaded: a reload would repeat a POST.
-    setTimeout(function () { location.replace(location.pathname); }, 10000);
-    </script>
+    <div data-refresh="10" hidden></div>
 %  }
 %# ===== A sign-in waiting for the address the browser ended at =====
 %  if ($auth && $auth->{state} eq 'waiting') {

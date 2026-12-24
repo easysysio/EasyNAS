@@ -95,7 +95,7 @@ $RC = 0;
 # ---- while it is downloaded
 $STATUS = "volume=pool/apps\nversion=\nmedia=pool/films\nstate=downloading\n";
 $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/being downloaded/)->element_exists_not('form', 'nothing to change meanwhile')
-  ->content_like(qr/location\.replace\(location\.pathname\)/, 'the page looks again by itself');
+  ->element_exists('[data-refresh="5"]', 'the page looks again by itself');
 $STATUS =~ s/downloading/moving/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/moving/);
 $STATUS =~ s/moving/failed/;

@@ -86,7 +86,7 @@ put_file("$state/bad1", "failed\n");
 $t->get_ok('/lxc')->content_like(qr{<td>new1</td>\s*<td><i class="fa fa-spinner})
   ->content_like(qr{<td>bad1</td>\s*<td class="text-danger">})
   ->element_exists('a[data-post][href="?action=delete&name=bad1"]', 'a failed one can be dismissed')
-  ->content_like(qr/location\.replace/, 'reloads while one is being created');
+  ->element_exists('[data-refresh="5"]', 'looks again while one is being created');
 unlink "$state/new1", "$state/bad1";
 
 # ---- the Create form: this machine's default images only

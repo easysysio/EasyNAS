@@ -195,7 +195,9 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   $t->get_ok('/filesystem')->text_like('td .label-info' => qr/Removing a disk 75%/, 'the list says so')
     ->element_exists('a[href="?action=progress&fs=data"]')->element_exists('a[data-post][href="?action=stopop&fs=data"]', '...and can stop it')
     ->element_exists_not('a[href*="action=unmount"]', '...no unmounting');
+  is $t->tx->res->dom->at('[data-refresh]')->attr('data-refresh'), 10, '...and it looks again';
   $t->get_ok('/filesystem?action=progress&fs=data')->text_like('.progress-bar' => qr/75%/, 'its progress')
+    ->element_exists('[data-refresh="5"][data-refresh-to="?action=progress&fs=data"]', '...followed')
     ->text_like('#remove-help' => qr/Don't unplug the disk/)->element_exists_not('a[href*="pauseop"]', 'it has no pause');
   $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(302, 'the settings are locked');
   @easynas::DID = ();

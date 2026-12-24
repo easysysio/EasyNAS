@@ -117,9 +117,6 @@
 
 
 % if (keys %$fs_ops) {
-<script>
-// A balance/scrub/replace is running: refresh so the progress indicator
-// and the settings lock track reality without manual reloads.
-setTimeout(function(){ location.replace(location.pathname + location.search); }, 10000);
-</script>
+%# Something is running: its progress, and the lock on the settings.
+<div data-refresh="10" hidden></div>
 % }

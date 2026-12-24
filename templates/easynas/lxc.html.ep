@@ -81,8 +81,6 @@
  </div>
 </div>
 % if ($busy) {
-<script>
-// A container is being created: look again every few seconds until it is done.
-setTimeout(function () { location.replace(location.pathname); }, 5000);
-</script>
+%# A container is being created: look again until it is done.
+<div data-refresh="5" hidden></div>
 % }

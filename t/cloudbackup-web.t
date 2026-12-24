@@ -164,7 +164,7 @@ all_like($t, '#cloud-job-job1 td:nth-child(3)', qr/Every Wednesday at 04:00.*kep
 all_like($t, '#cloud-job-job1 .cloud-last', qr{1\.500 GiB / 1\.500 GiB\s*$}, 'how much it sent');
 all_like($t, '#cloud-job-job2 .cloud-last', qr/2%, 1 MiB\/s, ETA 16m/, 'how far a running one is');
 all_like($t, '#cloud-job-job3 .cloud-last', qr/Restore into pool\/music-restored-20261215-2000:\s*Done/, 'and a restore');
-like $t->tx->res->body, qr/location\.replace/, 'something runs: the page looks again';
+$t->element_exists('[data-refresh="10"]', 'something runs: the page looks again');
 unlike $t->tx->res->dom->at('#cloud-job-job2 td:nth-child(5)')->all_text, qr/\d/, 'one run when asked has no next time';
 like $t->tx->res->dom->at('#cloud-job-job3 td:nth-child(5)')->all_text, qr/\d{4}-\d\d-\d\d 02:00/, 'a daily one, the next at 02:00';
 

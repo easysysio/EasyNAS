@@ -100,4 +100,17 @@ is "@unknown", '', '...and its controller knows both actions';
 open(my $h, '<', "$root/templates/easynas/service_head.html.ep") or die $!;
 like do { local $/; <$h> }, qr/<a data-post id="service-switch"/, '...sent by POST';
 
+# A page that looks again by itself says so with data-refresh: the layout's
+# script waits when the admin has clicked on, or that click would be cancelled.
+# (Add-ons asks once, when an update has ended.)
+my @timers;
+for my $file (glob "$root/templates/easynas/*.ep") {
+  open(my $t, '<', $file) or die "$file: $!";
+  my $s = do { local $/; <$t> };
+  push @timers, $file =~ s{.*/}{}r if $s =~ /setTimeout\([^\n]*location\.re(?:place|load)\(/ && $file !~ m{/addons\.html\.ep$};
+}
+is "@timers", '', 'no page reloads itself on its own timer';
+like $layout, qr/querySelector\('\[data-refresh\]'\)/, '...the layout does it';
+like $layout, qr/addEventListener\('beforeunload', leaving\)/, '...but not once the admin is leaving';
+
 done_testing;
