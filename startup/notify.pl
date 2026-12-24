@@ -354,10 +354,18 @@ sub watch {
   }
 
   # Updates to install.
-  my $n = () = read_file($UPDATES) =~ /<update /g;
+  my $list = read_file($UPDATES);
+  my $n = () = $list =~ /<update /g;
   $new{updates} = $n;
+  my $news = 0;   # a package, or a version of it, not seen the last time
+  for ($list =~ /<update ([^>]*)>/g) {
+    my ($p) = /\bname="([A-Za-z0-9_.-]+)"/ or next;
+    my ($v) = /\bedition="([^"]*)"/;
+    $new{"update.$p"} = $v // '';
+    $news = 1 if ($old->{"update.$p"} // "\0") ne ($v // '');
+  }
   push @post, ['message', 'updates', 'Updates are available', "$n update(s) for EasyNAS and its add-ons. Install them on the Add-ons page."]
-    if !$first && $n && $n != ($old->{updates} // 0);
+    if !$first && $news;
 
   # The state first: a notice is not posted twice if this stops half-way.
   write_atomic($STATE, join('', map { "$_=$new{$_}\n" } sort keys %new), 0600) or die "notify: cannot write $STATE: $!\n";

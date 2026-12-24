@@ -77,7 +77,7 @@ note (nothing old is posted as new). What it watches now:
 | nearly full                             | `findmnt` size and free space           | alert at 90%, again only after it was below 85% |
 | a disk wearing or failing               | `/run/easynas-smart/<disk>`             | alert when it gets worse |
 | a cloud backup ended                    | `/var/lib/easynas/cloudbackup/<job>.status` | message, or alert if it failed |
-| updates to install                      | `/etc/easynas/addons/easynas.updates`   | message when the number changes |
+| updates to install                      | `/etc/easynas/addons/easynas.updates`   | message when a package, or a new version of one, was not there the last time |
 | a download finished or failed           | Download Station's aria2, on 127.0.0.1:6800 (with `/etc/easynas/download.secret`) | message, or alert if it failed |
 
 A new check goes in `watch` in `notify.pl`, with its test in `t/notify.t`.
