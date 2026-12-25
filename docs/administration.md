@@ -104,6 +104,29 @@ Good to know:
 - The password is kept where only the system's root account can read it. **Forget
   this network** and a factory reset delete it.
 
+## Registering your NAS
+
+From EasyNAS 2.4, you can register your NAS at
+[my.easynas.org](https://my.easynas.org). It is free, and one account can have
+several NASes. Everything works the same on a NAS that isn't registered.
+
+1. Open **About** and click **Register this NAS**. A short code appears.
+2. Click **Open my.easynas.org**, then sign in or create an account.
+3. Check that the portal shows the **same code** as your NAS, give the NAS a
+   name and click **Add this NAS**. Never confirm a code that your own NAS
+   doesn't show.
+4. Go back to **About**. After a few seconds it says **Registered**, with a green
+   checkmark.
+
+The code is good for 15 minutes. After that, click the button again for a new
+one.
+
+The NAS sends its ID to the portal, and asks once a week whether it is still
+registered. It needs internet access for that, but keeps the checkmark while the
+portal can't be reached. To end the registration, remove the NAS in the portal:
+the checkmark goes within a week. Updates and a factory reset keep the
+registration.
+
 ## Alerts and messages
 
 The bell at the top of every page lists the alerts and messages for the

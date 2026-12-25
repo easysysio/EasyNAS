@@ -12,7 +12,7 @@ use File::Path qw(make_path);
 use FindBin;
 use Digest::SHA qw(sha512);
 use JSON::PP qw(encode_json);
-use MIME::Base64 qw(encode_base64);
+use MIME::Base64 qw(encode_base64 decode_base64);
 
 my $helper = "$FindBin::Bin/../startup/easynas-root";
 my $d = tempdir(CLEANUP => 1);
@@ -156,6 +156,15 @@ like slurp("$reg/statement"), qr/^state ended$/m, '...the checkmark goes';
 ok !-e "$reg/secret", '...and it is not asked about again';
 $is->('refresh', 0, '', 'a week later');
 ok !-e "$d/args", '...silence';
+
+# ---- the keys EasyNAS comes with: Ed25519 public keys and nothing else, above
+# all not a private one
+for my $f (grep { !m{/README$} } glob "$FindBin::Bin/../startup/registration-keys/{*,.[!.]*}") {
+  my ($name) = $f =~ m{([^/]+)$};
+  my ($b64) = slurp($f) =~ m{\A-----BEGIN PUBLIC KEY-----\n([A-Za-z0-9+/=]+)\n-----END PUBLIC KEY-----\n\z};
+  my $der = decode_base64($b64 // '');
+  ok $name =~ /\.pem$/ && length $der == 44 && index($der, pack('H*', '302a300506032b6570032100')) == 0, "$name: a public Ed25519 key";
+}
 
 # ---- the directory has to be root's
 system('rm', '-r', $reg) if $reg =~ /^\Q$d\E/;
