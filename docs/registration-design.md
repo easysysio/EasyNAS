@@ -169,7 +169,7 @@ these.
 2. The website says what is sent; a switch to turn it off (done).
 3. The portal: accounts, my NASes, the two calls, signing (first version done).
 4. The NAS: `easynas-root register`, *About*, the weekly check (done).
-5. The portal goes online: its server, the signing key (and a second one, kept
-   offline), the public halves of both into `startup/registration-keys`, the
-   privacy policy, and a page about it in the guide.
+5. The portal goes online: its server, the signing key with its public half in
+   `startup/registration-keys`, and a section in the guide (done). Still to do:
+   a second key, kept offline, and the privacy policy.
 6. Subscriptions, first in the payment provider's test mode.
