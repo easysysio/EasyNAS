@@ -121,8 +121,10 @@ several NASes. Everything works the same on a NAS that isn't registered.
 The code is good for 15 minutes. After that, click the button again for a new
 one.
 
-The NAS sends its ID to the portal, and asks once a week whether it is still
-registered. It needs internet access for that, but keeps the checkmark while the
+The NAS sends its ID, its EasyNAS version and its processor type (such as
+`x86_64`) to the portal, which shows them to you under **My NASes**. It does so
+when you register, after an update, and once a week, when it also asks whether it
+is still registered. This doesn't depend on the [statistics](#statistics) setting. It needs internet access for that, but keeps the checkmark while the
 portal can't be reached. To end the registration, remove the NAS in the portal:
 the checkmark goes within a week. Updates and a factory reset keep the
 registration.

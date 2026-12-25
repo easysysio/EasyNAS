@@ -104,7 +104,7 @@ pkeyutl -verify -rawin`; the package already needs openssl.
 | The secret | `secret`, 0600; `pending` while its code is not confirmed |
 | The portal's public keys | `/easynas/startup/registration-keys/*.pem`, in the package. **While there is none, *About* has no Register button** |
 | Asking for a code, fetching and checking a statement | `easynas-root register`; the secret is never on a command line or in a log |
-| Asking again | with `check_update.pl`, once every 7 days |
+| Asking again | with `check_update.pl`, once every 7 days, and when the version is not the one in `told` (what the portal heard last) |
 | Checkmark | *About* reads the statement; root checked the signature when saving it |
 
 - **No answer changes nothing.** The checkmark goes only after a signed `ended`.
@@ -120,10 +120,10 @@ password, my NASes (add, rename, remove), my account (email, password, delete it
 | Call from a NAS (https, POST) | Sends | Gets |
 |---|---|---|
 | `/api/1/pair` | NAS ID | code, secret |
-| `/api/1/registration` | NAS ID, secret | "not yet", or the statement |
+| `/api/1/registration` | NAS ID, secret, architecture, version | "not yet", or the statement |
 
 Tables: **accounts** (email, password hash, confirmed, created), **nases**
-(account, NAS ID, name, secret's hash, added, removed), **codes** (hash, NAS,
+(account, NAS ID, name, secret's hash, added, removed, architecture, version), **codes** (hash, NAS,
 until) and **mail tokens**. Subscriptions add **products** and **subscriptions**
 (account, product, until, the payment provider's number for it) without changing
 these.

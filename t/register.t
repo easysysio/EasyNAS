@@ -22,6 +22,8 @@ make_path("$d/root/etc/easynas", "$d/root/run", "$d/bin", "$d/keys");
 @ENV{qw(EASYNAS_ROOT_PREFIX EASYNAS_BIN_DIR EASYNAS_REG_KEYS)} = ("$d/root", "$d/bin", "$d/keys");
 my $reg = "$d/root/etc/easynas/registration";
 my $NAS = '0f8fad5b-d9cb-469f-a165-70867728950e';
+chomp(my $arch = `uname -m`);
+put("$d/root/etc/ImageVersion", "EasyNAS-2.4.0-380\n");
 
 # ---- signing: with the real openssl, else a stand-in that knows a "key" by its text
 my ($openssl) = grep { -x && `$_ genpkey -algorithm ed25519 2>/dev/null` =~ /PRIVATE KEY/ } qw(/usr/bin/openssl);
@@ -100,7 +102,7 @@ is slurp("$reg/pending"), "$s1\n", '...the code from before still counts';
 # ---- waiting for the user
 portal(200, { state => 'waiting' });
 $is->('check', 0, "waiting\n", 'not confirmed yet');
-is slurp("$d/sent"), "nas=$NAS&secret=$s1\n", 'asked with the secret';
+is slurp("$d/sent"), "arch=$arch&nas=$NAS&secret=$s1&version=2.4.0-380\n", 'asked with the secret; what it runs on is told';
 unlike slurp("$d/args"), qr/$s1/, '...which is not among the arguments';
 
 # ---- the answer has to be signed, about this NAS, and well formed
@@ -132,6 +134,20 @@ $weekly->('a week later: asked, without a word');
 is slurp("$reg/statement"), $more, '...the second key is as good, and a line it does not know does no harm';
 $is->('refresh', 0, '', 'asked just now');
 ok !-e "$d/args", '...so not again';
+
+# ---- after an update the portal hears the new version, once
+put("$d/root/etc/ImageVersion", "EasyNAS-2.4.1-9\n");
+put("$d/answer", "\n000");
+$is->('refresh', 3, '', 'updated, but the portal is down');
+says($more, 'second');
+$is->('refresh', 0, '', '...so it is told next time');
+like slurp("$d/sent"), qr/&version=2\.4\.1-9$/, '...the new version';
+$is->('refresh', 0, '', '...and then');
+ok !-e "$d/args", '...not again';
+put("$d/root/etc/ImageVersion", "EasyNAS-2.4&nas=x\n");
+$is->('check', 0, "registered\n", 'a version that is none');
+like slurp("$d/sent"), qr/&version=$/, '...is not sent';
+
 says(statement('ended', '2027-01-07T10:00:00Z'), 'ours');
 $is->('check', 5, '', 'an older statement says nothing about today');
 put("$d/answer", "\n000");
@@ -153,7 +169,7 @@ ok !-e "$reg/pending" && -e "$reg/secret", '...forgotten, the one in use is not'
 says(statement('ended', '2027-02-01T10:00:00Z'), 'ours');
 $weekly->('removed there');
 like slurp("$reg/statement"), qr/^state ended$/m, '...the checkmark goes';
-ok !-e "$reg/secret", '...and it is not asked about again';
+ok !-e "$reg/secret" && !-e "$reg/told", '...and it is not asked about again';
 $is->('refresh', 0, '', 'a week later');
 ok !-e "$d/args", '...silence';
 

@@ -3088,6 +3088,13 @@ sub write_secret {
   print STDERR "easynas-root: $file: $e\n";
   exit 1;
 }
+# What this NAS runs on, and which EasyNAS: "x86_64 2.4.0-380".
+sub reg_about {
+  my ($version) = (lines_of("$PREFIX/etc/ImageVersion"))[0] // '';
+  ($version) = $version =~ /^EasyNAS-([0-9][0-9A-Za-z.-]{0,31})$/;
+  my ($arch) = (POSIX::uname())[4] =~ /^([0-9a-z_]{1,16})$/;
+  return (arch => $arch // '', version => $version // '');
+}
 sub reg_secret { my ($s) = lines_of("$REG_DIR/$_[0]"); return ($s // '') =~ /^([0-9a-f]{64})$/ ? $1 : undef }
 
 # Asks the portal: (HTTP status, its answer). What is sent goes in on standard
@@ -3101,7 +3108,7 @@ sub portal_ask {
   my @curl = (bin('curl'), '-s', '--proto', '=https', '--connect-timeout', 5, '--max-time', 15, '--max-filesize', 65536,
               '-w', '\n%{http_code}', '-d', '@-', "$PORTAL/api/1/$call");
   my $pid = eval { IPC::Open2::open2($out, $in, @curl) } or do { print STDERR "easynas-root: curl: $@"; exit 3 };
-  print $in join('&', map { "$_=$send{$_}" } sort keys %send);         # (hex digits and dashes)
+  print $in join('&', map { "$_=$send{$_}" } sort keys %send);         # (nothing that needs escaping)
   close $in;
   my ($body, $status) = slurp_fh($out) =~ /\A(.*)\n(\d{3})\z/s;
   close $out;
@@ -3147,8 +3154,11 @@ sub register_cmd {
   my ($id) = lines_of("$PREFIX/etc/easynas/nas.id");
   my ($nas) = ($id // '') =~ /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
   my $can = defined $nas && @{[glob("$REG_KEYS/*.pem")]};
-  if ($op eq 'refresh') {
-    exit 0 unless $can && (reg_secret('pending') || (reg_secret('secret') && time - ((stat "$REG_DIR/statement")[9] // 0) >= $REG_AGAIN));
+  my %about = reg_about();
+  my $about = "$about{arch} $about{version}\n";
+  if ($op eq 'refresh') {         # (and after an update: the portal shows the version)
+    exit 0 unless $can && (reg_secret('pending') || (reg_secret('secret')
+      && (time - ((stat "$REG_DIR/statement")[9] // 0) >= $REG_AGAIN || join('', lines_of("$REG_DIR/told")) ne $about)));
     open(STDOUT, '>', '/dev/null');
     open(STDERR, '>', '/dev/null');
   }
@@ -3173,7 +3183,7 @@ sub register_cmd {
 
   my $which = reg_secret('pending') ? 'pending' : 'secret';
   my $secret = reg_secret($which) // do { print "none\n"; exit 0 };
-  my ($status, $j) = portal_ask('registration', nas => $nas, secret => $secret);
+  my ($status, $j) = portal_ask('registration', nas => $nas, secret => $secret, %about);
   my $state = ref $j->{state} ? '' : $j->{state} // '';
   if ($state eq 'unknown') {      # a code nobody confirmed in time; else: only a signed word counts
     unlink "$REG_DIR/pending" if $which eq 'pending';
@@ -3193,8 +3203,11 @@ sub register_cmd {
   my $had = reg_statement(join('', lines_of("$REG_DIR/statement")), $nas);
   if ($had && $said->{issued} lt $had->{issued}) { print STDERR "easynas-root: the portal's answer is an old one\n"; exit 5 }
   replace_file("$REG_DIR/statement", $text);
-  if ($said->{state} eq 'ended') { unlink "$REG_DIR/$which" }
-  elsif ($which eq 'pending')    { rename("$REG_DIR/pending", "$REG_DIR/secret") }
+  if ($said->{state} eq 'ended') { unlink "$REG_DIR/$which", "$REG_DIR/told" }
+  else {
+    rename("$REG_DIR/pending", "$REG_DIR/secret") if $which eq 'pending';
+    replace_file("$REG_DIR/told", $about);
+  }
   print "$said->{state}\n";
   exit 0;
 }
