@@ -10,8 +10,8 @@ Internal notes; not on the website.
 |---|---|
 | The NAS ID | in 2.4.0 |
 | The switch for the statistics, and what the website says about them | in 2.4.0 |
-| The portal (EasyNAS-portal) | first version written, not online yet |
-| Registering a NAS, in *About* | written; hidden until the portal's public key is in |
+| The portal (EasyNAS-portal) | online |
+| Registering a NAS, in *About* | in 2.4.0 |
 | Subscriptions | later |
 
 ## What it is, and is not
@@ -36,8 +36,8 @@ Internal notes; not on the website.
   but cannot change it.
 - It stays through updates and a factory reset. A new installation gets a new
   one, unless the config partition was kept.
-- `check_update.pl` sends it as `serial` with the statistics. Until 2.3 that was
-  the hardware's UUID, so **each NAS counts as a new one after its update**.
+- `check_update.pl` sends it with the statistics. Until 2.3 that was the
+  hardware's UUID, so **each NAS counts as a new one after its update**.
 
 Why not the hardware's UUID: a Raspberry Pi may have none, some boards all have
 the same, it changes with the motherboard, and only root can read it.
@@ -104,7 +104,7 @@ pkeyutl -verify -rawin`; the package already needs openssl.
 | The secret | `secret`, 0600; `pending` while its code is not confirmed |
 | The portal's public keys | `/easynas/startup/registration-keys/*.pem`, in the package. **While there is none, *About* has no Register button** |
 | Asking for a code, fetching and checking a statement | `easynas-root register`; the secret is never on a command line or in a log |
-| Asking again | with `check_update.pl`, once every 7 days, and when the version is not the one in `told` (what the portal heard last) |
+| Asking again | with `check_update.pl`, every 6 hours |
 | Checkmark | *About* reads the statement; root checked the signature when saving it |
 
 - **No answer changes nothing.** The checkmark goes only after a signed `ended`.
@@ -121,9 +121,11 @@ password, my NASes (add, rename, remove), my account (email, password, delete it
 |---|---|---|
 | `/api/1/pair` | NAS ID | code, secret |
 | `/api/1/registration` | NAS ID, secret, architecture, version | "not yet", or the statement |
+| `/api/1/statistics` (every NAS that has them on) | NAS ID, architecture, version | nothing it looks at |
 
 Tables: **accounts** (email, password hash, confirmed, created), **nases**
-(account, NAS ID, name, secret's hash, added, removed, architecture, version), **codes** (hash, NAS,
+(account, NAS ID, name, secret's hash, added, removed,
+architecture, version, last contact), **codes** (hash, NAS,
 until) and **mail tokens**. Subscriptions add **products** and **subscriptions**
 (account, product, until, the payment provider's number for it) without changing
 these.
@@ -138,11 +140,14 @@ these.
 
 ## Privacy
 
-- Each NAS sends its architecture, version, IP address and ID every 6 hours.
-  The privacy policy says so, and *Settings* can turn it off (2.4.0).
-- The statistics and the registrations have the same ID, so together they show
-  the IP addresses and versions of a person. Keep them on separate accounts of
-  the server, delete statistics after 90 days, and never join them.
+- From 2.4.0 each NAS sends the portal its ID, architecture and version every 6
+  hours. The privacy policy says so, and *Settings* can turn it off. No IP
+  address is sent or kept: the ID is enough to count.
+- The portal keeps one row per NAS (first and last contact), deleted after 90
+  silent days, and for each day only how many NASes there were. The
+  administrators' *Statistics* page shows numbers, never an ID.
+- Versions before 2.4.0 go on sending theirs, with the IP address, to
+  `repo.easysys.io/api/stats.pl`; the portal does not see those.
 - **An account is personal data** (an email address). Before the portal opens,
   the privacy policy has to say what it keeps and for how long, and that the user
   can delete the account and everything with it.
@@ -168,7 +173,7 @@ these.
 1. The NAS ID (done).
 2. The website says what is sent; a switch to turn it off (done).
 3. The portal: accounts, my NASes, the two calls, signing (first version done).
-4. The NAS: `easynas-root register`, *About*, the weekly check (done).
+4. The NAS: `easynas-root register`, *About*, asking again (done).
 5. The portal goes online: its server, the signing key with its public half in
    `startup/registration-keys`, and a section in the guide (done). Still to do:
    a second key, kept offline, and the privacy policy.

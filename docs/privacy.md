@@ -10,7 +10,7 @@ Change both copies together. -->
 
 # Privacy policy
 
-*Last updated: 24 December 2026*
+*Last updated: 25 December 2026*
 
 This policy explains what the EasySYS websites learn about you when you visit
 them, what we do with it, and the choices you have. In short: the sites have
@@ -123,20 +123,25 @@ sends us:
   computer it runs on.
 - **The EasyNAS version.**
 - **The processor type,** such as `x86_64` or `aarch64`.
-- **Its internet address (IP address).** To find it out, the NAS asks
-  [ifconfig.io](https://ifconfig.io), a service we don't run, which therefore
-  sees that address too.
+- **Before EasyNAS 2.4, its internet address (IP address).** To find it out, the
+  NAS asks [ifconfig.io](https://ifconfig.io), a service we don't run, which
+  therefore sees that address too. From EasyNAS 2.4, the NAS doesn't ask for its
+  address or send it, and we don't keep it with the statistics.
 
 It never sends your files, the names of files, folders or users, passwords or
 settings.
 
 We use the statistics only to count how many NASes run EasyNAS, which versions
 and on what hardware, so we know what to support. We don't use them to find out
-who you are, and we don't share them. They are deleted after 90 days.
+who you are, and we don't share them. They are deleted after 90
+days: from EasyNAS 2.4, 90 days after your NAS last sent any. We keep how many
+NASes there were on each day, which is only a number.
 
 **To turn them off,** from EasyNAS 2.4: clear **Send statistics to the EasyNAS
 project** in **Settings**. The NAS still checks for updates, which leaves the
-usual [server logs](#server-logs).
+usual [server logs](#server-logs). A NAS that you registered at
+[my.easynas.org](https://my.easynas.org) still sends its ID, version and
+processor type there, until you remove it from your account.
 
 Legal basis: our legitimate interest in knowing which versions and hardware are
 in use (GDPR Article 6(1)(f)).

@@ -71,13 +71,13 @@ my $is = sub { my ($op, $rc, $out, $name) = @_; my @got = register($op); is_deep
 $is->('start', 2, '', 'no ID: refused');
 put("$d/root/etc/easynas/nas.id", "$NAS\n");
 $is->('start', 2, '', 'no key of the portal\'s: refused');
-$is->('refresh', 0, '', '...and the weekly question is silent');
+$is->('refresh', 0, '', '...and the question of every 6 hours is silent');
 ok !-e "$d/args", '...nobody is asked anything';
 rename "$d/ours.pem", "$d/keys/1.pem" or die;
 rename "$d/second.pem", "$d/keys/2.pem" or die;
 $is->($_, 2, '', "refused: $_") for '', 'stop', 'start now';
 $is->('check', 0, "none\n", 'nothing was started');
-$is->('refresh', 0, '', 'not registered: the weekly question is not asked');
+$is->('refresh', 0, '', 'not registered: the portal is not asked');
 ok !-e "$d/args", '...nobody hears of this NAS';
 
 # ---- a code
@@ -124,34 +124,22 @@ is sprintf('%o', (stat "$reg/statement")[2] & 07777), '644', '...for the web int
 is slurp("$reg/secret"), "$s1\n", 'the secret is the one in use now';
 ok !-e "$reg/pending", '...and nothing waits any more';
 
-# ---- once a week
-$is->('refresh', 0, '', 'just asked');
-ok !-e "$d/args", '...so not again';
-my $weekly = sub { my ($name, $rc) = @_; utime time - 8 * 86400, time - 8 * 86400, "$reg/statement"; $is->('refresh', $rc // 0, '', $name) };
+# ---- every 6 hours
+my $again = sub { my ($name, $rc) = @_; $is->('refresh', $rc // 0, '', $name) };
 my $more = statement('registered', '2027-01-08T10:00:00Z') . "product backup until 2028-01-08\n";
 says($more, 'second');
-$weekly->('a week later: asked, without a word');
-is slurp("$reg/statement"), $more, '...the second key is as good, and a line it does not know does no harm';
-$is->('refresh', 0, '', 'asked just now');
-ok !-e "$d/args", '...so not again';
-
-# ---- after an update the portal hears the new version, once
 put("$d/root/etc/ImageVersion", "EasyNAS-2.4.1-9\n");
-put("$d/answer", "\n000");
-$is->('refresh', 3, '', 'updated, but the portal is down');
-says($more, 'second');
-$is->('refresh', 0, '', '...so it is told next time');
-like slurp("$d/sent"), qr/&version=2\.4\.1-9$/, '...the new version';
-$is->('refresh', 0, '', '...and then');
-ok !-e "$d/args", '...not again';
+$again->('asked again, without a word');
+is slurp("$reg/statement"), $more, '...the second key is as good, and a line it does not know does no harm';
+like slurp("$d/sent"), qr/&version=2\.4\.1-9$/, '...with the version it has now';
 put("$d/root/etc/ImageVersion", "EasyNAS-2.4&nas=x\n");
-$is->('check', 0, "registered\n", 'a version that is none');
+$again->('a version that is none');
 like slurp("$d/sent"), qr/&version=$/, '...is not sent';
 
 says(statement('ended', '2027-01-07T10:00:00Z'), 'ours');
 $is->('check', 5, '', 'an older statement says nothing about today');
 put("$d/answer", "\n000");
-$weekly->('the portal is down', 3);
+$again->('the portal is down', 3);
 is slurp("$reg/statement"), $more, '...still registered';
 portal(404, { state => 'unknown' });
 $is->('check', 0, "none\n", 'the portal does not know it');
@@ -167,10 +155,10 @@ ok !-e "$reg/pending" && -e "$reg/secret", '...forgotten, the one in use is not'
 
 # ---- removed in the portal
 says(statement('ended', '2027-02-01T10:00:00Z'), 'ours');
-$weekly->('removed there');
+$again->('removed there');
 like slurp("$reg/statement"), qr/^state ended$/m, '...the checkmark goes';
-ok !-e "$reg/secret" && !-e "$reg/told", '...and it is not asked about again';
-$is->('refresh', 0, '', 'a week later');
+ok !-e "$reg/secret", '...and it is not asked about again';
+$again->('6 hours later');
 ok !-e "$d/args", '...silence';
 
 # ---- the keys EasyNAS comes with: Ed25519 public keys and nothing else, above

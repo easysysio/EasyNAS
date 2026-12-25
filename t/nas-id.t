@@ -42,9 +42,9 @@ is_deeply [glob "$d/.seed.*"], [], 'nothing is left behind';
 
 # check_update.pl's statistics by themselves, with a curl that only writes down
 # how it was called.
-my ($part) = slurp("$root/startup/check_update.pl") =~ /^(##### Capture Stats #.*?)^####### Refresh Repo/ms;
+my ($part) = slurp("$root/startup/check_update.pl") =~ /^(##### Statistics #.*?)^####### Refresh Repo/ms;
 ok $part, 'check_update.pl sends statistics' or BAIL_OUT('no statistics');
-put("$d/curl", "#!/bin/sh\necho \"\$*\" >> $d/calls\ncase \"\$*\" in *ifconfig*) echo 203.0.113.7 ;; esac\n");
+put("$d/curl", "#!/bin/sh\necho \"\$*\" >> $d/calls\n");
 chmod 0755, "$d/curl";
 put("$d/version", "EasyNAS-9.9-1\n");
 $part =~ s{/etc/easynas/}{$d/}g;
@@ -53,11 +53,16 @@ $part =~ s{/usr/bin/cat}{cat}g;
 $part =~ s{`curl}{`$d/curl}g;
 sub calls { unlink "$d/calls"; eval "$part; 1" or die $@; return slurp("$d/calls") // '' }
 put("$d/nas.id", $a);
-like calls(), qr{/api/stats\.pl .*-d arc=\S+&ver=EasyNAS-9\.9-1&ip=203\.0\.113\.7&serial=0f8fad5b-d9cb-469f-a165-70867728950e$}m, '...with the NAS ID as "serial"';
+like calls(), qr{\A.*--proto =https .*https://my\.easynas\.org/api/1/statistics -d nas=0f8fad5b-d9cb-469f-a165-70867728950e&arch=\w+&version=9\.9-1\n\z}, '...to the portal: the NAS ID, the processor type and the version, nothing else';
+put("$d/version", "EasyNAS-9.9;reboot\n");
+is calls(), '', '...nothing that is not a version: it goes into a command of root\'s';
+put("$d/version", "EasyNAS-9.9-1\n");
 put("$d/nas.id", "\$(reboot)\n");
-like calls(), qr/&serial=$/m, '...but nothing that is not an ID: it goes into a command of root\'s';
+is calls(), '', '...or not an ID';
 unlink "$d/nas.id";
-like calls(), qr/&serial=$/m, '...and nothing when there is none';
+is calls(), '', '...and nothing when there is none';
+put("$d/nas.id", $a);
+like calls(), qr/nas=0f8f/, 'an ID again: sent again';
 put("$d/stats.off", '');
-is calls(), '', 'turned off: nobody is asked or told anything';
+is calls(), '', 'turned off: nobody is told anything';
 done_testing;

@@ -11,8 +11,8 @@
 ### Statistics
 
 With each check for updates, every 6 hours, the NAS sends a few statistics to
-the EasyNAS project: an ID, the EasyNAS version, the processor type and its
-internet address. The [privacy policy](privacy.md#easynas-statistics) says what
+the EasyNAS project: an ID, the EasyNAS version and the processor type. Before
+EasyNAS 2.4, it also sends its internet address. The [privacy policy](privacy.md#easynas-statistics) says what
 they are for. From EasyNAS 2.4, **Send statistics to the EasyNAS project** in
 **Settings** turns them off. The NAS still checks for updates then. A factory
 reset doesn't turn them on again.
@@ -121,13 +121,14 @@ several NASes. Everything works the same on a NAS that isn't registered.
 The code is good for 15 minutes. After that, click the button again for a new
 one.
 
-The NAS sends its ID, its EasyNAS version and its processor type (such as
-`x86_64`) to the portal, which shows them to you under **My NASes**. It does so
-when you register, after an update, and once a week, when it also asks whether it
-is still registered. This doesn't depend on the [statistics](#statistics) setting. It needs internet access for that, but keeps the checkmark while the
-portal can't be reached. To end the registration, remove the NAS in the portal:
-the checkmark goes within a week. Updates and a factory reset keep the
-registration.
+Every 6 hours, a registered NAS sends its ID, its EasyNAS version and its
+processor type (such as `x86_64`) to the portal and asks whether it is still
+registered. **My NASes** in the portal shows them, with the time of the last
+contact. This doesn't depend on the [statistics](#statistics) setting.
+
+The NAS keeps its checkmark while the portal can't be reached. To end the
+registration, remove the NAS in the portal: the checkmark goes within 6 hours.
+Updates and a factory reset keep the registration.
 
 ## Alerts and messages
 
