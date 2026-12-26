@@ -13,6 +13,9 @@
 % if ($current ne "") {
 <p><b><%= ($TEXT->{'tftp_current'} || 'Serving') %>:</b> <%= $current %>
  <a data-post onclick="return confirm('<%= ($TEXT->{'tftp_delete'} || 'Stop serving this directory?') %>')" href="?action=delete"><i class="fa fa-trash"></i></a></p>
+% if ($unreadable) {
+<div class="alert alert-warning" id="tftp-unreadable"><i class="fa fa-exclamation-triangle"></i> <%= $TEXT->{'tftp_unreadable'} %></div>
+% }
 % } else {
 <form role="form" method="post" action="/tftp">
  <input type=hidden name="action" value="add">
@@ -23,6 +26,7 @@
    <option value="<%= $vol %>"><%= $vol %></option>
 % }
   </select>
+  <p class="help-block"><%= $TEXT->{'tftp_open'} %></p>
  </div>
  <button type="submit" class="btn btn-default"><%= ($TEXT->{'tftp_save'} || 'Save') %></button>
 </form>

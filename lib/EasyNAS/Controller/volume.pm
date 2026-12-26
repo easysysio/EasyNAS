@@ -180,7 +180,16 @@ sub createvol($self) {
  else 
  {
    ($ok,$out)=root_do('vol','owner',$fs,$vol,$user,$group,sprintf("%03d",$permission));
-   write_log("volume","ERROR","volume $fs/$vol: owner not set: $out") unless $ok;
+   if (!$ok)
+   {
+    # As it was made anyone on the NAS can read it: not one to leave there.
+    write_log("volume","ERROR","volume $fs/$vol: owner not set: $out");
+    my ($gone,$why)=root_do('vol','delete',$fs,$vol);
+    write_log("volume",$gone ? "INFO" : "ERROR","volume $fs/$vol ".($gone ? "deleted again" : "not deleted again: $why"));
+    $result="fail";
+    $msg=$gone ? $TEXT{'vol_owner_failed'} : sprintf($TEXT{'vol_owner_failed_left'},"$fs/$vol");
+    return;
+   }
    write_log("volume","INFO","volume $fs/$vol created");
    $result="success";
    $msg=$TEXT{'vol_created'};
@@ -343,6 +352,7 @@ sub snap_do {
     service_ctl('restart',$svc) if $svc && get_service_status($svc);
    }
    $result="success"; $msg=sprintf($TEXT{'vol_snap_rolled_back'},"$fs/$vol",$when);
+   ($result,$msg)=("fail","$msg $TEXT{'vol_snap_access_inside'}") if inside_failed($out);
   }
   elsif (($out // '') =~ /is in use(?: by|: mounted at) ([^\n]+)/) {
    $result="fail"; $msg=sprintf($TEXT{'vol_snap_rollback_busy'},"$fs/$vol",$1);
@@ -367,7 +377,10 @@ sub snap_do {
  write_log("volume",$ok ? "INFO" : "ERROR","snapshot $name of $fs/$vol ".($ok ? "copied to $fs/$new" : "not copied: $out"));
  $result=$ok ? "success" : "fail";
  $msg=$ok ? sprintf($TEXT{'vol_snap_copied'},"$fs/$new") : $TEXT{'vol_snap_copy_failed'};
+ ($result,$msg)=("fail","$msg $TEXT{'vol_snap_access_inside'}") if $ok && inside_failed($out);
 }
+# The folder itself has the access it is to have, but not what is in it.
+sub inside_failed { return ($_[0] // '') =~ /who may open what is in it was not set/ ? 1 : 0 }
 
 # The Samba shares of the volume show its snapshots as Previous Versions, and
 # its size limit as their size: shares saved before 2.2.0 get the lines for

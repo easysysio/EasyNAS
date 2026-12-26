@@ -13,7 +13,7 @@ use File::Temp qw(tempdir);
 use FindBin;
 
 my %prog;
-for my $p (qw(setfacl getfacl find)) { ($prog{$p}) = grep { -x } map { "$_/$p" } split /:/, $ENV{PATH} }
+for my $p (qw(setfacl getfacl find chown sh)) { ($prog{$p}) = grep { -x } map { "$_/$p" } split /:/, $ENV{PATH} }
 plan skip_all => 'needs setfacl and getfacl' unless $prog{setfacl} && $prog{getfacl};
 my ($me, $uid) = (getpwuid($>))[0, 2];
 plan skip_all => 'needs to run as a NAS-range account' unless $uid >= 1000 && $uid <= 60000 && $me ne 'easynas';
@@ -51,6 +51,7 @@ is acl("$v/old", '-a'), "group::--- mask::rwx other::--- user:$uid:r-x user::rwx
 is acl("$v/old", '-d'), acl($v, '-d'), '...passes it on';
 is acl("$v/old/letter.txt"), "group::--- mask::rw- other::--- user:$uid:r-- user::rw-", '...a file in it';
 is acl("$v/old/run.sh"), "group::--- mask::rwx other::--- user:$uid:r-x user::rwx", '...a program stays one';
+is $rc, 0, '...by the NAS\'s root, who owns them now (here the test\'s own account)';
 is acl("$v/.easynas"), 'group::r-x other::r-x user::rwx', 'EasyNAS\'s own directory is left alone';
 is sprintf('%o', (stat "$d/outside")[2] & 07777), '600', '...and so is what a link points to';
 

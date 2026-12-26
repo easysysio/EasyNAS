@@ -48,6 +48,7 @@ Shares: Select NAS, Filesystem or a folder";
 $TEXT{'dlna_failed'} = "The DLNA settings could not be saved.";
 $TEXT{'dlna_bad_input'} = "Invalid settings.";
 
+$TEXT{'dlna_unreadable'} = "DLNA can't show what is in these folders. To let it, choose Everyone, or Everyone can read, for them on the Shared folders page:";
 $TEXT{'dlna_media'} = "Media";
 $TEXT{'dlna_current'} = "Serving";
 $TEXT{'dlna_all'} = "Whole NAS";

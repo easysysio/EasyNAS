@@ -172,6 +172,7 @@ sub form ($self) {
   my %f = map { $_ => $self->param($_) // '' } qw(name fs limit unit who smb timemachine nfs scheduled), @EVERY;
   %f = (%f, who => 'all', smb => smb_ready(), scheduled => 1, %KEEP) unless $again;
   # (what only a folder that is there has: the template names them all)
+  $self->stash(apps => []);
   $self->stash($_ => undef) for qw(access who only_root guest smb_on nfs_on size quota counted host path joined owned);
   $self->stash(gone => [], shares => [], snapshots => [], keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX);
   $self->stash(new => 1, f => \%f, places => \@places, people(chosen($self)), smb_ready => smb_ready(), nfs_ready => nfs_ready());
@@ -191,6 +192,7 @@ sub folder ($self, $fs, $vol, $info) {
            nfs => (nfs_ready() && EasyNAS::Controller::Nfs::exported($k)) ? 1 : 0,
            scheduled => $on, ($on ? %keep : %KEEP), limit_text($quota));
   my %has = map { ("$_->[0]:$_->[1]" => $_->[2]) } $access ? @{ $access->{who} } : ();
+  $self->stash(apps => [map { $TEXT{"folders_app_$_"} // $_ } @{ $access ? $access->{apps} // [] : [] }]);
   $self->stash(new => 0, f => \%f, places => [], people(%has), smb_ready => smb_ready(), nfs_ready => nfs_ready(),
                access => $access, who => who_text($access), only_root => closed($access),
                gone => [grep { /:\d+\z/ } sort keys %has],

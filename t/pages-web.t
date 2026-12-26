@@ -448,6 +448,24 @@ for my $page ('/users', '/groups', '/folders?action=newmenu') {
   $t->get_ok($page)->status_is(200);
   unlike $t->tx->res->body, qr/easynas-minidlna/, "$page: not systemd's account for a service";
 }
+# DLNA and TFTP say so when they can't read what they are to show.
+{
+  my $acl = "$tmp/calls.acl";
+  my $had = -e $acl ? do { open(my $f, '<', $acl); local $/; <$f> } : undef;
+  put($acl, 'u::rwx,g::---,o::---,m::rwx,u:1000:rwx');
+  $t->get_ok('/dlna')->text_like('#dlna-unreadable b', qr{data/music}, 'DLNA: a folder only alice can open');
+  $t->get_ok('/tftp')->element_exists('#tftp-unreadable', 'TFTP: likewise');
+  put($acl, 'u::rwx,g::---,o::r-x');
+  $t->get_ok('/dlna')->element_exists_not('#dlna-unreadable', '...one anyone can: nothing to say');
+  $t->get_ok('/tftp')->element_exists_not('#tftp-unreadable');
+  my $users = getgrnam('users');
+  if (defined $users) {
+    put($acl, "u::rwx,g::---,o::---,m::rwx,g:$users:r-x");
+    $t->get_ok('/dlna')->element_exists_not('#dlna-unreadable', '...one all the users can: likewise');
+    $t->get_ok('/tftp')->element_exists_not('#tftp-unreadable');
+  }
+  defined $had ? put($acl, $had) : unlink $acl;
+}
 my $n = 0;
 while (my $w = shift @todo) {
   my ($how, $url, $form, $from) = @$w;

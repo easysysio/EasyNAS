@@ -23,6 +23,15 @@ itself, so Samba, the file manager, SSH and FTP all follow it, and new files
 get it too. **NFS is different**: it asks for no password and trusts the user
 numbers the client computer sends.
 
+**Read only** covers the files that are there already, whoever made them: they
+are given to the NAS's administrator (root) when you save the list. Someone you
+take out of a group that may change files keeps write access to the ones they
+made themselves until you save a change to the folder's list.
+
+A folder where an app keeps its files (containers, MariaDB, Jellyfin, iSCSI
+disks) says so, and who can open it can't be changed there: the app needs its own
+permissions on them.
+
 This page takes the place of **Storage → Volume**: a shared folder *is* a
 volume, and every volume you made before is on the page. It keeps its owner and
 permissions until you choose who can open it. A folder's own page also has:
@@ -31,6 +40,10 @@ permissions until you choose who can open it. A folder's own page also has:
   [Storage](storage.md#scheduled-snapshots)).
 - **Size limit**, when the file system has quotas on.
 - **Advanced: owner and permissions**, for the few folders that need them.
+
+**DLNA and TFTP** ask nobody for a password. They can show what is in a folder
+set to **Everyone** or **Everyone can read**, and anyone on the network can then
+read it through them. TFTP doesn't take uploads into such a folder.
 
 **Only administrators** makes a private folder, which isn't shared. It is what
 MariaDB, containers and iSCSI ask for: whoever can write in their folder could

@@ -656,12 +656,48 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ok -d "$r/mnt/data/docs" && !-e "$r/mnt/data/docs/new.txt", '...the volume as it was then';
   ok !-e "$r/mnt/data/.easynas-rollback-docs", '...nothing left over';
   unlink "$d/qgroups";
+  # who may open it: as now, not as in the snapshot
+  {
+    my $lock = "$r/mnt/data/docs";
+    chmod 0750, $lock;
+    $ENV{EASYNAS_NOW} += 60;
+    ($rc) = run('snap', 'rollback', 'data', 'docs', $second);
+    is $rc, 0, 'rolled back again, closed to others since that snapshot';
+    is sprintf('%o', (stat $lock)[2] & 07777), '750', '...it stays closed';
+    # (setfacl fails while there is $d/fail-setfacl)
+    put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n[ ! -e $d/fail-$_ ]\n") for qw(setfacl find systemd-run);
+    put("$d/bin/getfacl", "#!/bin/sh\nprintf '# owner: 0\\n# group: 0\\nuser::rwx\\nuser:1005:r-x\\ngroup::---\\ngroup:100:rwx\\nmask::rwx\\nother::---\\n'\n");
+    chmod 0755, map { "$d/bin/$_" } qw(setfacl getfacl find systemd-run);
+    my $list = qr{^setfacl --set u::rwx,g::---,o::---,m::rwx,u:1005:r-x,g:100:rwx,d:u::rwx,\S+ -- /proc/self/fd/\d+$}m;
+    $ENV{EASYNAS_NOW} += 60;
+    ($rc, $calls) = run('snap', 'rollback', 'data', 'docs', $second);
+    is $rc, 0, 'one with an access list';
+    like $calls, qr{snapshot \Q$sd/$second $lock\E\n(?:.*\n)*?setfacl --set u::rwx}, '...it is set on what the snapshot became';
+    like $calls, $list, '...as it was just before: who, by number, and what they may do';
+    ($rc, $calls) = run('snap', 'copy', 'data', 'docs', $second, 'docs-copy');
+    is $rc, 0, 'a copy of a snapshot';
+    like $calls, $list, '...is opened by who may open the volume now';
+    rmdir "$r/mnt/data/docs-copy";
+    put("$d/fail-setfacl", '');
+    $ENV{EASYNAS_NOW} += 60;
+    put("$lock/now.txt", 'x');
+    ($rc, $calls) = run('snap', 'rollback', 'data', 'docs', $second);
+    is $rc, 1, 'the list can\'t be set: no rollback';
+    ok -e "$lock/now.txt" && !-e "$r/mnt/data/.easynas-rollback-docs", '...the volume is as it was';
+    ($rc, $calls) = run('snap', 'copy', 'data', 'docs', $second, 'docs-copy');
+    is $rc, 1, '...nor a copy';
+    like $calls, qr{^btrfs subvolume delete \Q$r/mnt/data/docs-copy\E$}m, '...the one made is deleted again';
+    rmdir "$r/mnt/data/docs-copy";
+    unlink "$d/fail-setfacl", "$lock/now.txt", map { "$d/bin/$_" } qw(setfacl getfacl find);
+    put("$d/bin/systemd-run", "#!/bin/sh\necho \"systemd-run \$*\" >> $d/calls\n");
+  }
+  my $listed = slurp("$sd/.manual");
   # in use: refused, nothing done
   mkdir "$r/proc/557"; put("$r/proc/557/comm", "mariadbd\n"); symlink("$r/mnt/data/docs/db", "$r/proc/557/cwd");
   ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
   is $rc, 2, 'a program with files in it: refused';
   like $err, qr{data/docs is in use by mariadbd\(557\)}, '...naming it';
-  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq "$second\n$before\n", '...and nothing done';
+  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq $listed, '...and nothing done';
   unlink "$r/proc/557/cwd", "$r/proc/557/comm"; rmdir "$r/proc/557";
   mkdir "$r/proc/self";
   put("$r/proc/self/mountinfo", "36 25 0:30 / $r/mnt/data rw,relatime - btrfs /dev/sdc rw\n"
@@ -684,7 +720,7 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   ($rc, $err) = feed('', 'snap', 'rollback', 'data', 'docs', $second);
   is $rc, 2, 'mounted in a container: refused';
   like $err, qr{data/docs is in use: mounted at /media/docs in jellyfin\(600\)\n}, '...naming it once (not the NAS\'s own mounts again)';
-  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq "$second\n$before\n", '...and nothing done';
+  ok !-e "$r/mnt/data/.easynas-rollback-docs" && slurp("$sd/.manual") eq $listed, '...and nothing done';
   for my $pid (600, 601, 602) {
     unlink "$r/proc/$pid/ns/mnt", "$r/proc/$pid/comm", "$r/proc/$pid/mountinfo"; rmdir "$r/proc/$pid/ns"; rmdir "$r/proc/$pid";
   }
@@ -862,6 +898,23 @@ SKIP: {
   is $rc, 0, 'user add, in a NAS group';
   is $calls, "useradd -g users -d /mnt -c  -G $nas_group -- $free\n", '...with -G';
 }
+# A deleted account's number is on access lists still: no new one gets it.
+my $last = "$r/var/lib/easynas/last-ids";
+{
+  my $had = -e "$r/etc/passwd" ? slurp("$r/etc/passwd") : undef;
+  mkdir $_ for map { "$r$_" } qw(/var /var/lib /var/lib/easynas);
+  put($last, "group 1003\nuser 1005\n");
+  put("$r/etc/passwd", "root:x:0:0::/root:/bin/bash\nold:x:1006:100::/mnt:/bin/bash\nfar:x:59999:100::/mnt:/bin/bash\n");
+  ($rc, $calls) = run('user', 'add', $free, 'Carol IT', '');
+  is $calls, "useradd -u 1007 -g users -d /mnt -c Carol IT -- $free\n", 'user add: the first free number above the highest one deleted';
+  ($rc, $calls) = run('group', 'add', $free);
+  is $calls, "groupadd -g 1004 -- $free\n", 'group add: likewise';
+  put($last, "user 60000\n");
+  ($rc, $calls) = run('user', 'add', $free, '', '');
+  ok $rc == 2 && $calls eq '', '...none left: refused, not one used before';
+  unlink $last;
+  defined $had ? put("$r/etc/passwd", $had) : unlink "$r/etc/passwd";
+}
 my $root_group = getgrgid(0);
 for my $bad ([$free, 'x:y', ''], [$free, "a\nb", ''], [$free, 'x' x 129, ''], [$free, '', $root_group],
              [$free, '', 'nosuchgroup'], [$free, '', ',x'], ['root', '', ''], ['-o', '', ''], ['a b', '', ''],
@@ -890,10 +943,11 @@ SKIP: {
   is $calls, "usermod -g users -G  -d /mnt -c Alice -- $nas_user\n", '...an empty -G clears the extra groups';
   ($rc, $calls) = run('user', 'delete', $nas_user);
   is $calls, "pdbedit -L -u $nas_user\nuserdel -f $nas_user\n", 'user delete: not in Samba, so no smbpasswd -x';
+  is slurp($last), "user $nas_uid\n", '...its number is kept, never to be given out again';
   put("$d/smb-known", '');
   ($rc, $calls) = run('user', 'delete', $nas_user);
   is $calls, "pdbedit -L -u $nas_user\nsmbpasswd -x $nas_user\nuserdel -f $nas_user\n", '...and out of Samba when it is there';
-  unlink "$d/smb-known";
+  unlink "$d/smb-known", $last;
   ($rc, $calls) = feed_calls("s3cr:et\n", 'user', 'password', $nas_user);
   is $rc, 0, 'user password';
   is $calls, "chpasswd \n$nas_user:s3cr:et\nsmbpasswd -s -a $nas_user\ns3cr:et\ns3cr:et\n", '...on stdin, to chpasswd and Samba';
@@ -919,6 +973,8 @@ SKIP: {
   skip 'no NAS-range group here', 1 unless $nas_group;
   ($rc, $calls) = run('group', 'delete', $nas_group);
   is $calls, "groupdel -- $nas_group\n", 'group delete';
+  is slurp($last), 'group ' . getgrnam($nas_group) . "\n", '...its number is kept too';
+  unlink $last;
 }
 ($rc, $calls) = run('group', 'add-admins');
 is $calls, (getgrnam('easynas-admins') ? '' : "groupadd --system easynas-admins\n"), 'group add-admins, when missing';
@@ -1657,6 +1713,8 @@ chmod 0755, "$d/bin/download";
 ($rc, $calls) = run(qw(reset factory));
 is $rc, 0, 'reset factory: from the console';
 like $calls, qr/^download reset$/m, '...Download Station forgets its settings and list';
+like slurp("$r/var/lib/easynas/last-ids"), qr/^user 1002$/m, '...the accounts\' numbers are not given out again: the folders\' lists stay';
+unlink "$r/var/lib/easynas/last-ids";
 unlike left_in_conf(), qr/\b(?:admin\.conf|wizard\.done|notice\.agreed|easynas\.lang|easynas\.conf|easynas\.cert|easynas\.key|session\.secret|notify\.conf|tftp)\b/, '...the web interface\'s own files are gone';
 ok !-e "$r/var/lib/easynas/notices/1800000000-a.notice", '...the bell\'s alerts and messages';
 ok !-e "$r/var/lib/easynas/notify.state", '...and what notify.pl last saw';
@@ -1930,8 +1988,38 @@ is $rc, 4, '...a second time: added already';
   like $unit, qr{--unit=easynas-access-data:acl\.service -p ProtectSystem=strict -p ReadWritePaths=\Q$v\E -p PrivateDevices=yes -p NoNewPrivileges=yes },
     'what is in it: a unit that can write nowhere but in the volume';
   like $unit, qr{ -- $d/bin/find \Q$v\E -mindepth 1 -path \Q$v\E/\.easynas -prune -o -type d }, '...EasyNAS\'s own directory left alone';
-  like $unit, qr{-type f -perm /111 -exec $d/bin/setfacl -P --set \S*u:1011448:r-x -- \{\} \+ -o -type f -exec $d/bin/setfacl -P --set u::rw-,\S*,m::rw-,u:1011448:r-- -- }, '...a file is run only when it was a program';
+  my $sh = qr{-exec $d/bin/sh -c $d/bin/chown -h -- $> "\$\@" && exec $d/bin/setfacl -P --set "\$0" -- "\$\@"};
+  like $unit, qr{-type f -perm /111 $sh \S*u:1011448:r-x \{\} \+ -o -type f $sh u::rw-,\S*,m::rw-,u:1011448:r-- \{\} \+$},
+    '...a file is run only when it was a program; read only: each is root\'s first, or who made it could still write in it';
+  like $unit, qr{CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER }, '...which it may do';
+  ($rc, $calls) = run(qw(vol access data acl user:alice:rw));
+  like $calls, qr{-type f -perm /111 -exec $d/bin/setfacl -P --set \S*u:1011448:rwx -- \{\} \+ -o -type f -exec $d/bin/setfacl -P --set u::rw-,\S*,m::rw-,u:1011448:rw- -- \{\} \+$}m,
+    '...nobody read only: the files stay whose they are';
   unlink "$v/file";
+  # an app's files: their owners and permissions are not touched
+  {
+    my %had = map { my $f = "$r$_"; ($f => -e $f ? slurp($f) : undef) } qw(/etc/fstab /etc/easynas/jellyfin.conf /etc/easynas/tgt/targets.conf);
+    mkdir "$r/etc/easynas/tgt";
+    put("$d/acl", "# owner: 0\n# group: 0\nuser::rwx\ngroup::r-x\nother::r-x\n");
+    for (['lxc', '/etc/fstab', "/mnt/data/acl/lxc /var/lib/lxc none bind,nofail 0 0 # easynas-lxc-storage\n"],
+         ['mariadb', '/etc/fstab', "/mnt/data/acl/mariadb /var/lib/mysql none bind,nofail 0 0 # easynas-mariadb-storage\n"],
+         ['jellyfin', '/etc/easynas/jellyfin.conf', "volume=data/acl\n"],
+         ['iscsi', '/etc/easynas/tgt/targets.conf', "<target iqn.x:t>\n\tbacking-store /mnt/data/acl/disk1\n</target>\n"]) {
+      my ($app, $f, $text) = @$_;
+      put("$r$f", $text);
+      ($rc, $calls) = run(qw(vol access data acl user:alice:rw));
+      is $rc, 2, "a folder $app keeps its files in: refused";
+      is $calls, '', '...nothing changed';
+      ($rc, $out) = out_of(qw(vol access data acl));
+      is $out, "mode\nothers ro\napp $app\n", '...and it is said whose it is';
+      (my $other = $text) =~ s{data/acl}{data/acl2};
+      put("$r$f", $other);
+      ($rc) = run(qw(vol access data acl user:alice:rw));
+      is $rc, 0, '...not another of nearly that name';
+      unlink "$r$f";
+    }
+    defined $had{$_} and put($_, $had{$_}) for keys %had;
+  }
   for my $bad (['user:alice:no'], ['user:bob:rw'], ['user:root:rw'], ['user:easynas:rw'], ['group:staffx:rw'], ['group:root:rw'], ['group:wheel:ro'], ['group:easynas-admins:rw'],
                ['user:alice:rwx'], ['user:1011448:rw'], ['alice:rw'], ['other::rw'], ['user:alice:rw,o::rwx'], ["user:alice:rw\n"], ['user:alice:rw', 'user:alice:ro'], ['']) {
     ($rc, $calls) = run(qw(vol access data acl), @$bad);

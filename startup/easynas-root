@@ -612,7 +612,7 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
            download => '/easynas/startup/download-helper.sh',
            curl => '/usr/bin/curl', openssl => '/usr/bin/openssl',
-           getfacl => '/usr/bin/getfacl', setfacl => '/usr/bin/setfacl', find => '/usr/bin/find');
+           getfacl => '/usr/bin/getfacl', setfacl => '/usr/bin/setfacl', find => '/usr/bin/find', chown => '/usr/bin/chown', sh => '/bin/sh');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
 
 my $MNT     = '/mnt';
@@ -942,14 +942,12 @@ sub access_spec {
   my %p = (rw => "rw$x", ro => "r-$x", no => '---');
   return join ',', "u::rw$x", 'g::---', 'o::---', "m::rw$x", map { substr($_->[0], 0, 1) . ":$_->[1]:$p{$_->[2]}" } @e;
 }
-# access <fs> <vol>: a line for each entry, "user|group <name> <rw|ro|no>" (a
-# number when the account is gone), after "list" when it has an access list,
-# or "mode" when it only has an owner, a group and permissions; then "others
-# rw|ro" when anyone at all may open it.
-sub access_show {
+# Who may open $p now, by number: { list => 1 when it has an access list, e =>
+# [[user|group, id, 0 (no) | 1 (ro) | 2 (rw)], ...], others => 0-2 }.
+sub access_of {
   my ($p) = @_;
   my ($out, $rc) = capture(bin('getfacl'), '-n', '-p', '-E', '--', $p);
-  if ($rc != 0) { print STDERR "easynas-root: $p: its access list can't be read\n"; exit 1 }
+  return undef if $rc != 0;
   my ($uid, $gid, %b, @e);
   for (split /\n/, $out) {
     $uid = $1 if /^# owner: (\d+)$/;
@@ -963,62 +961,131 @@ sub access_show {
   my $mask = $b{mask} // 2;
   $_->[2] = $mask for grep { $_->[2] > $mask } @e;
   unshift @e, ['user', $uid, $b{user}] if defined $uid && $uid != 0 && $b{user};
-  print $list ? "list\n" : "mode\n";
-  my (%seen, $acc);
-  for my $e (@e) {
+  my %seen;
+  return { list => $list, e => [grep { !$seen{"$_->[0]$_->[1]"}++ } @e], others => $b{other} // 0 };
+}
+# access <fs> <vol>: a line for each entry, "user|group <name> <rw|ro|no>" (a
+# number when the account is gone), after "list" when it has an access list,
+# or "mode" when it only has an owner, a group and permissions; then "others
+# rw|ro" when anyone at all may open it, and "app <name>" for an app that
+# keeps its files there.
+sub access_show {
+  my ($fs, $vol, $p) = @_;
+  my $a = access_of($p);
+  if (!$a) { print STDERR "easynas-root: $p: its access list can't be read\n"; exit 1 }
+  print $a->{list} ? "list\n" : "mode\n";
+  my $acc;
+  for my $e (@{ $a->{e} }) {
     my ($k, $id, $may) = @$e;
-    next if $seen{"$k$id"}++;
     my $n = $k eq 'group' ? getgrgid($id) : $id <= 60000 ? getpwuid($id) : ($acc //= dir_accounts())->{user}{$id + 0};
     print "$k ", $n // $id, ' ', (qw(no ro rw))[$may], "\n";
   }
-  print "others ", (qw(no ro rw))[$b{other}], "\n" if $b{other};
+  print "others ", (qw(no ro rw))[$a->{others}], "\n" if $a->{others};
+  print "app $_\n" for apps_in($fs, $vol);
   exit 0;
+}
+# The list @e on the volume's top, through a handle on it (never a link):
+# whoever is no longer listed is out of all of it at once. It belongs to root,
+# and to "users" when that whole group may write (Download Station goes by
+# it). True when it is set.
+sub access_top {
+  my ($p, @e) = @_;
+  my $all = grep { $_->[0] eq 'group' && $_->[2] eq 'rw' && $_->[1] == (getgrnam($USER_GROUP) // -1) } @e;
+  local $^F = 255;   # (the handle stays open for setfacl)
+  sysopen(my $dh, $p, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or do { print STDERR "easynas-root: $p: $!\n"; return 0 };
+  my @set = (bin('setfacl'), '--set', access_dirs(@e), '--', "/proc/self/fd/" . fileno($dh));
+  if (system({ $set[0] } @set) != 0) { print STDERR "easynas-root: $p: its access list was not set\n"; return 0 }
+  # (the tests don't run as root, who alone may give it to a group)
+  chown($>, $all ? scalar(getgrnam($USER_GROUP)) : 0, $dh) or $> != 0 or do { print STDERR "easynas-root: $p: $!\n"; return 0 };
+  return 1;
+}
+# For a folder: the list, and the same for what will be made in it.
+sub access_dirs { my $l = access_spec('x', @_); return "$l," . join(',', map { "d:$_" } split /,/, $l) }
+
+# The list @e on what is in the volume already, in its own unit: it can take
+# minutes. The volume's users can put a link in the way of a program that goes
+# through it, so this one can write nowhere but in the volume. EasyNAS's own
+# .easynas is left as it is. A change made meanwhile takes this one's place.
+# When someone may only read, what is there is given to root first: whoever
+# made a file may write in it whatever the list says, and could change the
+# list on it. True when there is nothing to do, or it was started.
+sub access_inside {
+  my ($fs, $vol, $p, @e) = @_;
+  opendir(my $h, $p) or do { print STDERR "easynas-root: $p: $!\n"; return 0 };
+  my $more = grep { !/^\.(?:\.|easynas)?$/ } readdir $h;
+  closedir $h;
+  my $unit = "easynas-access-$fs:$vol.service";
+  { open(my $e2, '>&', \*STDERR); open(STDERR, '>', '/dev/null');   # (none running is no error)
+    system { $SYSTEMCTL } $SYSTEMCTL, 'stop', $unit; open(STDERR, '>&', $e2); }
+  return 1 unless $more;
+  my $own = grep { $_->[2] eq 'ro' } @e;
+  my $set = sub {
+    my ($spec) = @_;
+    return ('-exec', bin('setfacl'), '-P', '--set', $spec, '--', '{}', '+') unless $own;
+    # (each batch its owner first, then its list; root is the one running this)
+    return ('-exec', bin('sh'), '-c', bin('chown') . " -h -- $> \"\$@\" && exec " . bin('setfacl') . ' -P --set "$0" -- "$@"', $spec, '{}', '+');
+  };
+  my @cmd = (bin('systemd-run'), '--collect', '--quiet', "--unit=$unit",
+             '-p', 'ProtectSystem=strict', '-p', "ReadWritePaths=$p", '-p', 'PrivateDevices=yes', '-p', 'NoNewPrivileges=yes',
+             '-p', 'CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH', '-p', 'Nice=10', '--',
+             bin('find'), $p, '-mindepth', '1', '-path', "$p/.easynas", '-prune',
+             '-o', '-type', 'd', $set->(access_dirs(@e)),
+             '-o', '-type', 'f', '-perm', '/111', $set->(access_spec('x', @e)),
+             '-o', '-type', 'f', $set->(access_spec('-', @e)));
+  return 1 if system({ $cmd[0] } @cmd) == 0;
+  print STDERR "easynas-root: $fs/$vol: who may open what is in it was not set\n";
+  return 0;
+}
+# An owner and a mode (numbers) for the volume's top, in place of a list: that
+# would go on over them, and the mode only narrow it. True when they are set.
+sub owner_top {
+  my ($p, $uid, $gid, $mode) = @_;
+  sysopen(my $dh, $p, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or do { print STDERR "easynas-root: $p: $!\n"; return 0 };
+  if (-x bin('getfacl')) {
+    my ($acl) = capture(bin('getfacl'), '-n', '-p', '-E', '-s', '--', $p);
+    if ($acl =~ /\S/ && system({ bin('setfacl') } bin('setfacl'), '-b', '--', $p) != 0) {
+      print STDERR "easynas-root: $p: its access list was not removed\n"; return 0;
+    }
+  }
+  return 1 if chown($uid, $gid, $dh) && chmod($mode, $dh);
+  print STDERR "easynas-root: $p: $!\n";
+  return 0;
 }
 sub access_cmd {
   my ($fs, $vol, @given) = @_;
   my $p = vol_path($fs, $vol);
   my @st = lstat($p);
   refuse("$fs/$vol is not a volume") unless @st && S_ISDIR($st[2]);
-  access_show($p) unless @given;
+  access_show($fs, $vol, $p) unless @given;
   not_system($fs);
   refuse("too many entries") if @given > 200;
   my @e = map { access_entry($_) } @given;
   my %seen;
   refuse("the same account twice") if grep { $seen{"$_->[0]$_->[1]"}++ } @e;
   refuse("nobody may open it") unless grep { $_->[2] ne 'no' } @e;
-
-  # The volume's top first, through a handle on it (never a link): whoever is
-  # no longer listed is out of all of it at once. It belongs to root, and to
-  # "users" when that whole group may write (Download Station goes by it).
-  my $all = grep { $_->[0] eq 'group' && $_->[2] eq 'rw' && $_->[1] == (getgrnam($USER_GROUP) // -1) } @e;
-  my $dirs  = access_spec('x', @e);
-  $dirs .= ',' . join(',', map { "d:$_" } split /,/, $dirs);
-  {
-    local $^F = 255;   # (the handle stays open for setfacl)
-    sysopen(my $dh, $p, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or do { print STDERR "easynas-root: $p: $!\n"; exit 1 };
-    run(bin('setfacl'), '--set', $dirs, '--', "/proc/self/fd/" . fileno($dh));
-    # (the tests don't run as root, who alone may give it to a group)
-    chown($>, $all ? scalar(getgrnam($USER_GROUP)) : 0, $dh) or $> != 0 or do { print STDERR "easynas-root: $p: $!\n"; exit 1 };
-  }
-
-  # What is in it already, in its own unit: it can take minutes. The volume's
-  # users can put a link in the way of a program that goes through it, so
-  # this one can write nowhere but in the volume. EasyNAS's own .easynas is
-  # left as it is. A change made meanwhile takes this one's place.
-  opendir(my $h, $p) or do { print STDERR "easynas-root: $p: $!\n"; exit 1 };
-  my $more = grep { !/^\.(?:\.|easynas)?$/ } readdir $h;
-  closedir $h;
-  my $unit = "easynas-access-$fs:$vol.service";
-  { open(my $e2, '>&', \*STDERR); open(STDERR, '>', '/dev/null');   # (none running is no error)
-    system { $SYSTEMCTL } $SYSTEMCTL, 'stop', $unit; open(STDERR, '>&', $e2); }
-  exit 0 unless $more;
-  run_exec(bin('systemd-run'), '--collect', '--quiet', "--unit=$unit",
-           '-p', 'ProtectSystem=strict', '-p', "ReadWritePaths=$p", '-p', 'PrivateDevices=yes', '-p', 'NoNewPrivileges=yes',
-           '-p', 'CapabilityBoundingSet=CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH', '-p', 'Nice=10', '--',
-           bin('find'), $p, '-mindepth', '1', '-path', "$p/.easynas", '-prune',
-           '-o', '-type', 'd', '-exec', bin('setfacl'), '-P', '--set', $dirs, '--', '{}', '+',
-           '-o', '-type', 'f', '-perm', '/111', '-exec', bin('setfacl'), '-P', '--set', access_spec('x', @e), '--', '{}', '+',
-           '-o', '-type', 'f', '-exec', bin('setfacl'), '-P', '--set', access_spec('-', @e), '--', '{}', '+');
+  # An app's files keep the owners and permissions it gave them (a container's
+  # /etc/shadow, the databases): there would be no way back.
+  if (my @app = apps_in($fs, $vol)) { refuse("$fs/$vol is used by " . join(', ', @app)) }
+  exit(access_top($p, @e) && access_inside($fs, $vol, $p, @e) ? 0 : 1);
+}
+# Who may open a volume now, kept for access_again; undef when it can't be read.
+sub access_now {
+  my ($fs, $vol, $p) = @_;
+  my @st = lstat($p);
+  my $a = -x bin('getfacl') ? access_of($p) : { list => 0 };
+  return undef unless @st && $a;
+  return { list => $a->{list}, e => [map { [@$_[0, 1], (qw(no ro rw))[$_->[2]]] } @{ $a->{e} // [] }],
+           uid => $st[4], gid => $st[5], mode => S_IMODE($st[2]), app => scalar(() = apps_in($fs, $vol)) };
+}
+# ...given to $fs/$vol, just made from a snapshot, which has the access of its
+# own time: someone taken off the list since would be back on it. True when
+# the top has it, which is what lets anyone in.
+sub access_again {
+  my ($fs, $vol, $p, $now) = @_;
+  return owner_top($p, @$now{qw(uid gid mode)}) unless $now->{list};
+  return 0 unless access_top($p, @{ $now->{e} });
+  access_inside($fs, $vol, $p, @{ $now->{e} }) unless $now->{app};   # (it says when it fails)
+  return 1;
 }
 
 sub vol_cmd {
@@ -1062,16 +1129,7 @@ sub vol_cmd {
   refuse("no user $user") unless user_ok($user);
   refuse("no group $group") unless defined $group && $group =~ /^[A-Za-z0-9_][A-Za-z0-9._-]{0,31}$/ && defined getgrnam($group);
   refuse("bad mode $mode") unless $mode =~ /^[0-7]{3}$/;
-  sysopen(my $dh, $p, O_RDONLY | O_DIRECTORY | O_NOFOLLOW) or do { print STDERR "easynas-root: $p: $!\n"; exit 1 };
-  # An access list would go on over these (and the mode would only narrow it):
-  # it goes, from the volume itself.
-  if (-x bin('getfacl')) {
-    my ($acl) = capture(bin('getfacl'), '-n', '-p', '-E', '-s', '--', $p);
-    run(bin('setfacl'), '-b', '--', $p) if $acl =~ /\S/;
-  }
-  my $ok = chown(scalar(getpwnam($user)), scalar(getgrnam($group)), $dh) && chmod(oct($mode), $dh);
-  unless ($ok) { print STDERR "easynas-root: $p: $!\n"; exit 1 }
-  exit 0;
+  exit(owner_top($p, scalar(getpwnam($user)), scalar(getgrnam($group)), oct($mode)) ? 0 : 1);
 }
 
 # sizes
@@ -1368,6 +1426,32 @@ sub feed_prog {   # run a program with $text on its stdin; true when it exits 0
   return close($fh);
 }
 
+# A deleted account's number stays on the access lists of the folders, and on
+# its files: no new one gets it, or they would open them. (useradd and groupadd
+# count on from the highest number there is, so the last one deleted would be
+# given out again.) The highest ever deleted is kept here, over a factory
+# reset too: the folders stay.
+my $LAST_IDS = "$PREFIX/var/lib/easynas/last-ids";
+sub last_ids { return map { /^(user|group) (\d{4,5})$/ ? ($1 => $2) : () } lines_of($LAST_IDS) }
+sub retire_id {   # retire_id(user|group, <its number>), before it is deleted
+  my ($kind, $id) = @_;
+  my %last = last_ids();
+  return if !defined $id || $id < 1000 || $id > 60000 || $id <= ($last{$kind} // 0);
+  $last{$kind} = $id;
+  my $d = dirname($LAST_IDS);
+  mkdir($d, 0755) unless lstat($d);
+  replace_file($LAST_IDS, join '', map { "$_ $last{$_}\n" } sort keys %last);
+}
+sub new_id {   # ("-u", <number>) for useradd, ("-g", ...) for groupadd; () while none was deleted
+  my ($kind) = @_;
+  my %last = last_ids();
+  my $id = $last{$kind} or return ();
+  my %taken = map { ((split /:/)[2] // '') => 1 } lines_of("$PREFIX/etc/" . ($kind eq 'user' ? 'passwd' : 'group'));
+  do { $id++ } while $taken{$id};
+  refuse("there is no number left for a new $kind") if $id > 60000;
+  return ($kind eq 'user' ? '-u' : '-g', $id);
+}
+
 sub user_cmd {
   my ($op, @a) = @_;
   $op //= '';
@@ -1377,7 +1461,7 @@ sub user_cmd {
     my ($u, $d, $g) = @a;
     refuse("not a user name") unless $u =~ /^$ACCT_RE$/;
     refuse("$u exists") if defined getpwnam($u);
-    run_exec(bin('useradd'), '-g', $USER_GROUP, '-d', $MNT, '-c', desc_arg($d),
+    run_exec(bin('useradd'), new_id('user'), '-g', $USER_GROUP, '-d', $MNT, '-c', desc_arg($d),
              (groups_arg($g) ne '' ? ('-G', $g) : ()), '--', $u);
   }
   my $u = nas_user($a[0]);
@@ -1387,6 +1471,7 @@ sub user_cmd {
   run_exec(bin('usermod'), '-c', desc_arg($a[1]), '--', $u) if $op eq 'describe';
   if ($op eq 'delete') {
     run(bin('smbpasswd'), '-x', $u) if -x bin('smbpasswd') && smb_user($u);
+    retire_id('user', scalar getpwnam($u));
     run_exec(bin('userdel'), '-f', $u);
   }
   # password <name>, the password on stdin: the account's and Samba's.
@@ -1411,10 +1496,11 @@ sub group_cmd {
   refuse("usage: group <add|delete|add-admins> <name>") unless defined $op && @ARGV == 0;
   if ($op eq 'add-admins') { refuse("usage: group add-admins") if defined $g; exit 0 if defined getgrnam($ADMIN_GROUP); run_exec(bin('groupadd'), '--system', $ADMIN_GROUP) }
   refuse("not a group name") unless defined $g && $g =~ /^$ACCT_RE$/;
-  if ($op eq 'add') { refuse("$g exists") if defined getgrnam($g); run_exec(bin('groupadd'), '--', $g) }
+  if ($op eq 'add') { refuse("$g exists") if defined getgrnam($g); run_exec(bin('groupadd'), new_id('group'), '--', $g) }
   if ($op eq 'delete') {
     refuse("$g is not a NAS group") if $g eq $USER_GROUP || $g eq $ADMIN_GROUP;
     nas_group($g);
+    retire_id('group', scalar getgrnam($g));
     run_exec(bin('groupdel'), '--', $g);
   }
   refuse("unknown group action \"$op\"");
@@ -1724,6 +1810,18 @@ sub unsafe_backing {
     push @bad, "$p is not a plain file" if @st && !S_ISREG($st[2]);
   }
   return @bad;
+}
+# The apps that keep their files in the volume: lxc and mariadb by the line in
+# /etc/fstab that shows their folder of it, Jellyfin by its settings, iSCSI by
+# its disks. (Download Station's is a folder like any other.)
+sub apps_in {
+  my ($fs, $vol) = @_;
+  my $at = "$MNT/$fs/$vol";
+  my %app;
+  for (lines_of("$PREFIX/etc/fstab")) { $app{$1} = 1 if m{^\Q$at\E/\S+\s.*# easynas-(lxc|mariadb)-storage\s*$} }
+  $app{jellyfin} = 1 if grep { /^volume=\Q$fs\E\/\Q$vol\E\s*$/ } lines_of("$PREFIX/etc/easynas/jellyfin.conf");
+  $app{iscsi} = 1 if grep { m{^\s*(?:backing-store|direct-store)\s+\Q$at\E/} } lines_of($TGT_CONF);
+  return sort keys %app;
 }
 sub tgt_dump {
   open(my $fh, '-|', bin('tgt-admin'), '--dump') or return;
@@ -2082,14 +2180,23 @@ sub snap_cmd {
     exit 0;
   }
   if ($op eq 'rollback') { snap_rollback($fs, $vol, $sd, $name) }
+  # A copy: who may open the volume now may open it, not who could then.
   my $to = vol_path($fs, $a[3]);
   refuse("$fs/$a[3] is there already") if lstat($to);
-  run_exec(bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $to);
+  my @vol = lstat($p);
+  my $now = @vol && S_ISDIR($vol[2]) ? access_now($fs, $vol, $p) : undef;
+  refuse("who may open $fs/$vol can't be read") unless $now;
+  run(bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $to);
+  exit 0 if access_again($fs, $a[3], $to, $now);
+  run(bin('btrfs'), 'subvolume', 'delete', $to);
+  print STDERR "easynas-root: who may open $fs/$a[3] could not be set, so it was not made\n";
+  exit 1;
 }
 # rollback <fs> <vol> <snapshot>: the volume as it was then. What it holds
 # now is kept first, as a snapshot taken by hand, so a rollback can itself
 # be undone. The volume is a new subvolume, a writable snapshot of that one,
-# with the old one's size limit; the old one goes. Refused while anything
+# with the old one's size limit and who may open it now (never who could
+# then); the old one goes. Refused while anything
 # but Samba (which the page restarts after) has it open, or it is mounted
 # elsewhere: they would go on with the old one.
 sub snap_rollback {
@@ -2112,6 +2219,7 @@ sub snap_rollback {
     system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'delete', $old) == 0
       or refuse("$fs/.easynas-rollback-$vol is left from an earlier rollback and could not be deleted");
   }
+  my $access = access_now($fs, $vol, $p) // refuse("who may open $fs/$vol can't be read");
   my $now = strftime('@GMT-%Y.%m.%d-%H.%M.%S', gmtime $SNAP_NOW);
   unless (lstat("$sd/$now")) {
     my %m = manual_in($sd);
@@ -2123,6 +2231,12 @@ sub snap_rollback {
   if (system({ bin('btrfs') } bin('btrfs'), 'subvolume', 'snapshot', "$sd/$name", $p) != 0) {
     rename($old, $p);
     print STDERR "easynas-root: the snapshot $name could not be made the volume; $fs/$vol is as it was\n";
+    exit 1;
+  }
+  unless (access_again($fs, $vol, $p, $access)) {
+    run(bin('btrfs'), 'subvolume', 'delete', $p);
+    rename($old, $p);
+    print STDERR "easynas-root: who may open $fs/$vol could not be set again; it is as it was\n";
     exit 1;
   }
   if (defined $limit && system({ bin('btrfs') } bin('btrfs'), 'qgroup', 'limit', $limit, $p) != 0) {
@@ -2489,6 +2603,12 @@ sub reset_cmd {
   }
 
   # The NAS accounts, then the groups they were in.
+  $step->('account numbers', sub {   # (never given out again: see retire_id)
+    for ([user => 'passwd'], [group => 'group']) {
+      my ($kind, $f) = @$_;
+      retire_id($kind, $_) for map { (split /:/)[2] // 0 } lines_of("$PREFIX/etc/$f");
+    }
+  });
   for my $u (nas_ids('/etc/passwd')) {
     $try->("Samba user $u", bin('smbpasswd'), '-x', $u) if -x bin('smbpasswd') && smb_user($u);
     $try->("user $u", bin('userdel'), '-f', '--', $u);

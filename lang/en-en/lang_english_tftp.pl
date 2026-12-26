@@ -39,4 +39,6 @@ Shared Folders: view and delete the folders that have TFTP share";
 $TEXT{'tftp_failed'} = "The TFTP settings could not be saved.";
 $TEXT{'tftp_no_vol'} = "Select a folder.";
 
+$TEXT{'tftp_open'} = "Any device on the network can read what is in this folder, without a password.";
+$TEXT{'tftp_unreadable'} = "TFTP can't read what is in this folder. On the Shared folders page, choose Everyone, or Everyone can read, for it.";
 $TEXT{'tftp_current'} = "Serving";

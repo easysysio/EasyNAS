@@ -66,7 +66,9 @@ like $shipped{'easynas-tgtd.service'}, qr{/etc/easynas/tgt/targets\.conf}, 'tgtd
 like $shipped{'easynas-tgtd.service'}, qr{^ExecStartPre=/easynas/startup/easynas-root iscsi check$}m,
   '...and not while a saved target\'s file could be swapped for a link';
 unlike $shipped{'easynas-tgtd.service'}, qr/^ConditionPathExists=/m, '...and starts before there are any';
-like $shipped{'easynas-tftp.service'}, qr/--secure/, 'tftp serves the one directory as its root (the page writes no options)';
+like $shipped{'easynas-tftp.service'}, qr{^ExecStart=/easynas/startup/tftp-start\.sh$}m, 'tftp starts as its folder asks (t/tftp-start.t)';
+like $spec, qr{^%pre fs-tftp\n.*useradd -r -g users .*easynas-tftp}m, '...as one of the NAS\'s users';
+like $shipped{'easynas-minidlna.service'}, qr/^DynamicUser=yes\n(?:.*\n)*?SupplementaryGroups=users\n/m, 'minidlna is one of them too: it can read the folders open to all of them';
 like $shipped{'easynas-tftp.service'}, qr/^Requires=easynas-tftp\.socket$/m, '...from its socket';
 like $shipped{'easynas-minidlna.service'}, qr/ -S\b/, 'minidlna stays in the foreground';
 unlike $shipped{'easynas-pure-ftpd.service'}, qr/ -B\b/, 'pure-ftpd stays in the foreground';

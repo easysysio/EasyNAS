@@ -212,6 +212,11 @@ $t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists('#who-a
 is $who->(), 'none', '...one for only administrators';
 $easynas::ACL{'data/old'} = "mode\nothers ro\n";
 $t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->element_exists_not('#who-app', '...not when anyone can open it')->content_like(qr/As it is now: Anyone/);
+$easynas::ACL{'data/old'} = "mode\nothers ro\napp mariadb\n";
+$t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->text_like('#who-in-use', qr/^MariaDB keeps its files/, 'an app\'s folder: whose it is, even when anyone can open it')
+  ->element_exists_not('input[name=who][type=radio]', '...and who can open it is not to be chosen')->element_exists('input[name=who][type=hidden][value=keep]');
+$post->(action => 'save', fs => 'data', vol => 'old', who => 'keep', smb => 1);
+is_deeply [$did->('vol')], [], '...the rest of it can be saved';
 $easynas::ACL{'data/old'} = 'broken';
 $t->get_ok('/folders?action=foldermenu&fs=data&vol=old')->status_is(200)->content_like(qr/Not known/);
 $t->get_ok('/folders')->status_is(200)->content_like(qr/Not known/);

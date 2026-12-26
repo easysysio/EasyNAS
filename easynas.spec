@@ -82,8 +82,9 @@ Provides:       easynas(download-helper) = 1
 # smb.conf, plain shares for the NAS's users); 20: vol access (who may open
 # a volume, as POSIX ACLs) and the lines in smb.conf that go with it, and
 # user describe (a user's own full name); 21: register (with the portal,
-# my.easynas.org)
-Provides:       easynas(root-helper) = 21
+# my.easynas.org); 22: startup/tftp-start.sh, and whether a service can read a
+# folder (users_can_read in easynas.pm)
+Provides:       easynas(root-helper) = 22
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. Add-ons older than this version
@@ -582,6 +583,8 @@ After=local-fs.target remote-fs.target network.target
 
 [Service]
 DynamicUser=yes
+# (one of the NAS's users: it can read the folders open to all of them)
+SupplementaryGroups=users
 StateDirectory=minidlna
 LogsDirectory=minidlna
 RuntimeDirectory=minidlna
@@ -775,7 +778,8 @@ After=network.target
 
 [Service]
 EnvironmentFile=-/etc/easynas/tftp
-ExecStart=/usr/sbin/in.tftpd --secure -u $TFTP_USER $TFTP_OPTIONS $TFTP_DIRECTORY
+# (it starts in.tftpd, as an account that can read the folder)
+ExecStart=/easynas/startup/tftp-start.sh
 StandardInput=socket
 
 [Install]
@@ -1053,11 +1057,11 @@ fi
 ##### TFTP #####
 %package        fs-tftp
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        TFTP addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 2
+Requires:       easynas(root-helper) >= 22
 Requires:       tftp
 
 %description fs-tftp
@@ -1070,6 +1074,10 @@ TFTP addon for EasyNAS
 /easynas/lang/en-en/lang_english_tftp.pl
 /usr/lib/systemd/system/easynas-tftp.service
 /usr/lib/systemd/system/easynas-tftp.socket
+
+# One of the NAS's users, to read the folders open to all of them.
+%pre fs-tftp
+/usr/bin/getent passwd easynas-tftp >/dev/null || /usr/sbin/useradd -r -g users -d /nonexistent -s /usr/sbin/nologin easynas-tftp || :
 
 %post fs-tftp
 /usr/bin/systemctl daemon-reload 2>/dev/null || true
@@ -1290,11 +1298,11 @@ fi
 #### DLNA ####
 %package        mm-dlna
 Version:        %{version}
-Release:        12
+Release:        13
 Summary:        DLNA addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 2
+Requires:       easynas(root-helper) >= 22
 Requires:       minidlna
 Requires:       ffmpeg
 

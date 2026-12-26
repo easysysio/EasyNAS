@@ -85,6 +85,7 @@ sub view ($self) {
   my %vol = vol_info();
   $self->stash(service_active => get_service_status($service),
 	       current => $current,
+	       unreadable => $current =~ m{^\Q$mount_dir\E/([^/]+/[^/]+)$} && exists $vol{$1} && !users_can_read($1) ? 1 : 0,
 	       volumes => \%vol,
 	       result => $result,
 	       msg => $msg);

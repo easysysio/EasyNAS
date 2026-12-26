@@ -80,6 +80,15 @@ for (['root', 'root'], ['alice', 'users']) {
     user_perm => 'read&write', group_perm => 'read', others_perm => 'deny'})->status_is(200)->element_exists('.alert-success');
   is_deeply \@easynas::DID, [[qw(vol create pool new)], [qw(vol owner pool new), $u, $g, '750']], "a new volume of $u:$g";
 }
+# Its owner can't be set: anyone could read it, so it doesn't stay.
+for my $gone (1, 0) {
+  no warnings 'redefine';
+  local *EasyNAS::Controller::Volume::root_do = sub { push @easynas::DID, [@_]; return $_[1] eq 'owner' || ($_[1] eq 'delete' && !$gone) ? (0, 'refused') : (1, '') };
+  @easynas::DID = ();
+  $t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => 'root', group => 'root', scheduled => 1, hourly => 1, daily => 0, weekly => 0})
+    ->text_like('.alert-danger', $gone ? qr/was not made/ : qr{pool/new could not be set.*delete it before}, 'the owner can\'t be set: it is said' . ($gone ? '' : ', and that the folder is still there'));
+  is_deeply [map { "@$_[0, 1]" } @easynas::DID], ['vol create', 'vol owner', 'vol delete'], '...the empty volume is deleted, and nothing more is done with it';
+}
 for (['nobody-here', 'users'], ['alice', 'no-such']) {
   @easynas::DID = ();
   $t->post_ok('/volume' => form => {action => 'createvol', fs => 'pool', name => 'new', user => $_->[0], group => $_->[1]})
@@ -186,6 +195,15 @@ is_deeply \@easynas::DID, [['snap', 'delete', 'pool', 'data', '@GMT-2026.12.15-0
     ->text_like('.alert-danger' => qr{pool/data could not be rolled back\. Its files were not changed});
 }
 @easynas::DID = ();
+{
+  no warnings 'redefine';
+  local *EasyNAS::Controller::Volume::root_do = sub { (1, 'easynas-root: pool/data: who may open what is in it was not set') };
+  for my $do ('snaprollback', 'snapcopy') {
+    $t->post_ok('/volume' => form => { action => $do, fs => 'pool', vol => 'data', snapshot => '@GMT-2026.12.16-08.00.00' })
+      ->text_like('.alert-danger', qr/choose who can open the folder again/, "$do: done, but not who can open the files in it: said");
+  }
+  @easynas::DID = ();
+}
 $t->post_ok('/volume' => form => { action => 'snaprollback', fs => 'pool', vol => 'data', snapshot => '../x' })
   ->text_like('.alert-danger' => qr{could not be rolled back});
 is_deeply \@easynas::DID, [], 'snaprollback of no snapshot: refused';

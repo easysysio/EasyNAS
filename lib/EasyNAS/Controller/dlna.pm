@@ -30,6 +30,12 @@ sub set_config {
   return root_write($config,$out);
 }
 
+sub app_folder {
+  my ($fs,$vol)=split m{/}, $_[0], 2;
+  my $access=folder_access($fs,$vol);
+  return $access && @{$access->{apps}} ? 1 : 0;
+}
+
 sub view ($self) {
   if (!($self->session('is_auth'))) {
         $self->redirect_to('login');
@@ -121,9 +127,14 @@ sub view ($self) {
   else                    { $sel_fs="checked";  }
   my %fs = fs_info();
   my %vol = vol_info();
+  # What it is to show but can't read: it runs as one of the NAS's users. (An
+  # app's own folder is not media.)
+  my @served = grep { $rel eq "" || $_ eq $rel || index($_,"$rel/") == 0 } sort keys %vol;
+  my @unreadable = $cfg{media_dir} eq "" ? () : grep { !users_can_read($_) && !app_folder($_) } @served;
   $self->stash(service_active => get_service_status($service),
 	       cfg => \%cfg, cur => $rel,
 	       sel_nas => $sel_nas, sel_fs => $sel_fs, sel_vol => $sel_vol,
+	       unreadable => \@unreadable,
 	       filesystems => \%fs, volumes => \%vol,
 	       result => $result,
 	       msg => $msg);

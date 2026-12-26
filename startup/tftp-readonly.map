@@ -1,0 +1,2 @@
+# tftp-start.sh's rules for in.tftpd (--map-file): refuse (a) every upload (P).
+aP	.

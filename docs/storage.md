@@ -201,6 +201,9 @@ disks. For that, see Cloud Backup (add-ons).
   MariaDB's storage, Jellyfin's media or an iSCSI disk, isn't rolled back: the
   page names what uses it, to stop first. The volume keeps its size limit.
 
+From EasyNAS 2.4, rolling back or copying a snapshot keeps who can open the
+folder as it is *now*: someone you took off the list since doesn't get back in.
+
 The files in a snapshot keep their owners and permissions: a user sees in it
 what they could see in the volume when it was taken.
 

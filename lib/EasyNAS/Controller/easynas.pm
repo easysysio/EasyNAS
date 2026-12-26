@@ -35,7 +35,7 @@ our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring fs_removing smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
-                     fs_quotas size_text folder_access
+                     fs_quotas size_text folder_access users_can_read
                      get_update_state update_progress raid_status notice_needed notice_agree
                      notifications notification_clear notify notify_settings notify_save notify_mail_test
                      home_layout home_layout_save background background_save stats_on stats_save
@@ -1004,12 +1004,24 @@ sub folder_access
  my ($fs,$vol)=@_;
  my ($ok,$out)=root_do('vol','access',$fs,$vol);
  return undef unless $ok && ($out // '') =~ /^(list|mode)$/m;
- my %a=(list => $1 eq 'list' ? 1 : 0, who => [], others => '');
+ my %a=(list => $1 eq 'list' ? 1 : 0, who => [], others => '', apps => []);
  for (split /\n/, $out) {
   push @{$a{who}}, [$1,$2,$3] if /^(user|group) (\S+) (rw|ro|no)$/;
   $a{others}=$1 if /^others (rw|ro)$/;
+  push @{$a{apps}}, $1 if /^app (\w+)$/;
  }
  return \%a;
+}
+
+# Whether every user of the NAS can open the folder (<file system>/<folder>),
+# and so a service whose account is one of "users" (DLNA, TFTP): 0 when not;
+# 1 when they can, or when it can't be told.
+sub users_can_read
+{
+ my ($k)=@_;
+ my ($fs,$vol)=split m{/}, $k, 2;
+ my $a=folder_access($fs,$vol) or return 1;
+ return $a->{others} || (grep { $_->[0] eq 'group' && $_->[1] eq get_group_default() && $_->[2] ne 'no' } @{$a->{who}}) ? 1 : 0;
 }
 
 ######### get_menu ###########

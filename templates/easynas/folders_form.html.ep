@@ -54,6 +54,11 @@
 
 <fieldset class="folder-part" id="who">
  <legend><%= $TEXT->{'folders_who'} %></legend>
+% if (@$apps) {
+%# An app's files keep the owners and permissions it gave them: no choice here.
+ <input type="hidden" name="who" value="keep">
+ <p class="alert alert-info" id="who-in-use"><%= sprintf($TEXT->{'folders_in_use'}, join(', ', @$apps)) %></p>
+% } else {
 % if (!$new && $only_root) {
  <p class="alert alert-warning" id="who-app"><%= $TEXT->{'folders_app'} %></p>
 % }
@@ -87,6 +92,7 @@
   <p class="text-warning" id="gone"><%= sprintf($TEXT->{'folders_gone_people'}, scalar @$gone) %></p>
 % }
  </div>
+% }
 % if (!$new && $guest) {
  <p class="text-warning" id="guest"><%= $TEXT->{'folders_guest'} %></p>
 % }
