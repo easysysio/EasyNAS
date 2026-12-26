@@ -1235,13 +1235,38 @@ is $calls, "$Z --quiet addrepo --refresh https://repo.easysys.io/easynas/testing
 like $calls, qr{ https://repo\.easysys\.io/easynas/stable/RPMS/ EasyNAS$}, '...the stable one too';
 ($rc, $calls) = run(qw(zypper removerepo EasyNAS_Beta));
 is $calls, "$Z --quiet removerepo EasyNAS_Beta\n", 'removerepo';
+# restore-repo: the stable channel, only where neither is configured.
+{
+  my $fake = slurp("$d/bin/zypper");
+  my $with = sub {
+    my ($xml, $st) = (@_, 0);
+    put("$d/repos.xml", $xml);
+    put("$d/bin/zypper", "#!/bin/sh\necho \"zypper \$*\" >> $d/calls\ncase \"\$*\" in *' repos') cat $d/repos.xml; exit $st ;; esac\nexit 0\n");
+    chmod 0755, "$d/bin/zypper";
+    ($rc, $calls) = run(qw(zypper restore-repo));
+    return $calls;
+  };
+  my $list = "$Z --quiet --xmlout repos\n";
+  my $add  = "$Z --quiet addrepo --refresh https://repo.easysys.io/easynas/stable/RPMS/ EasyNAS\n";
+  my $os   = '<repo alias="Tumbleweed" enabled="1"><url>https://download.opensuse.org/tumbleweed/repo/oss</url></repo>';
+  is $with->($os), $list . $add, 'restore-repo: neither channel there, stable is added';
+  is $with->('', 6), $list . $add, '...or no repositories at all';
+  is $with->("$os<repo alias=\"EasyNAS\" enabled=\"1\">"), $list, '...stable there: left alone';
+  is $with->("$os<repo alias=\"EasyNAS_Beta\" enabled=\"1\">"), $list, '...testing too';
+  is $with->("$os<repo alias=\"EasyNAS\" enabled=\"0\">"), $list, '...and one that is disabled';
+  is $with->("$os<repo alias=\"mine\"><url>https://repo.easysys.io/easynas/testing/RPMS</url>"), $list, '...or under another name';
+  is $with->($os, 7), $list, 'zypper failed: nothing is added';
+  is $rc, 7, '...with its status';
+  put("$d/bin/zypper", $fake);
+  chmod 0755, "$d/bin/zypper";
+}
 ($rc, $calls) = run(qw(zypper remove easynas-nfs));
 is $calls, "$Z remove easynas-nfs\n", 'remove an add-on';
 for my $bad ([qw(addrepo https://evil.example/rpms)], [qw(addrepo evil)], [qw(addrepo EasyNAS http://evil.example/)],
              [qw(removerepo openSUSE-Tumbleweed-Oss)], [qw(removerepo -a)], [qw(refresh -x)], [qw(refresh evil)],
              [qw(remove easynas)], [qw(remove bash)], [qw(remove -y)], ['remove', 'easynas-x y'], ['remove', 'easynas-nfs;reboot'],
              ['remove', 'easynas-' . ('a' x 65)], [qw(remove easynas-nfs easynas-ftp)], [qw(install easynas-nfs)],
-             [qw(dup)], [qw(info bash)], [qw(info ../../etc/passwd)], [qw(repos x)], [qw(addrepo)], []) {
+             [qw(dup)], [qw(info bash)], [qw(info ../../etc/passwd)], [qw(repos x)], [qw(restore-repo EasyNAS_Beta)], [qw(addrepo)], []) {
   ($rc, $calls) = run('zypper', @$bad);
   is $rc, 2, "zypper refused: @$bad";
   is $calls, '', '...nothing run';
