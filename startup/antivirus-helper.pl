@@ -10,7 +10,7 @@
 #   status
 #       What the page shows, one thing a line, tab-separated. A path is given
 #       with everything but A-Za-z0-9._/- as %XX: people name their files.
-#       memory=<MB in all> <MB free>
+#       memory=<MB in all> <MB free> <MB a scan needs free>
 #       signatures=<from when> <version>
 #       update=<running|ok|failed> <when> <error>
 #       settings=<all|fs/vol,...> <never|daily|weekly> <day 0-6> <hour 0-23>
@@ -322,7 +322,7 @@ sub kept_info {   # [when, what it is, size, path, sha256, uid, gid, mode, mtime
 
 sub status {
   my @mem = memory();
-  print join("\t", "memory=$mem[0]", $mem[1]), "\n";
+  print join("\t", "memory=$mem[0]", $mem[1], $NEED_MB), "\n";
   my @sig = signatures();
   print join("\t", "signatures=$sig[0]", $sig[1]), "\n" if @sig;
   my $updating = busy($U_UPDATE);

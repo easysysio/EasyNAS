@@ -39,7 +39,7 @@ $EasyNAS::Controller::Antivirus::helper = sub { return (0, $SAYS) if $_[0] eq 's
 sub helps { my $h = join '; ', @HELP; @HELP = (); return $h }
 ($RC, $OUT) = (0, '');
 my $SHA = 'a' x 64;
-my $NEW = "memory=8000\t6000\nsettings=all\tnever\t0\t2\nfolder=pool/docs\nfolder=pool/films\n";
+my $NEW = "memory=8000\t6000\t1500\nsettings=all\tnever\t0\t2\nfolder=pool/docs\nfolder=pool/films\n";
 my $now = time;
 
 app->secrets(['test']);
@@ -60,8 +60,10 @@ $t->get_ok('/antivirus')->status_is(200)->text_like('#av-last', qr/Not scanned y
   ->element_exists('input[name=which][value=all][checked]')->element_exists('select[name=schedule] option[value=never][selected]');
 is_deeply $t->tx->res->dom->find('input[name=folder]')->map(attr => 'value')->to_array, [qw(pool/docs pool/films)], 'the folders to pick from';
 is_deeply $A->can('home_widget')->(), { big => 'Not scanned yet', sub => 'Start a scan on the Antivirus page.' }, 'Home';
-($SAYS = $NEW) =~ s/8000/1900/;
-$t->get_ok('/antivirus')->text_like('#av-memory', qr/has 1\.9 GB of memory/, 'little memory: said');
+($SAYS = $NEW) =~ s/8000\t6000/1950\t1229/;
+$t->get_ok('/antivirus')->text_like('#av-memory', qr/needs 1\.5 GB free, and 1\.2 GB of the 1\.9 GB in this NAS is free/, 'too little memory is free: said');
+($SAYS = $NEW) =~ s/8000\t6000/1950\t1600/;
+$t->get_ok('/antivirus')->element_exists_not('#av-memory', 'a small NAS with enough of it free: nothing to say');
 
 # ---- scanning
 $SAYS = $NEW . "scan=loading\t$now\t\t0\t0\t0\t0\t0\t\t\n";

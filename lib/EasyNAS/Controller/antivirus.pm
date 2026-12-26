@@ -42,12 +42,12 @@ sub when_text { my $t = $_[0] // ''; return $t =~ /\A[1-9]\d{0,11}\z/ ? strftime
 ##### status #####
 sub status {
  my ($rc, $out) = $helper->('status');
- my %s = (ok => $rc == 0 ? 1 : 0, folders => [], found => [], kept => [], trusted => [], memory => 0, scan => {}, update => {}, signatures => {},
+ my %s = (ok => $rc == 0 ? 1 : 0, folders => [], found => [], kept => [], trusted => [], memory => {}, scan => {}, update => {}, signatures => {},
           settings => { all => 1, folders => {}, schedule => 'never', day => 0, hour => 2 });
  for my $l (split /\n/, $out) {
   my ($k, $v) = $l =~ /\A(\w+)=(.*)\z/ or next;
   my @f = split /\t/, $v, -1;
-  if    ($k eq 'memory')     { $s{memory} = $f[0] }
+  if    ($k eq 'memory')     { @{$s{memory}}{qw(all free need)} = @f }
   elsif ($k eq 'signatures') { $s{signatures} = { from => $f[0], version => $f[1] } }
   elsif ($k eq 'update')     { $s{update} = { result => $f[0], when => $f[1], error => $f[2] } }
   elsif ($k eq 'settings')   { $s{settings} = { all => $f[0] eq 'all' ? 1 : 0, folders => { map { $_ => 1 } $f[0] eq 'all' ? () : split(/,/, $f[0]) },
