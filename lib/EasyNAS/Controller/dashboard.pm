@@ -62,9 +62,9 @@ sub apps {
   my %first = (cloudbackup => 0, files => 1, iscsi => 3, rsyncd => 4);   # these are apps too
   for my $g (get_menu()) {
     for my $p (@{ $g->{pages} }) {
-      next unless $g->{id} =~ /\A(?:multimedia|services)\z/ || exists $first{$p->{program}};
+      next unless $g->{id} =~ /\A(?:multimedia|services|utilities)\z/ || exists $first{$p->{program}};
       my $kind = $p->{program} =~ /\A(?:download|cloudbackup)\z/ ? $p->{program}
-               : ($type{$p->{program}} // '') =~ /\A(multimedia|services)\z/ ? $1 : 'files';
+               : ($type{$p->{program}} // '') =~ /\A(multimedia|services|utilities)\z/ ? $1 : 'files';
       push @all, { name => $p->{program}, icon => $p->{icon}, kind => $kind,
                    title => $TEXT->{"tab_$p->{program}"} // $TEXT->{$p->{name}} // $p->{name} };
     }

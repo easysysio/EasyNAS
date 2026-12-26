@@ -34,6 +34,7 @@ sub get_update_file { '$stub/none' }
 sub get_addon_info { return { name => \$_[0], program => 'addons', description => 'addons', icon => 'fa-x' } }
 sub addons_info    { ('easynas-fs-samba' => ['samba', 'fs', 'Samba', 'up-to-date', '1'], 'easynas-fs-nfs' => ['nfs', 'fs', 'NFS', '', '1'],
                        'easynas-stg-cloudbackup' => ['cloudbackup', 'stg', 'Cloud Backup', '', '1'],
+                       'easynas-srv-antivirus' => ['antivirus', 'srv', 'Antivirus addon for EasyNAS', '', '1'],
                        'easynas-srv-lxc' => ['lxc', 'srv', 'Virtualization addon for EasyNAS', '', '1'],
                        'easynas-lang-german' => ['german', 'lang', 'German Language for EasyNAS', '', '1']) }
 EOF2
@@ -122,7 +123,9 @@ $t->text_is('#cat-srv .easynas-tiles b', 'Virtualization', 'LXC goes by the name
   ->element_exists('#cat-srv .addon-info[data-name="Virtualization"]', '...in its details too')
   ->element_exists('#cat-srv a[href="?action=install_addon&package=easynas-srv-lxc"]', '...and is the same package')
   ->text_is('#cat-backup .panel-heading b', 'Backup')->element_exists('#cat-backup a[href="?action=install_addon&package=easynas-stg-cloudbackup"]', 'Cloud Backup is under Backup')
-  ->element_exists_not('#cat-stg', '...not under Storage');
+  ->element_exists_not('#cat-stg', '...not under Storage')
+  ->text_is('#cat-utilities .panel-heading b', 'Utilities')->element_exists('#cat-utilities a[href="?action=install_addon&package=easynas-srv-antivirus"]', 'Antivirus is under Utilities')
+  ->element_exists_not('#cat-srv a[href$="easynas-srv-antivirus"]', '...not under Services');
 $t->get_ok('/addons')->status_is(200)
   ->element_exists('.addon-q[data-pkg="easynas-fs-nfs"][data-state=installing]', 'a badge on the one being installed')
   ->element_exists_not('a[href="?action=install_addon&package=easynas-fs-nfs"]', '...and no Install button')

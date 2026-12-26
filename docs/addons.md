@@ -140,11 +140,41 @@ own and can write only in its volume. Problems are logged in
 
 | Add-on | Provides |
 |---|---|
-| `srv-antivirus` | Antivirus: looks for malware in the shared folders with ClamAV (from EasyNAS 2.5) |
 | `srv-lxc` | Linux containers with web terminal |
 | `srv-mariadb` | MariaDB database server |
 | `srv-phpmyadmin` | phpMyAdmin, to manage the MariaDB databases in the browser |
 | `srv-radius` | FreeRADIUS server |
+
+**MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
+either a file system, where it makes a volume of its own, `mariadb` (from
+EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
+another place later moves them there. The file system, and a volume you pick,
+must belong to root and not be writable by others, as a new one is; if it isn't,
+the page says how to fix it. From EasyNAS 2.2, a new `mariadb` volume is made
+without copy-on-write, as openSUSE does for its own databases: Btrfs then writes
+changes in place, which keeps database files fast (InnoDB checks its pages
+itself). A volume made before stays as it is.
+
+**iSCSI** keeps each target's disk file on a volume. When you add a target you
+choose either a file system, where it makes a volume of its own, `iscsi` (from
+EasyNAS 2.1.1), or one of your volumes. The same rule applies: the file system,
+and a volume you pick, must belong to root and not be writable by others.
+From EasyNAS 2.2 you can tick **No copy-on-write** for a new target: faster
+for virtual machine disks, which are rewritten in place all the time, but Btrfs
+then no longer checks that file for damage nor repairs it from a second copy,
+and does not compress it.
+
+**phpMyAdmin** runs apart from the web interface, over HTTPS on port 8443, and
+is off until you turn it on. Sign in with a MariaDB account (`root`, with the
+password set on the MariaDB page). Its page has its own update button:
+phpMyAdmin, its web server and PHP are openSUSE's packages, which updating
+EasyNAS alone does not update.
+
+### Utilities
+
+| Add-on | Provides |
+|---|---|
+| `srv-antivirus` | Antivirus: looks for malware in the shared folders with ClamAV (from EasyNAS 2.5) |
 
 **Antivirus** (from EasyNAS 2.5) looks for known malware in the shared folders
 with [ClamAV](https://www.clamav.net). It scans when you press **Scan now**, or
@@ -175,31 +205,6 @@ Good to know:
   where they are.
 
 Its log is `/var/log/easynas/antivirus.log`.
-
-**MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
-either a file system, where it makes a volume of its own, `mariadb` (from
-EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
-another place later moves them there. The file system, and a volume you pick,
-must belong to root and not be writable by others, as a new one is; if it isn't,
-the page says how to fix it. From EasyNAS 2.2, a new `mariadb` volume is made
-without copy-on-write, as openSUSE does for its own databases: Btrfs then writes
-changes in place, which keeps database files fast (InnoDB checks its pages
-itself). A volume made before stays as it is.
-
-**iSCSI** keeps each target's disk file on a volume. When you add a target you
-choose either a file system, where it makes a volume of its own, `iscsi` (from
-EasyNAS 2.1.1), or one of your volumes. The same rule applies: the file system,
-and a volume you pick, must belong to root and not be writable by others.
-From EasyNAS 2.2 you can tick **No copy-on-write** for a new target: faster
-for virtual machine disks, which are rewritten in place all the time, but Btrfs
-then no longer checks that file for damage nor repairs it from a second copy,
-and does not compress it.
-
-**phpMyAdmin** runs apart from the web interface, over HTTPS on port 8443, and
-is off until you turn it on. Sign in with a MariaDB account (`root`, with the
-password set on the MariaDB page). Its page has its own update button:
-phpMyAdmin, its web server and PHP are openSUSE's packages, which updating
-EasyNAS alone does not update.
 
 ### Languages
 

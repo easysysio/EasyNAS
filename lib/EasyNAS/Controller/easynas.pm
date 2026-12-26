@@ -1032,7 +1032,7 @@ sub users_can_read
 my @menu_groups = ([storage    => 'fa-hard-drive'], [sharing  => 'fa-folder'],
                    [realm      => 'fa-users'],      [backup   => 'fa-shield-halved'],
                    [multimedia => 'fa-film'],       [services => 'fa-cubes'],
-                   [system     => 'fa-sliders']);
+                   [utilities  => 'fa-toolbox'],    [system   => 'fa-sliders']);
 # Which pages come first; the others follow by name.
 my @menu_first   = qw(filesystem volume disk folders files samba nfs users groups directory settings addons network);
 

@@ -177,7 +177,7 @@ hr { border-color: var(--line); }
 .app-icon { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 18px; background: #3f51b5; color: #fff; font-size: 30px; }
 .app > a:hover .app-icon, .app > a:focus .app-icon { box-shadow: var(--shadow); }
 .app-multimedia { background: #7a3f9d; } .app-download { background: #1d7a72; } .app-cloudbackup { background: #2468a8; }
-.app-services { background: #8a5300; }
+.app-services { background: #8a5300; } .app-utilities { background: #a03a4e; }
 
 /* "Edit Home" */
 .home-tools { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; padding: 18px 20px; border: 1px solid var(--line2); border-radius: 20px; background: var(--card); }
@@ -335,7 +335,7 @@ textarea.form-control, select[multiple].form-control, select[size].form-control 
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
   .group { left: 8px; right: 8px; bottom: calc(100% + 8px); transform: none; width: auto; max-width: none; padding: 18px 8px; gap: 16px 4px; }
   .group .app { width: 84px; }
-  .dock > a, .dock > button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px 2px; font-size: 11px; }
+  .dock > a, .dock > button { flex: 1 1 auto; min-width: 0; min-height: 52px; padding: 6px 2px; font-size: 11px; }
   .dock .badge { right: 4px; }
 }
 /* ---- Shared folders (templates/easynas/folders*.html.ep) */
@@ -374,8 +374,9 @@ details.folder-more > summary { display: list-item; margin-bottom: 10px; color: 
 .connect { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
 .connect dd { margin: 0; overflow-wrap: anywhere; }
 
-/* every group in use on a narrow phone: eight names side by side */
+/* every group in use on a narrow phone: nine names side by side, each as wide as it is */
 @media (max-width: 400px) { .dock > a, .dock > button { padding: 6px 0; font-size: 10px; letter-spacing: -.02em; } }
+@media (max-width: 350px) { .dock > a, .dock > button { font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* The actions of a table's row: icons side by side, far enough apart not to
