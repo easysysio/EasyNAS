@@ -149,9 +149,9 @@ these.
   lists the ones in no account: ID, version, processor, first and last contact.
 - Versions before 2.4.0 go on sending theirs, with the IP address, to
   `repo.easysys.io/api/stats.pl`; the portal does not see those.
-- **An account is personal data** (an email address). Before the portal opens,
-  the privacy policy has to say what it keeps and for how long, and that the user
-  can delete the account and everything with it.
+- **An account is personal data** (an email address). EasyNAS's privacy policy
+  says what is kept and for how long, and that the user can delete the account:
+  change them together.
 
 ## Decided (2026-12-24)
 
@@ -177,5 +177,5 @@ these.
 4. The NAS: `easynas-root register`, *About*, asking again (done).
 5. The portal goes online: its server, the signing key with its public half in
    `startup/registration-keys`, and a section in the guide (done). Still to do:
-   a second key, kept offline, and the privacy policy.
+   a second key, kept offline.
 6. Subscriptions, first in the payment provider's test mode.

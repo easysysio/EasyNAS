@@ -57,8 +57,8 @@ software. You are responsible for following the laws that apply to you.
 
 ## Privacy
 
-What the EasyNAS website and Cloud Backup do with your data is described in
-the [privacy policy](privacy.md).
+What EasyNAS, its website, your account and Cloud Backup do with your data is
+described in the [privacy policy](privacy.md).
 
 ## Contact
 
