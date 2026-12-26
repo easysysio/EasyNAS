@@ -11,8 +11,8 @@
 ### Statistics
 
 With each check for updates, every 6 hours, the NAS sends a few statistics to
-the EasyNAS project: an ID, the EasyNAS version and the processor type. Before
-EasyNAS 2.4, it also sends its internet address. The [privacy policy](privacy.md#easynas-statistics) says what
+the EasyNAS project: an ID, the EasyNAS version and the processor type. The
+project also keeps the internet address the NAS last sent them from. The [privacy policy](privacy.md#easynas-statistics) says what
 they are for. From EasyNAS 2.4, **Send statistics to the EasyNAS project** in
 **Settings** turns them off. The NAS still checks for updates then. A factory
 reset doesn't turn them on again.

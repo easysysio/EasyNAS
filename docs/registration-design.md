@@ -125,7 +125,7 @@ password, my NASes (add, rename, remove), my account (email, password, delete it
 
 Tables: **accounts** (email, password hash, confirmed, created), **nases**
 (account, NAS ID, name, secret's hash, added, removed,
-architecture, version, last contact), **codes** (hash, NAS,
+architecture, version, last contact and address), **codes** (hash, NAS,
 until) and **mail tokens**. Subscriptions add **products** and **subscriptions**
 (account, product, until, the payment provider's number for it) without changing
 these.
@@ -141,12 +141,15 @@ these.
 ## Privacy
 
 - From 2.4.0 each NAS sends the portal its ID, architecture and version every 6
-  hours. The privacy policy says so, and *Settings* can turn it off. No IP
-  address is sent or kept: the ID is enough to count.
+  hours. The privacy policy says so, and *Settings* can turn it off. It sends no
+  IP address; the portal keeps the last one it was contacted from, of every
+  NAS (since portal 1.0.2), and clears it when the NAS is removed or its
+  account deleted.
 - The portal keeps one row per NAS (first and last contact), deleted after 90
   silent days, and for each day only how many NASes there were. The
   administrators' *Statistics* page shows numbers only; *Unregistered NASes*
-  lists the ones in no account: ID, version, processor, first and last contact.
+  lists the ones in no account: ID, version, processor, first and last contact,
+  last address.
 - Versions before 2.4.0 go on sending theirs, with the IP address, to
   `repo.easysys.io/api/stats.pl`; the portal does not see those.
 - **An account is personal data** (an email address). EasyNAS's privacy policy

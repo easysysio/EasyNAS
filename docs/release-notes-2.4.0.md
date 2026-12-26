@@ -26,7 +26,7 @@ form. Also includes everything in 2.3.1 to 2.3.4.
 
 ## Changed
 
-- **Statistics** no longer include your internet address, and use a random ID in place of the hardware's. You can turn them off in Settings ([what is sent](https://easynas.org/privacy/#easynas-statistics)).
+- **Statistics** use a random ID in place of the hardware's, and your NAS no longer asks ifconfig.io for its internet address. You can turn them off in Settings ([what is sent](https://easynas.org/privacy/#easynas-statistics)).
 - **LXC** is now called Virtualization.
 - **Cloud Backup** has its own group in the menu, Backup.
 - **Snapshots:** rolling back or copying one keeps who can open the folder as it is now.
