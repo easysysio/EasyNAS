@@ -731,6 +731,16 @@ Type=oneshot
 ExecStart=/easynas/startup/antivirus-helper.pl due
 EOF
 
+# What the units below use of the processor, together: they give way to
+# everything else, and antivirus-helper.pl caps them at half of it.
+cat > %{buildroot}/usr/lib/systemd/system/system-antivirus.slice << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus
+
+[Slice]
+CPUWeight=20
+EOF
+
 # The signatures. Skipped when they were updated less than an hour ago.
 cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus-update.service << 'EOF'
 [Unit]
@@ -743,6 +753,7 @@ Wants=network-online.target
 Type=oneshot
 User=easynas-antivirus
 StateDirectory=easynas-antivirus
+Slice=system-antivirus.slice
 ExecCondition=+/easynas/startup/antivirus-helper.pl update-needed
 ExecStartPre=+/easynas/startup/antivirus-helper.pl prepare
 ExecStart=/usr/bin/freshclam --config-file=/run/easynas-antivirus/freshclam.conf
@@ -776,6 +787,7 @@ StopWhenUnneeded=yes
 Type=simple
 User=easynas-antivirus
 StateDirectory=easynas-antivirus
+Slice=system-antivirus.slice
 CacheDirectory=easynas-antivirus
 RuntimeDirectory=easynas-antivirus-clamd
 RuntimeDirectoryMode=0700
@@ -787,7 +799,6 @@ AmbientCapabilities=CAP_DAC_READ_SEARCH
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH
 Nice=10
 IOSchedulingClass=idle
-CPUWeight=20
 OOMScoreAdjust=500
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -813,6 +824,7 @@ After=local-fs.target easynas-antivirus-update.service easynas-antivirus-clamd.s
 
 [Service]
 Type=exec
+Slice=system-antivirus.slice
 ExecStart=/easynas/startup/antivirus-helper.pl job-scan
 KillMode=mixed
 TimeoutStopSec=60
@@ -1553,7 +1565,7 @@ fi
 # gets the virus signatures from ClamAV itself: none are in here.
 %package        srv-antivirus
 Version:        %{version}
-Release:        3
+Release:        4
 Summary:        Antivirus addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1575,6 +1587,7 @@ quarantine only when the administrator says so.
 /usr/lib/systemd/system/easynas-antivirus-update.service
 /usr/lib/systemd/system/easynas-antivirus-clamd.service
 /usr/lib/systemd/system/easynas-antivirus-scan.service
+/usr/lib/systemd/system/system-antivirus.slice
 
 %pre srv-antivirus
 /usr/bin/getent group easynas-antivirus >/dev/null || /usr/sbin/groupadd -r easynas-antivirus

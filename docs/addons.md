@@ -195,6 +195,8 @@ Good to know:
 
 - **Memory:** ClamAV needs about 1.5 GB of free memory, only while it scans. A
   scan does not start with less, so a NAS with 1 or 2 GB is too small for it.
+- **Processor:** a scan uses at most half of it, and less when something else
+  needs it. A scan of a large NAS takes many hours.
 - **What is not scanned:** files larger than 100 MB, snapshots, and what ClamAV
   cannot open, such as archives with a password. The page says how many files
   were too large or could not be read.

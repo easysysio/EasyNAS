@@ -43,6 +43,8 @@
 #   easynas-antivirus-update.service freshclam: the virus signatures, as
 #       easynas-antivirus.
 #   easynas-antivirus.timer          every hour: due.
+#   The first three are in system-antivirus.slice, which may use half of the
+#   processor (start below) and gives way to everything else.
 #
 # Where things are (root's, unless said):
 #   /etc/easynas/antivirus           settings; trusted (sha256 of the files the
@@ -90,6 +92,8 @@ my $U_CLAMD  = 'easynas-antivirus-clamd.service';
 my $U_SCAN   = 'easynas-antivirus-scan.service';
 my $U_UPDATE = 'easynas-antivirus-update.service';
 my $U_TIMER  = 'easynas-antivirus.timer';
+my $SLICE    = 'system-antivirus.slice';  # the three units above are in it
+my $CPU      = 50;                        # how much of the processor they may use together, in %
 
 my $MAX_MB   = 100;                       # a larger file isn't scanned (ClamAV's own default)
 my $MAX_SIZE = ($ENV{EASYNAS_AV_MAX} // $MAX_MB * 1024 * 1024) + 0;
@@ -166,6 +170,16 @@ sub lock_lists {
 
 # ---- the units
 sub ctl { no warnings 'exec'; return system { $SYSTEMCTL } $SYSTEMCTL, @_ }
+
+# Start a unit, with the cap on what it and the others use of the processor.
+# (systemd counts in % of one core, so it depends on how many there are.)
+sub start {
+  my ($unit) = @_;
+  my $cores = grep { /^cpu\d/ } lines("$PREFIX/proc/stat");
+  ctl('set-property', '--runtime', $SLICE, 'CPUQuota=' . $CPU * ($cores || 1) . '%') == 0
+    or say_log('the processor use of a scan could not be limited');
+  return ctl('start', '--no-block', $unit);
+}
 # Running, starting, or waiting for another one to be done.
 sub busy {
   my ($unit) = @_;
@@ -377,7 +391,7 @@ sub start_scan {
   my (undef, $free) = memory();
   fail("there is not enough free memory to scan: $free MB, and ClamAV needs $NEED_MB MB", 6) if $free < $NEED_MB;
   put_kv("$STATE/status", { result => 'waiting', start => time });
-  if (ctl('start', '--no-block', $U_SCAN) != 0) {
+  if (start($U_SCAN) != 0) {
     put_kv("$STATE/status", { result => 'failed', start => time, end => time, error => 'the scan could not be started' });
     fail('the scan could not be started');
   }
@@ -532,6 +546,7 @@ Foreground yes
 MaxThreads 2
 MaxFileSize ${MAX_MB}M
 MaxScanSize ${big}M
+MaxScanTime 600000
 FollowDirectorySymlinks no
 FollowFileSymlinks no
 ConcurrentDatabaseReload no
@@ -598,7 +613,7 @@ sub due {
   my $u = kv("$STATE/update");
   my $age = time - (($u->{when} // '') =~ /^(\d+)$/ ? $1 : 0);
   # (a scan updates them first)
-  ctl('start', '--no-block', $U_UPDATE) if $age < 0 || $age > (($u->{result} // '') eq 'ok' ? 22 : 3) * 3600;
+  start($U_UPDATE) if $age < 0 || $age > (($u->{result} // '') eq 'ok' ? 22 : 3) * 3600;
   my $c = settings();
   my $at = last_due($c) // return;
   my $s = kv("$STATE/status");
@@ -770,7 +785,7 @@ sub reset_all {
 my $cmd = shift @ARGV // usage();
 my %none = (status => \&status, scan => \&start_scan, stop => \&stop_scan, prepare => \&prepare, due => \&due, 'update-needed' => \&update_needed,
             'update-done' => \&update_done, 'job-scan' => \&job_scan, reset => \&reset_all,
-            update => sub { setup(); ctl('start', '--no-block', $U_UPDATE) == 0 or fail('the update could not be started') });
+            update => sub { setup(); start($U_UPDATE) == 0 or fail('the update could not be started') });
 my %some = (set => \&set_settings, quarantine => \&quarantine, trust => \&trust, untrust => \&untrust, restore => \&restore, delete => \&delete_kept);
 if ($none{$cmd}) { usage() if @ARGV; $none{$cmd}->() }
 elsif ($some{$cmd}) { $some{$cmd}->(@ARGV) }
