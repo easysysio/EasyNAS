@@ -92,7 +92,7 @@ ok !-e "$d/etc/easynas/antivirus", '...and nothing was made';
 
 # ---- a new one
 my $s = status();
-like $s, qr/^memory=8000\t6000$/m, 'the memory';
+like $s, qr/^memory=8000\t6000\t1500$/m, 'the memory';
 like $s, qr/^settings=all\tnever\t0\t2$/m, 'every folder, no schedule';
 is_deeply [map { $_->[0] } entries('folder', $s)], [qw(other/music pool/docs pool/films)], 'the folders';
 unlike $s, qr/^(?:signatures|scan|found|kept|trusted|update)=/m, 'nothing else yet';

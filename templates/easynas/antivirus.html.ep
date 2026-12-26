@@ -27,8 +27,9 @@
      <div class="tab-pane fade<%= $open_tab eq 'scan' ? ' in active' : '' %>" id="tabs-scan">
       <br>
       <p class="text-muted"><%= ($TEXT->{'av_intro'} || 'Looks for known malware in the shared folders with ClamAV. No scanner finds everything, so keep backups and the protection on your computers too. Nothing is moved or deleted unless you say so.') %></p>
-% if ($s->{memory} && $s->{memory} < 2900) {
-      <div class="alert alert-warning" id="av-memory"><%= sprintf(($TEXT->{'av_low_memory'} || 'This NAS has %s of memory. ClamAV needs about 1.5 GB of it free to scan, so a scan may not start.'), sprintf('%.1f GB', $s->{memory} / 1024)) %></div>
+% my $mem = $s->{memory};
+% if (!$s->{busy} && $mem->{need} && $mem->{free} < $mem->{need}) {
+      <div class="alert alert-warning" id="av-memory"><%= sprintf(($TEXT->{'av_low_memory'} || 'There is not enough free memory for a scan now. ClamAV needs %s free, and %s of the %s in this NAS is free. Turn off something that uses a lot of memory, or add some.'), map { sprintf('%.1f GB', $_ / 1024) } @$mem{qw(need free all)}) %></div>
 % }
 % if ($s->{busy}) {
       <p id="av-progress"><i class="fa fa-spinner fa-spin fa-fw"></i> <span id="av-progress-text"><%= $progress %></span></p>

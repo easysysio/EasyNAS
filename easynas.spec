@@ -1553,7 +1553,7 @@ fi
 # gets the virus signatures from ClamAV itself: none are in here.
 %package        srv-antivirus
 Version:        %{version}
-Release:        2
+Release:        3
 Summary:        Antivirus addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
