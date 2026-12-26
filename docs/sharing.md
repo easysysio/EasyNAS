@@ -105,6 +105,8 @@ download, upload, copy, move, rename and delete, with no client to set up.
   membership of a share's group is what gives access to it.
 - Pools and volumes themselves are read-only here — create and remove those
   under **Storage**. Files and folders inside a volume are fair game.
+- EasyNAS's own folders, such as `.easynas` and `.easynas-snapshots`, aren't
+  shown (from EasyNAS 2.5).
 - Uploads are sent in pieces, so there is no size limit, and a file only
   appears under its name once it has arrived completely.
 - **Upload folder** (or drag a folder onto the list) sends a whole folder tree.

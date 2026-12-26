@@ -349,6 +349,25 @@ PY
   is($j->{error}, 'badpath', 'zipcheck: climbing out');
 }
 
+# ---- EasyNAS's own folders and files are not shown
+{
+  my @pool = qw(.easynas-snapshots .easynas-cloudbackup .easynas-quarantine .easynas-rollback-vol);
+  for my $d (map({ "$root/pool/$_" } @pool), "$vol/.easynas", "$vol/z/.easynas") { mkdir $d or die "$d: $!" }
+  put_file("$vol/.easynas/samba.share", "x");
+  put_file("$vol/z/.easynas/samba.share", "x");
+  put_file("$vol/z/.hidden", "mine\n");
+  put_file("$vol/z/.easynas_notes", "mine too\n");
+  is(join(' ', sort keys %{ names((h(['list', 'pool']))[0]) }), 'vol vol2', "a pool: its volumes only");
+  ok(!names((h(['list', 'pool/vol']))[0])->{'.easynas'}, 'a volume: no .easynas');
+  my $n = names((h(['list', 'pool/vol/z']))[0]);
+  ok($n->{'.hidden'} && $n->{'.easynas_notes'} && !$n->{'.easynas'}, "...but the user's own hidden files");
+  my (undef, undef, $raw) = h(['zip', 'pool/vol/z']);
+  ok(index($raw, 'z/.hidden') >= 0 && index($raw, 'samba.share') < 0, 'a zip: the same');
+  my ($j) = h(['list', 'pool/.easynas-snapshots']);
+  ok($j->{ok}, 'its address still opens it');
+  rmdir "$root/pool/$_" for @pool;
+}
+
 # ---- the kernel has the last word on permissions
 SKIP: {
   skip 'running as root: permissions are not enforced', 7 if $> == 0;

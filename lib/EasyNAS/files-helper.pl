@@ -51,6 +51,10 @@ use File::Temp ();
 my $MIN_DEPTH = 2;
 # An upload in progress; hidden from listings, renamed into place when complete.
 my $PART = '.easynas-part';
+# Not shown and not in a zip: that, and what EasyNAS keeps for itself -- a
+# volume's .easynas, a pool's .easynas-snapshots, -cloudbackup, -quarantine...
+# Hidden only to keep the list tidy: its address still opens it, for whoever may.
+sub ours { return $_[0] =~ /\Q$PART\E$/ || $_[0] =~ /\A\.easynas(?:-|\z)/ }
 
 my $json = JSON::PP->new->utf8->canonical;
 
@@ -224,7 +228,7 @@ if ($op eq 'list') {
   opendir(my $dh, $dir) or fail(errcode(), $!);
   my @entries;
   while (defined(my $n = readdir($dh))) {
-    next if $n eq '.' || $n eq '..' || $n =~ /\Q$PART\E$/;
+    next if $n eq '.' || $n eq '..' || ours($n);
     my $e = describe("$dir/$n", $n) or next;
     push @entries, $e;
   }
@@ -395,7 +399,7 @@ if ($op eq 'zip') {
     $add->($path, undef, @st);
     my $dh;
     if (!opendir($dh, $full)) { push @skipped, ["$path/", "$!"]; return; }
-    my @names = sort grep { $_ ne '.' && $_ ne '..' && !/\Q$PART\E$/ } readdir($dh);
+    my @names = sort grep { $_ ne '.' && $_ ne '..' && !ours($_) } readdir($dh);
     closedir $dh;
     foreach my $n (@names) {
       my ($p, $f) = ("$path/$n", "$full/$n");
