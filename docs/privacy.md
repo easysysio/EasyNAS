@@ -10,7 +10,7 @@ Change both copies together. -->
 
 # Privacy policy
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*
 
 This policy explains what the EasySYS websites learn about you when you visit
 them, what we do with it, and the choices you have. In short: the sites have
@@ -131,9 +131,12 @@ sends us:
 It never sends your files, the names of files, folders or users, passwords or
 settings.
 
-We use the statistics only to count how many NASes run EasyNAS, which versions
-and on what hardware, so we know what to support. We don't use them to find out
-who you are, and we don't share them. They are deleted after 90
+We use the statistics to see how many NASes run EasyNAS, which versions and on
+what hardware, so we know what to support. From EasyNAS 2.4, the administrators
+of [my.easynas.org](https://my.easynas.org) can also see a list of the NASes that
+aren't registered: the ID, version and processor type of each, and when it first
+and last sent statistics. We don't use them to find out who you are, and we don't
+share them. They are deleted after 90
 days: from EasyNAS 2.4, 90 days after your NAS last sent any. We keep how many
 NASes there were on each day, which is only a number.
 

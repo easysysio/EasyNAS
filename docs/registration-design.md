@@ -145,7 +145,8 @@ these.
   address is sent or kept: the ID is enough to count.
 - The portal keeps one row per NAS (first and last contact), deleted after 90
   silent days, and for each day only how many NASes there were. The
-  administrators' *Statistics* page shows numbers, never an ID.
+  administrators' *Statistics* page shows numbers only; *Unregistered NASes*
+  lists the ones in no account: ID, version, processor, first and last contact.
 - Versions before 2.4.0 go on sending theirs, with the IP address, to
   `repo.easysys.io/api/stats.pl`; the portal does not see those.
 - **An account is personal data** (an email address). Before the portal opens,
