@@ -211,7 +211,7 @@ is_deeply $zyp->(), [], 'same channel: nothing run';
 {
   $ts->get_ok('/settings')->element_exists('#tabs-1 #stats-form input[name=stats][checked]', 'statistics: on, on the first tab')
     ->text_like('#stats-form .help-block small' => qr/NAS ID.*EasyNAS version.*processor/, '...with what is sent')
-    ->text_unlike('#stats-form .help-block small' => qr/address/, '...the internet address is not');
+    ->text_like('#stats-form .help-block small' => qr/internet address they come from is kept/, '...and what the portal keeps besides');
   $ts->get_ok('/settings?action=setstats');
   is $easynas::STATS, 1, 'a GET changes nothing';
   $ts->post_ok('/settings' => form => { action => 'setstats' })->text_like('.alert-success' => qr/No more statistics/);

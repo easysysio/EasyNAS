@@ -64,10 +64,11 @@ sends us:
   computer it runs on.
 - **The EasyNAS version.**
 - **The processor type,** such as `x86_64` or `aarch64`.
-- **Before EasyNAS 2.4, its internet address (IP address).** To find it out, the
-  NAS asks [ifconfig.io](https://ifconfig.io), a service we don't run, which
-  therefore sees that address too. From EasyNAS 2.4, the NAS doesn't ask for its
-  address or send it, and we don't keep it with the statistics.
+- **Its internet address (IP address).** From EasyNAS 2.4, the NAS doesn't send
+  it: we see it when the NAS contacts us, as every web server does, and keep the
+  last one with the statistics. Before EasyNAS 2.4, the NAS sends it. To find it
+  out, it asks [ifconfig.io](https://ifconfig.io), a service we don't run, which
+  therefore sees that address too.
 
 It never sends your files, the names of files, folders or users, passwords or
 settings.
@@ -75,8 +76,8 @@ settings.
 We use the statistics to see how many NASes run EasyNAS, which versions and on
 what hardware, so we know what to support. From EasyNAS 2.4, the administrators
 of [my.easynas.org](https://my.easynas.org) can also see a list of the NASes that
-aren't registered: the ID, version and processor type of each, and when it first
-and last sent statistics. We don't use them to find out who you are, and we don't
+aren't registered: the ID, version, processor type and last internet address of
+each, and when it first and last sent statistics. We don't use them to find out who you are, and we don't
 share them. If you register your NAS, its ID is also in your
 [account](#easynas-account). Statistics are deleted after 90 days: from EasyNAS
 2.4, 90 days after your NAS last sent any. We keep how many NASes there were on
@@ -86,7 +87,8 @@ each day, which is only a number.
 project** in **Settings**. The NAS still checks for updates, which leaves the
 usual [server logs](#server-logs). A NAS that you registered at
 [my.easynas.org](https://my.easynas.org) still sends its ID, version and
-processor type there, until you remove it from your account.
+processor type there, and we keep its last internet address, until you remove it
+from your account.
 
 Legal basis: our legitimate interest in knowing which versions and hardware are
 in use (GDPR Article 6(1)(f)).
@@ -105,8 +107,9 @@ register your NASes in it. EasyNAS works the same without one.
 - **When you opened the account.**
 
 **What we keep about each NAS you add:** its ID, the name you give it, when you
-added it, its EasyNAS version and processor type, when it last contacted us, and
-a scrambled form of the key it identifies itself with.
+added it, its EasyNAS version and processor type, when it last contacted us and
+from which internet address (IP address), and a scrambled form of the key it
+identifies itself with.
 
 A registered NAS contacts us every 6 hours, to ask whether it is still
 registered. This doesn't depend on the statistics setting: remove the NAS from
@@ -127,8 +130,8 @@ or share it.
   address with it, expire after a day.
 
 To stop people from guessing passwords, the portal counts attempts for each IP
-address. It keeps the address only in a scrambled form, for no more than two
-hours.
+address. For that, it keeps the address only in a scrambled form, for no more
+than two hours.
 
 **Cookie:** the portal uses one cookie, `easynas-portal`. It keeps you signed in
 and protects the forms, and it expires 7 days after your last visit. The portal
