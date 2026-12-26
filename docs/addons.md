@@ -27,12 +27,12 @@ removing Samba stops the shares. Your data stays.
 | `fs-ftp` | FTP server (pure-ftpd) |
 | `fs-tftp` | TFTP server |
 | `fs-rsyncd` | rsync daemon |
-| `stg-iscsi` | iSCSI target |
 
-### Backup
+### Storage
 
 | Add-on | Provides |
 |---|---|
+| `stg-iscsi` | iSCSI target |
 | `stg-cloudbackup` | Volumes backed up to Google Drive, Box or Dropbox (from EasyNAS 2.2) |
 
 **Cloud Backup** (from EasyNAS 2.2) copies volumes to a cloud account, one way:
