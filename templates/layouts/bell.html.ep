@@ -1,0 +1,30 @@
+%# The bell: the administrator's alerts and messages (startup/notify.pl). In every
+%# page's top bar, and by itself for js/easynas-frame.js, which looks again.
+% use POSIX ();
+		<div class="dropdown" id="bell">
+                        <a class="top-button dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" href="#" title="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>" aria-label="<%= ($TEXT->{'bell'} || 'Alerts and messages') %>">
+                            <i class="fa fa-bell fa-fw"></i>
+% if (@$bell) {
+                            <span class="label <%= (grep { $_->{level} eq 'alert' } @$bell) ? 'label-danger' : 'label-info' %>" id="bell-count"><%= scalar @$bell %></span>
+% }
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-right" id="bell-list">
+% if (!@$bell) {
+                            <li><div class="text-muted" style="padding:12px 15px"><%= ($TEXT->{'bell_none'} || 'No alerts or messages.') %></div></li>
+% }
+% for my $n (@$bell) {
+                            <li class="bell-item bell-<%= $n->{level} %>" style="padding:8px 12px;border-bottom:1px solid rgba(128,128,128,.25);white-space:normal">
+                                <a data-post class="pull-right bell-clear" href="/notifications?id=<%= $n->{id} %>&back=<%= $here %>" title="<%= ($TEXT->{'bell_clear'} || 'Clear') %>" style="padding:0 0 0 8px"><i class="fa fa-xmark"></i></a>
+                                <i class="fa <%= $n->{level} eq 'alert' ? 'fa-triangle-exclamation text-danger' : 'fa-circle-info text-info' %> fa-fw"></i>
+                                <strong class="bell-title"><%= $n->{title} %></strong>
+% if ($n->{text} ne '') {
+                                <div class="small bell-text" style="margin-top:3px"><%= $n->{text} %></div>
+% }
+                                <div class="small text-muted"><%= POSIX::strftime('%Y-%m-%d %H:%M', localtime $n->{time}) %></div>
+                            </li>
+% }
+% if (@$bell) {
+                            <li><a data-post href="/notifications?id=all&back=<%= $here %>" id="bell-clear-all" style="text-align:center;padding:8px"><%= ($TEXT->{'bell_clear_all'} || 'Clear all') %></a></li>
+% }
+                        </ul>
+		</div>

@@ -76,3 +76,35 @@
     window.addEventListener('pageshow', function () { only(null); });
   });
 })();
+
+// The bell looks again by itself, on every page, so an alert shows without
+// opening another one: soon after the page is there (what a page just did may
+// be told a moment later), then every half a minute while it is looked at. Not
+// while its list is open: it would change under the pointer.
+(function () {
+  document.addEventListener('DOMContentLoaded', function () {
+    var bell = document.getElementById('bell'), timer;
+    if (!bell || !window.fetch) return;
+    function put(fresh) {
+      var link = bell.querySelector('a'), old = document.getElementById('bell-count'), count = fresh.getElementById('bell-count');
+      if (old) old.remove();
+      if (count) link.appendChild(document.importNode(count, true));
+      document.getElementById('bell-list').replaceWith(document.importNode(fresh.getElementById('bell-list'), true));
+    }
+    function look() {
+      clearTimeout(timer);
+      if (document.hidden) return;                     // (visibilitychange looks again)
+      fetch('/notifications?back=' + encodeURIComponent(location.pathname), { cache: 'no-store', credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (html) {
+          var fresh = new DOMParser().parseFromString(html, 'text/html');
+          // (Signed out meanwhile: that is the sign-in page.)
+          if (fresh.getElementById('bell-list') && !bell.classList.contains('open')) put(fresh);
+        })
+        .catch(function () {})
+        .finally(function () { clearTimeout(timer); timer = setTimeout(look, 30000); });
+    }
+    timer = setTimeout(look, 5000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) look(); });
+  });
+})();
