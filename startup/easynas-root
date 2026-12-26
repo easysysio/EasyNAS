@@ -614,7 +614,7 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
            firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
            'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
-           download => '/easynas/startup/download-helper.sh',
+           download => '/easynas/startup/download-helper.sh', antivirus => '/easynas/startup/antivirus-helper.pl',
            curl => '/usr/bin/curl', openssl => '/usr/bin/openssl',
            getfacl => '/usr/bin/getfacl', setfacl => '/usr/bin/setfacl', find => '/usr/bin/find', chown => '/usr/bin/chown', sh => '/bin/sh');
 sub bin { my ($n) = @_; return defined $BIN_DIR ? "$BIN_DIR/$n" : $BIN{$n} }
@@ -2648,6 +2648,8 @@ sub reset_cmd {
   $try->('cloud backups', bin('cloudbackup'), 'reset') if -x bin('cloudbackup');
   # Download Station's settings and list; what it downloaded stays.
   $try->('Download Station', bin('download'), 'reset') if -x bin('download');
+  # Antivirus's settings and what it found; what is in quarantine stays.
+  $try->('Antivirus', bin('antivirus'), 'reset') if -x bin('antivirus');
 
   # Network: DHCP on every network card. Not on what is no card (no device
   # behind it): the containers' bridge has its own address. A card with no

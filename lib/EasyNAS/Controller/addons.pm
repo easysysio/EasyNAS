@@ -22,6 +22,7 @@ my %addon_icon = (
  radius  => "fa-circle",            iscsi  => "fa-external-link",
  phpmyadmin => "fa-table",          jellyfin => "fa-film",
  cloudbackup => "fa-cloud-arrow-up", download => "fa-cloud-arrow-down",
+ antivirus => "fa-shield-virus",
 );
 
 

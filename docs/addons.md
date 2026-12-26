@@ -140,10 +140,41 @@ own and can write only in its volume. Problems are logged in
 
 | Add-on | Provides |
 |---|---|
+| `srv-antivirus` | Antivirus: looks for malware in the shared folders with ClamAV (from EasyNAS 2.5) |
 | `srv-lxc` | Linux containers with web terminal |
 | `srv-mariadb` | MariaDB database server |
 | `srv-phpmyadmin` | phpMyAdmin, to manage the MariaDB databases in the browser |
 | `srv-radius` | FreeRADIUS server |
+
+**Antivirus** (from EasyNAS 2.5) looks for known malware in the shared folders
+with [ClamAV](https://www.clamav.net). It scans when you press **Scan now**, or
+every day or week at an hour you choose in its **Settings**, where you can also
+pick the folders. ClamAV's servers provide the virus signatures: the NAS
+downloads them itself, once a day and before a scan.
+
+It only reports what it finds: on its page, in the bell, and by email if you
+set that up. Then you decide about each file:
+
+- **Move to quarantine** takes it out of its folder, to where nobody can open
+  it (`.easynas-quarantine` on the same file system). On the **Quarantine** tab
+  you can **Restore** it to its folder, or **Delete** it for good.
+- **Not malware** stops reporting that file, until it changes. Scanners are
+  sometimes wrong about a file.
+
+Good to know:
+
+- **Memory:** ClamAV needs about 1.5 GB of free memory, only while it scans. A
+  scan does not start with less, so a NAS with 1 or 2 GB is too small for it.
+- **What is not scanned:** files larger than 100 MB, snapshots, and what ClamAV
+  cannot open, such as archives with a password. The page says how many files
+  were too large or could not be read.
+- **It is one layer, not all of it:** files are checked during a scan, not when
+  they are saved, and no scanner knows all malware. Keep backups, snapshots
+  and the protection on your computers.
+- Removing the add-on, or a factory reset, leaves the files in quarantine
+  where they are.
+
+Its log is `/var/log/easynas/antivirus.log`.
 
 **MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
 either a file system, where it makes a volume of its own, `mariadb` (from

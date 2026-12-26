@@ -87,10 +87,10 @@ is "@{[map { $_->{name} } @lost]}", '', 'no page is left out';
 is "@{[grep { @{ $in{$_} } > 1 } sort keys %in]}", '', '...nor there twice';
 is $in{other}[0], 'services', 'an add-on of a kind nobody knows: under Services';
 is_deeply [grep { $in{$_->{program}} && $_->{type} ne 'gadgets' && $in{$_->{program}}[0] ne $_->{type} } values %all], [], 'every other: in the group it names itself';
-is_deeply [sort grep { $in{$_}[0] eq 'services' } keys %in], [qw(lxc mariadb other phpmyadmin radius)], '...LXC and MariaDB under Services';
+is_deeply [sort grep { $in{$_}[0] eq 'services' } keys %in], [qw(antivirus lxc mariadb other phpmyadmin radius)], '...LXC and MariaDB under Services';
 ok !$in{off}, 'one that is turned off: not there';
 my %first = map { $_->{id} => $_->{pages}[0]{program} } @menu;
-is_deeply \%first, { storage => 'filesystem', sharing => 'folders', realm => 'users', backup => 'cloudbackup', multimedia => 'dlna', services => 'mariadb', system => 'settings' }, 'what each shows first';
+is_deeply \%first, { storage => 'filesystem', sharing => 'folders', realm => 'users', backup => 'cloudbackup', multimedia => 'dlna', services => 'antivirus', system => 'settings' }, 'what each shows first';
 
 # ---- Home
 $t->get_ok('/')->status_is(200)
@@ -227,7 +227,7 @@ is easynas::stats_on(), 1, '...on';
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin cloudbackup);
 utime 1, 1, "$addons";
 is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage sharing realm services system)], 'nothing of Media and Backup installed: neither is there';
-unlink "$addons/$_.easynas" for qw(lxc mariadb phpmyadmin radius other);
+unlink "$addons/$_.easynas" for qw(antivirus lxc mariadb phpmyadmin radius other);
 utime 2, 2, "$addons";
 $t->get_ok('/')->element_exists_not('#dock-services', 'nothing of Services: no Services')->element_exists_not('#group-services')->element_exists('#dock-storage');
 $_->copy_to($addons) for Mojo::File->new("$root/addons/mariadb.easynas"), Mojo::File->new("$root/addons/lxc.easynas");

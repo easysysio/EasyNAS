@@ -58,6 +58,8 @@ Provides:       easynas(jellyfin-helper) = 3
 Provides:       easynas(cloudbackup-helper) = 1
 # download-helper.sh (the Download Station add-on's root side), which the sudoers rule names
 Provides:       easynas(download-helper) = 1
+# antivirus-helper.pl (the Antivirus add-on's root side), which the sudoers rule names
+Provides:       easynas(antivirus-helper) = 1
 # startup/easynas-root: service <action> <unit>; 2: file, share-marker,
 # hostname; 3: startup/conf-perms.sh, root's /etc/easynas/{rsyncd,raddb,...};
 # 4: fs, vol, disk, query (the storage pages); 5: user, group, auth, net,
@@ -129,7 +131,7 @@ cp easy_n_a_s.yml %{buildroot}/easynas/
 # no wildcards. A command with no arguments listed takes any (the helpers
 # check them); t/sudoers.t holds this rule to that.
 cat > %{buildroot}/etc/sudoers.d/easynas << 'EOF'
-easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh, /easynas/startup/cloudbackup-helper.sh, /easynas/startup/download-helper.sh
+easynas ALL = (root) NOPASSWD: /easynas/startup/easynas-root, /easynas/startup/lxc-helper.sh, /easynas/startup/mariadb-storage.sh, /easynas/startup/jellyfin-helper.sh, /easynas/startup/cloudbackup-helper.sh, /easynas/startup/download-helper.sh, /easynas/startup/antivirus-helper.pl
 EOF
 chmod 440 %{buildroot}/etc/sudoers.d/easynas
 
@@ -155,6 +157,7 @@ cat > %{buildroot}/etc/easynas/addons/easynas.addons << 'EOF'
 <solvable status="not-installed" name="easynas-mm-dlna" summary="DLNA addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-download" summary="Download Station addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-mm-jellyfin" summary="Jellyfin addon for EasyNAS" kind="package"/>
+<solvable status="not-installed" name="easynas-srv-antivirus" summary="Antivirus addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-lxc" summary="Virtualization addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-mariadb" summary="MariaDB addon for EasyNAS" kind="package"/>
 <solvable status="not-installed" name="easynas-srv-phpmyadmin" summary="phpMyAdmin addon for EasyNAS" kind="package"/>
@@ -697,6 +700,120 @@ Wants=network-online.target
 [Service]
 Type=exec
 ExecStart=/easynas/startup/cloudbackup-helper.sh job-run %i
+KillMode=mixed
+TimeoutStopSec=60
+Nice=10
+IOSchedulingClass=idle
+EOF
+
+# Antivirus: ClamAV's programs (openSUSE's package), as an account of their own.
+# Every hour antivirus-helper.pl due sees to the signatures (once a day) and
+# starts a scan that is due.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus.timer << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus: hourly check for what is due
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus.service << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus: what is due
+
+[Service]
+Type=oneshot
+ExecStart=/easynas/startup/antivirus-helper.pl due
+EOF
+
+# The signatures. Skipped when they were updated less than an hour ago.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus-update.service << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus: the virus signatures (freshclam)
+Documentation=man:freshclam(1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=easynas-antivirus
+StateDirectory=easynas-antivirus
+ExecCondition=+/easynas/startup/antivirus-helper.pl update-needed
+ExecStartPre=+/easynas/startup/antivirus-helper.pl prepare
+ExecStart=/usr/bin/freshclam --config-file=/run/easynas-antivirus/freshclam.conf
+ExecStopPost=+/easynas/startup/antivirus-helper.pl update-done
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+TemporaryFileSystem=/mnt
+EOF
+
+# The scanner. It reads whatever people put in the shared folders, so it can
+# read every file there, but write none, and has no network. It holds over 1 GB
+# of memory: it is there while something is scanned, and goes with the scan.
+cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus-clamd.service << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus: the scanner (clamd)
+Documentation=man:clamd(8)
+After=local-fs.target easynas-antivirus-update.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=simple
+User=easynas-antivirus
+StateDirectory=easynas-antivirus
+CacheDirectory=easynas-antivirus
+RuntimeDirectory=easynas-antivirus-clamd
+RuntimeDirectoryMode=0700
+ExecStartPre=+/easynas/startup/antivirus-helper.pl prepare
+ExecStart=/usr/sbin/clamd --config-file=/run/easynas-antivirus/clamd.conf
+Restart=on-failure
+RestartSec=5
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+OOMScoreAdjust=500
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+InaccessiblePaths=-/etc/shadow -/etc/easynas -/var/lib/easynas
+EOF
+
+# A scan: newer signatures first, then the scanner (Wants, not Requires: the
+# scanner may be started again on the way without ending the scan).
+cat > %{buildroot}/usr/lib/systemd/system/easynas-antivirus-scan.service << 'EOF'
+[Unit]
+Description=EasyNAS Antivirus: a scan of the shared folders
+Wants=easynas-antivirus-update.service easynas-antivirus-clamd.service
+After=local-fs.target easynas-antivirus-update.service easynas-antivirus-clamd.service
+
+[Service]
+Type=exec
+ExecStart=/easynas/startup/antivirus-helper.pl job-scan
 KillMode=mixed
 TimeoutStopSec=60
 Nice=10
@@ -1427,6 +1544,56 @@ if [ "$1" = 0 ] ; then
   /usr/bin/systemctl stop easynas-jellyfin-job.service 2>/dev/null || true
   /usr/bin/systemctl disable --now easynas-jellyfin.service 2>/dev/null || true
   /easynas/startup/jellyfin-helper.sh remove 2>/dev/null || true
+fi
+
+
+#### Antivirus ####
+# ClamAV (openSUSE's package), run as separate programs; the root side is
+# startup/antivirus-helper.pl (in the core, which sudoers names). Each NAS
+# gets the virus signatures from ClamAV itself: none are in here.
+%package        srv-antivirus
+Version:        %{version}
+Release:        1
+Summary:        Antivirus addon for EasyNAS
+Group:          easynas/addon
+Requires:       easynas >= %{version}
+Requires:       easynas(antivirus-helper) >= 1
+Requires:       clamav
+
+%description srv-antivirus
+Antivirus for EasyNAS: looks for known malware in the shared folders with
+ClamAV, now or on a schedule. What it finds is reported, and moved to
+quarantine only when the administrator says so.
+
+%files srv-antivirus
+/easynas/addons/antivirus.easynas
+/easynas/lib/EasyNAS/Controller/antivirus.pm
+/easynas/templates/easynas/antivirus.html.ep
+/easynas/lang/en-en/lang_english_antivirus.pl
+/usr/lib/systemd/system/easynas-antivirus.timer
+/usr/lib/systemd/system/easynas-antivirus.service
+/usr/lib/systemd/system/easynas-antivirus-update.service
+/usr/lib/systemd/system/easynas-antivirus-clamd.service
+/usr/lib/systemd/system/easynas-antivirus-scan.service
+
+%pre srv-antivirus
+/usr/bin/getent group easynas-antivirus >/dev/null || /usr/sbin/groupadd -r easynas-antivirus
+/usr/bin/getent passwd easynas-antivirus >/dev/null || /usr/sbin/useradd -r -g easynas-antivirus -d /var/lib/easynas-antivirus -s /usr/sbin/nologin easynas-antivirus
+
+%post srv-antivirus
+/easynas/startup/conf-perms.sh || :
+/usr/bin/systemctl daemon-reload 2>/dev/null || true
+/usr/bin/systemctl enable easynas-antivirus.timer 2>/dev/null || true
+[ ! -d /run/systemd/system ] || /usr/bin/systemctl start easynas-antivirus.timer 2>/dev/null || true
+
+%preun srv-antivirus
+# On final removal (not upgrade): stopped, and its settings, results and
+# signatures gone. What is in quarantine stays, in each file system's
+# .easynas-quarantine, which only root can open.
+if [ "$1" = 0 ] ; then
+  /usr/bin/systemctl disable --now easynas-antivirus.timer 2>/dev/null || true
+  /easynas/startup/antivirus-helper.pl reset 2>/dev/null || true
+  rm -rf /var/lib/easynas-antivirus /var/cache/easynas-antivirus
 fi
 
 
