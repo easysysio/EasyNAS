@@ -374,7 +374,7 @@ details.folder-more > summary { display: list-item; margin-bottom: 10px; color: 
 .connect { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; }
 .connect dd { margin: 0; overflow-wrap: anywhere; }
 
-/* every group in use on a narrow phone: nine names side by side, each as wide as it is */
+/* every group in use on a narrow phone: eight names side by side, each as wide as it is */
 @media (max-width: 400px) { .dock > a, .dock > button { padding: 6px 0; font-size: 10px; letter-spacing: -.02em; } }
 @media (max-width: 350px) { .dock > a, .dock > button { font-size: 9px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

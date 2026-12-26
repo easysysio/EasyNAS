@@ -79,7 +79,7 @@ my $t = Test::Mojo->new;
 
 # ---- the menu: what it holds
 my @menu = easynas::get_menu();
-is_deeply [map { $_->{id} } @menu], [qw(storage sharing realm backup multimedia services utilities system)], 'the groups, in order (Home is the layout\'s)';
+is_deeply [map { $_->{id} } @menu], [qw(storage sharing realm multimedia services utilities system)], 'the groups, in order (Home is the layout\'s)';
 my %in;
 for my $g (@menu) { push @{ $in{$_->{program}} }, $g->{id} for @{ $g->{pages} } }
 my @lost = grep { !$in{$_->{program}} } grep { $_->{type} ne '' && $_->{enable} ne 'false' } values %all;
@@ -90,15 +90,15 @@ is_deeply [grep { $in{$_->{program}} && $_->{type} ne 'gadgets' && $in{$_->{prog
 is_deeply [sort grep { $in{$_}[0] eq 'services' } keys %in], [qw(lxc mariadb other phpmyadmin radius)], '...LXC and MariaDB under Services';
 ok !$in{off}, 'one that is turned off: not there';
 my %first = map { $_->{id} => $_->{pages}[0]{program} } @menu;
-is_deeply \%first, { storage => 'filesystem', sharing => 'folders', realm => 'users', backup => 'cloudbackup', multimedia => 'dlna', services => 'mariadb', utilities => 'antivirus', system => 'settings' }, 'what each shows first';
+is_deeply \%first, { storage => 'filesystem', sharing => 'folders', realm => 'users', multimedia => 'dlna', services => 'mariadb', utilities => 'antivirus', system => 'settings' }, 'what each shows first';
 
 # ---- Home
 $t->get_ok('/')->status_is(200)
   ->text_is('#dock a[aria-current=page] span', 'Home', 'Home: marked in the menu')
   ->element_exists('main.home', '...and in no window')
   ->element_exists_not('#window-close')->element_exists_not('#pages');
-is $t->tx->res->dom->find('#dock > a, #dock > button')->size, 9, 'nine entries';
-is $t->tx->res->dom->find('#dock > a > span, #dock > button > span')->map('text')->join(' '), 'Home Storage Sharing Users Backup Media Services Utilities Settings', '...by name';
+is $t->tx->res->dom->find('#dock > a, #dock > button')->size, 8, 'eight entries';
+is $t->tx->res->dom->find('#dock > a > span, #dock > button > span')->map('text')->join(' '), 'Home Storage Sharing Users Media Services Utilities Settings', '...by name';
 for my $g (@menu) {
   my $b = $t->tx->res->dom->at('#dock-' . $g->{id} . '[aria-expanded=false]');
   my $box = $t->tx->res->dom->at('#' . $b->attr('aria-controls') . '[hidden]');
@@ -226,7 +226,7 @@ is easynas::stats_on(), 1, '...on';
 # ---- a group with nothing installed isn't in the menu
 unlink "$addons/$_.easynas" for qw(dlna download jellyfin cloudbackup);
 utime 1, 1, "$addons";
-is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage sharing realm services utilities system)], 'nothing of Media and Backup installed: neither is there';
+is_deeply [map { $_->{id} } easynas::get_menu()], [qw(storage sharing realm services utilities system)], 'nothing of Media installed: it is not there';
 unlink "$addons/$_.easynas" for qw(antivirus lxc mariadb phpmyadmin radius other);
 utime 2, 2, "$addons";
 $t->get_ok('/')->element_exists_not('#dock-services', 'nothing of Services: no Services')->element_exists_not('#group-services')->element_exists('#dock-storage');
