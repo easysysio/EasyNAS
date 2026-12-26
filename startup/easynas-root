@@ -125,6 +125,10 @@
 #   easynas-root zypper repos|active-repo
 #   easynas-root zypper refresh [<repo>]
 #   easynas-root zypper addrepo|removerepo <repo>
+#   easynas-root zypper restore-repo
+#       The stable channel's repository again, on a NAS that has neither: the
+#       packages before 8 July 2026 owned the .repo files, so updating from one
+#       of them takes them away, and with them every later update.
 #   easynas-root zypper update-list|addon-list
 #   easynas-root zypper info <package>
 #   easynas-root zypper remove <add-on package>
@@ -1936,10 +1940,10 @@ sub zypper_cmd {
   my ($op, @a) = @_;
   $op //= '';
   my @z = (bin('zypper'), '--non-interactive');
-  my %n = (repos => 0, 'active-repo' => 0, refresh => [0, 1], addrepo => 1, removerepo => 1,
+  my %n = (repos => 0, 'active-repo' => 0, refresh => [0, 1], addrepo => 1, removerepo => 1, 'restore-repo' => 0,
            'update-list' => 0, 'addon-list' => 0, info => 1, remove => 1, 'update-easynas' => 0, reinstall => [1, 300]);
   my $n = $n{$op};
-  refuse("usage: zypper repos|active-repo|refresh|addrepo|removerepo|update-list|addon-list|info|remove ...")
+  refuse("usage: zypper repos|active-repo|refresh|addrepo|removerepo|restore-repo|update-list|addon-list|info|remove ...")
     unless defined $n && !grep { !defined } @a;
   my ($min, $max) = ref $n ? @$n : ($n, $n);
   refuse("usage: zypper $op ...") unless @a >= $min && @a <= $max;
@@ -1948,6 +1952,14 @@ sub zypper_cmd {
   if ($op eq 'refresh')     { run_exec(@z, '--quiet', '--gpg-auto-import-keys', 'refresh', @a ? repo_arg($a[0]) : active_repo()) }
   if ($op eq 'addrepo')     { my $r = repo_arg($a[0]); run_exec(@z, '--quiet', 'addrepo', '--refresh', $REPO{$r}, $r) }
   if ($op eq 'removerepo')  { run_exec(@z, '--quiet', 'removerepo', repo_arg($a[0])) }
+  if ($op eq 'restore-repo') {
+    # One that is there but disabled is somebody's choice. 6: no repositories
+    # at all; any other failure says nothing about ours.
+    my ($out, $st) = capture(@z, '--quiet', '--xmlout', 'repos');
+    exit $st if $st != 0 && $st != 6;
+    exit 0 if $out =~ m{alias="EasyNAS(?:_Beta)?"|//repo\.easysys\.io/easynas/};
+    run_exec(@z, '--quiet', 'addrepo', '--refresh', $REPO{EasyNAS}, 'EasyNAS');
+  }
   if ($op eq 'remove')      { run_exec(@z, 'remove', pkg_arg($a[0])) }
   # The console menu: update the EasyNAS packages with zypper's own prompt
   # (no --non-interactive: it asks on the caller's terminal), or install the

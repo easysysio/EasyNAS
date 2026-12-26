@@ -60,6 +60,9 @@ if ($nas && $version && ! -e "/etc/easynas/stats.off") {
 # (testing) -- with only the active channel enabled. Query updates from
 # whichever is enabled instead of hardcoding the stable alias, so the check
 # also works on testing images (where EasyNAS is disabled).
+my $root="/easynas/startup/easynas-root";
+# A NAS updated from an early 1.99 package has lost both: stable again.
+`$root zypper restore-repo`;
 my $repo="EasyNAS";
 foreach (`/usr/bin/zypper --quiet lr -E 2>/dev/null`) {
   if (/\bEasyNAS_Beta\b/) { $repo="EasyNAS_Beta"; last; }
@@ -67,7 +70,6 @@ foreach (`/usr/bin/zypper --quiet lr -E 2>/dev/null`) {
 `/usr/bin/zypper --quiet --gpg-auto-import-keys refresh`;
 # The root helper writes the lists: when zypper fails (another one is running,
 # no network) they stay as they were.
-my $root="/easynas/startup/easynas-root";
 `$root zypper addon-list`;
 `$root zypper update-list`;
 

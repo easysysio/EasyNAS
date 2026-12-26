@@ -171,8 +171,12 @@ sub setchannel($self) {
   $msg=$TEXT{'settings_channel_bad'} || "Unknown update channel.";
   return;
  }
- my $have=active_channel(repo_list());
- if ($want eq $have) {
+ my @repos=repo_list();
+ my $have=active_channel(@repos);
+ # "stable" is also the answer when neither channel is there (or it is
+ # disabled): then choosing it puts it back. No list at all says nothing.
+ my $lost=@repos && !grep { $_->{enabled} && $_->{alias} eq $CHANNEL{$have}{alias} } @repos;
+ if ($want eq $have && !$lost) {
   $result="success";
   $msg=$TEXT{'settings_channel_same'} || "The appliance is already on this channel.";
   return;
@@ -183,7 +187,7 @@ sub setchannel($self) {
   return;
  }
  my $new=$CHANNEL{$want};
- my $old=$CHANNEL{$have};
+ my $old=$CHANNEL{$want eq 'stable' ? 'testing' : 'stable'};
  my $rc;
 
  my $out;

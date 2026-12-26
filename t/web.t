@@ -178,6 +178,9 @@ my $on = 'testing';                      # what repo_list reports
 {
   no warnings qw(redefine once);
   *EasyNAS::Controller::Settings::repo_list = sub {
+    return () if $on eq 'unknown';
+    return ({ alias => 'Tumbleweed', url => 'u', enabled => 1 }) if $on eq 'none';
+    return ({ alias => 'EasyNAS', url => 'u', enabled => 0 }) if $on eq 'disabled';
     return ({ alias => ($on eq 'testing' ? 'EasyNAS_Beta' : 'EasyNAS'), url => 'u', enabled => 1 });
   };
 }
@@ -342,6 +345,19 @@ $on = 'stable';
 $switch->(POST => 'testing')->content_like(qr/Update channel changed/);
 is_deeply [map { $_->[-1] } @{ $zyp->() }], [qw(EasyNAS_Beta EasyNAS_Beta EasyNAS_Beta EasyNAS)],
   'stable -> testing';
+
+# A NAS that lost its channel (updated from an early 1.99 package).
+for my $how (qw(none disabled)) {
+  $on = $how;
+  $switch->(POST => 'stable')->content_like(qr/Update channel changed/, "no channel ($how): choosing stable puts it back");
+  is_deeply [map { "$_->[2] $_->[-1]" } @{ $zyp->() }],
+    ['removerepo EasyNAS', 'addrepo EasyNAS', 'refresh EasyNAS', 'removerepo EasyNAS_Beta'], '...and does not remove it again';
+}
+$on = 'none';
+$switch->(POST => 'testing')->content_like(qr/Update channel changed/, '...or testing');
+$on = 'unknown';
+$switch->(POST => 'stable')->content_like(qr/already on this channel/, 'no answer from zypper: nothing is touched');
+is_deeply $zyp->(), [], '...nothing run';
 
 # ===================== sign-in throttle =====================
 my $L = 'EasyNAS::Controller::Login';
