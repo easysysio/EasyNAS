@@ -38,6 +38,8 @@ put("$d/bin/notify", "#!/bin/sh\nfor a in \"\$@\"; do printf '%s|' \"\$a\"; done
 chmod 0755, "$d/bin/systemctl", "$d/bin/notify";
 sub memory_is { my ($all, $free) = @_; put("$d/proc/meminfo", sprintf "MemTotal: %d kB\nMemFree: 1 kB\nMemAvailable: %d kB\nSwapFree: 0 kB\n", $all * 1024, $free * 1024) }
 memory_is(8000, 6000);
+my $CORES = join '', "cpu  1 1\n", map({ "cpu$_ 1 1\n" } 0 .. 3), "intr 1\n";
+put("$d/proc/stat", $CORES);
 
 $ENV{EASYNAS_ROOT_PREFIX} = $d;
 $ENV{EASYNAS_BIN_DIR}     = "$d/bin";
@@ -114,7 +116,9 @@ memory_is(900, 700);
 is((run('scan'))[0], 6, 'not enough memory: not started');
 memory_is(8000, 6000);
 is((run('scan'))[0], 0, 'started');
-is slurp("$d/calls"), "systemctl start --no-block easynas-antivirus-scan.service\n", '...as a unit';
+is slurp("$d/calls"), "systemctl set-property --runtime system-antivirus.slice CPUQuota=200%\nsystemctl start --no-block easynas-antivirus-scan.service\n", '...as a unit, with half of the 4 cores at most';
+put("$d/proc/stat", "cpu  1 1\ncpu0 1 1\nintr 1\n"); run('scan'); like slurp("$d/calls"), qr/CPUQuota=50%\n/, '...or half of the only one';
+put("$d/proc/stat", $CORES);
 is((entries('scan'))[0][0], 'interrupted', 'not running any more: interrupted');
 put("$d/unit/easynas-antivirus-scan.service", '');
 is((entries('scan'))[0][0], 'loading', 'running: the scanner loads its signatures');
@@ -241,7 +245,7 @@ my $settings = sub { my ($k, $since) = @_; put("$d/etc/easynas/antivirus/setting
 my $last = sub { put("$d/var/lib/easynas/antivirus/status", "result=ok\nstart=$_[0]\nend=$_[0]\n") };
 $at->(0.5); $settings->('never', 0); $last->(0);
 run('due'); ok !defined slurp("$d/calls"), 'nothing due';
-$at->(23); run('due'); is slurp("$d/calls"), "systemctl start --no-block easynas-antivirus-update.service\n", 'the signatures once a day';
+$at->(23); run('due'); is slurp("$d/calls"), "systemctl set-property --runtime system-antivirus.slice CPUQuota=200%\nsystemctl start --no-block easynas-antivirus-update.service\n", 'the signatures once a day';
 $at->(0.5);
 for my $k (qw(daily weekly)) {
   $settings->($k, 0); $last->(time - 8 * 86400);
