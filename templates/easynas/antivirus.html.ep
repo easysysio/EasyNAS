@@ -1,0 +1,257 @@
+% layout 'default';
+% my $scan = $s->{scan};
+% my $cfg = $s->{settings};
+% my $r = $scan->{result} // '';
+% my $n = $s->{busy} ? 0 : ($scan->{big} || 0) + ($scan->{unread} || 0);
+% my @days = split /,/, ($TEXT->{'av_days'} || 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday');
+
+% if ($result eq "fail") {
+<div class="alert alert-danger alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% } elsif ($result eq "success") {
+<div class="alert alert-success alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% }
+<div class="row">
+ <div class="col-lg-12">
+  <div class="panel panel-default">
+%= include 'easynas/service_head', name => ($TEXT->{'antivirus'} || 'Antivirus'), on => 0, turn => '', no_switch => 1
+   <div class="panel-body">
+    <ul class="nav nav-tabs">
+     <li<%== $open_tab eq 'scan' ? ' class="active"' : '' %>><a href="#tabs-scan" data-toggle="tab" id="tab-scan"><%= ($TEXT->{'av_tab_scan'} || 'Scan') %></a></li>
+     <li<%== $open_tab eq 'quarantine' ? ' class="active"' : '' %>><a href="#tabs-quarantine" data-toggle="tab" id="tab-quarantine"><%= ($TEXT->{'av_tab_quarantine'} || 'Quarantine') %><% if (@{ $s->{kept} }) { %> <span class="badge"><%= @{ $s->{kept} } + $more->{kept} %></span><% } %></a></li>
+     <li<%== $open_tab eq 'settings' ? ' class="active"' : '' %>><a href="#tabs-settings" data-toggle="tab" id="tab-settings"><%= ($TEXT->{'av_tab_settings'} || 'Settings') %></a></li>
+    </ul>
+    <div class="tab-content">
+
+     <div class="tab-pane fade<%= $open_tab eq 'scan' ? ' in active' : '' %>" id="tabs-scan">
+      <br>
+      <p class="text-muted"><%= ($TEXT->{'av_intro'} || 'Looks for known malware in the shared folders with ClamAV. No scanner finds everything, so keep backups and the protection on your computers too. Nothing is moved or deleted unless you say so.') %></p>
+% if ($s->{memory} && $s->{memory} < 2900) {
+      <div class="alert alert-warning" id="av-memory"><%= sprintf(($TEXT->{'av_low_memory'} || 'This NAS has %s of memory. ClamAV needs about 1.5 GB of it free to scan, so a scan may not start.'), sprintf('%.1f GB', $s->{memory} / 1024)) %></div>
+% }
+% if ($s->{busy}) {
+      <p id="av-progress"><i class="fa fa-spinner fa-spin fa-fw"></i> <span id="av-progress-text"><%= $progress %></span></p>
+      <p><a data-post class="btn btn-default" id="av-stop" href="?action=stop"><i class="fa fa-stop fa-fw"></i> <%= ($TEXT->{'av_stop'} || 'Stop') %></a></p>
+% } else {
+      <p id="av-last">
+%  if ($r eq 'ok') {
+       <i class="fa fa-circle-check fa-fw text-success"></i> <%= sprintf(($TEXT->{'av_last_ok'} || 'Last scan: %s. %d files (%s) scanned, %d infected.'), $ended, $scan->{files} || 0, $scanned, $scan->{found} || 0) %>
+%  } elsif ($r eq 'failed') {
+       <i class="fa fa-triangle-exclamation fa-fw text-danger"></i> <span class="text-danger"><%= sprintf(($TEXT->{'av_last_failed'} || 'The scan of %s failed: %s.'), $started, $scan->{error}) %></span>
+%  } elsif ($r eq 'stopped') {
+       <%= sprintf(($TEXT->{'av_last_stopped'} || 'The scan of %s was stopped after %d files.'), $started, $scan->{files} || 0) %>
+%  } elsif ($r eq 'interrupted') {
+       <i class="fa fa-triangle-exclamation fa-fw text-danger"></i> <span class="text-danger"><%= sprintf(($TEXT->{'av_last_interrupted'} || 'The scan of %s was cut short: the NAS restarted, or ran out of memory.'), $started) %></span>
+%  } else {
+       <%= ($TEXT->{'av_never'} || 'Not scanned yet. The first scan downloads the virus signatures, which takes a few minutes longer.') %>
+%  }
+%  if ($n && $r eq 'ok') {
+       <br><span class="text-muted"><%= sprintf(($TEXT->{'av_left_out'} || 'Not scanned: %d files larger than 100 MB, and %d that could not be read.'), $scan->{big} || 0, $scan->{unread} || 0) %></span>
+%  }
+      </p>
+      <p><a data-post class="btn btn-primary" id="av-scan" href="?action=scan"><i class="fa fa-magnifying-glass fa-fw"></i> <%= ($TEXT->{'av_scan_now'} || 'Scan now') %></a></p>
+% }
+
+% if (@{ $s->{found} }) {
+      <hr>
+      <h4><%= ($TEXT->{'av_found'} || 'Infected files') %></h4>
+      <p class="text-muted"><%= ($TEXT->{'av_found_help'} || 'Quarantine takes a file out of its folder, to where nobody can open it; you can restore it later. If you are sure that a file is safe, choose Not malware.') %></p>
+      <form role="form" method="post" action="/antivirus" id="av-found">
+       <div class="table-responsive">
+        <table class="table table-striped table-hover">
+         <thead><tr>
+          <th><input type="checkbox" id="av-all" aria-label="<%= ($TEXT->{'av_all'} || 'All of them') %>"></th>
+          <th><%= ($TEXT->{'av_file'} || 'File') %></th>
+          <th><%= ($TEXT->{'av_what'} || 'Found') %></th>
+          <th><%= ($TEXT->{'av_size'} || 'Size') %></th>
+          <th><%= ($TEXT->{'av_since'} || 'Since') %></th>
+         </tr></thead>
+         <tbody>
+%  for my $f (@{ $s->{found} }) {
+         <tr>
+          <td><input type="checkbox" name="id" value="<%= $f->{id} %>" aria-label="<%= $f->{path} %>"></td>
+          <td style="word-break:break-all"><%= $f->{path} %></td>
+          <td style="word-break:break-all"><%= $f->{what} %></td>
+          <td style="white-space:nowrap"><%= $f->{size} %></td>
+          <td style="white-space:nowrap"><%= $f->{date} %></td>
+         </tr>
+%  }
+         </tbody>
+        </table>
+       </div>
+%  if ($more->{found}) {
+       <p class="text-muted"><%= sprintf(($TEXT->{'av_more'} || 'And %d more, shown when these are dealt with.'), $more->{found}) %></p>
+%  }
+       <button type="submit" class="btn btn-warning" name="action" value="quarantine"><i class="fa fa-box-archive fa-fw"></i> <%= ($TEXT->{'av_quarantine'} || 'Move to quarantine') %></button>
+       <button type="submit" class="btn btn-default" name="action" value="trust"><i class="fa fa-check fa-fw"></i> <%= ($TEXT->{'av_trust'} || 'Not malware') %></button>
+      </form>
+% }
+
+      <hr>
+      <p id="av-signatures">
+       <b><%= ($TEXT->{'av_signatures'} || 'Virus signatures') %></b><br>
+% if ($s->{signatures}{from}) {
+       <span class="<%= $signatures_old ? 'text-danger' : 'text-muted' %>"><%= sprintf(($TEXT->{'av_signatures_from'} || 'From %s (version %s). Updated once a day.'), $signatures_from, $s->{signatures}{version}) %></span>
+% } else {
+       <span class="text-muted"><%= ($TEXT->{'av_signatures_none'} || 'Not downloaded yet.') %></span>
+% }
+% if (($s->{update}{result} // '') eq 'failed') {
+       <br><span class="text-danger"><%= ($TEXT->{'av_update_failed'} || 'The last update failed:') %> <%= $s->{update}{error} %></span>
+% }
+      </p>
+% if (($s->{update}{result} // '') eq 'running') {
+      <p class="text-muted"><i class="fa fa-spinner fa-spin fa-fw"></i> <%= ($TEXT->{'av_update_running'} || 'Updating...') %></p>
+% } else {
+      <p><a data-post class="btn btn-default btn-sm" href="?action=update"><i class="fa fa-rotate fa-fw"></i> <%= ($TEXT->{'av_update_now'} || 'Update now') %></a></p>
+% }
+     </div><!-- #tabs-scan -->
+
+     <div class="tab-pane fade<%= $open_tab eq 'quarantine' ? ' in active' : '' %>" id="tabs-quarantine">
+      <br>
+      <p class="text-muted"><%= ($TEXT->{'av_quarantine_help'} || 'Files here are kept on the file system they came from, where nobody can open them. Restore puts a file back in its folder and stops reporting it.') %></p>
+% if (!@{ $s->{kept} }) {
+      <p><%= ($TEXT->{'av_quarantine_empty'} || 'Nothing is in quarantine.') %></p>
+% } else {
+      <div class="table-responsive">
+       <table class="table table-striped table-hover" id="av-kept">
+        <thead><tr>
+         <th><%= ($TEXT->{'av_file'} || 'File') %></th>
+         <th><%= ($TEXT->{'av_what'} || 'Found') %></th>
+         <th><%= ($TEXT->{'av_size'} || 'Size') %></th>
+         <th><%= ($TEXT->{'av_since'} || 'Since') %></th>
+         <th></th>
+        </tr></thead>
+        <tbody>
+%  for my $f (@{ $s->{kept} }) {
+        <tr>
+         <td style="word-break:break-all"><%= $f->{path} %></td>
+         <td style="word-break:break-all"><%= $f->{what} %></td>
+         <td style="white-space:nowrap"><%= $f->{size} %></td>
+         <td style="white-space:nowrap"><%= $f->{date} %></td>
+         <td style="white-space:nowrap">
+          <a data-post class="btn btn-default btn-sm" href="?action=restore&fs=<%= $f->{fs} %>&id=<%= $f->{id} %>" data-sure="<%= ($TEXT->{'av_restore_sure'} || 'Put this file back in its folder? It may be malware.') %>"><i class="fa fa-rotate-left fa-fw"></i> <%= ($TEXT->{'av_restore'} || 'Restore') %></a>
+          <a data-post class="btn btn-danger btn-sm" href="?action=delete&fs=<%= $f->{fs} %>&id=<%= $f->{id} %>" data-sure="<%= ($TEXT->{'av_delete_sure'} || 'Delete this file for good? It cannot be brought back.') %>"><i class="fa fa-trash fa-fw"></i> <%= ($TEXT->{'av_delete'} || 'Delete') %></a>
+         </td>
+        </tr>
+%  }
+        </tbody>
+       </table>
+      </div>
+%  if ($more->{kept}) {
+      <p class="text-muted"><%= sprintf(($TEXT->{'av_more'} || 'And %d more, shown when these are dealt with.'), $more->{kept}) %></p>
+%  }
+% }
+% if (@{ $s->{trusted} }) {
+      <hr>
+      <h4><%= ($TEXT->{'av_trusted'} || 'Not malware') %></h4>
+      <p class="text-muted"><%= ($TEXT->{'av_trusted_help'} || 'You said these files are safe, so they are not reported, wherever they are, until they change.') %></p>
+      <div class="table-responsive">
+       <table class="table table-striped table-hover" id="av-trusted">
+        <tbody>
+%  for my $f (@{ $s->{trusted} }) {
+        <tr>
+         <td style="word-break:break-all"><%= $f->{path} %></td>
+         <td style="word-break:break-all"><%= $f->{what} %></td>
+         <td style="white-space:nowrap"><%= $f->{date} %></td>
+         <td style="white-space:nowrap"><a data-post class="btn btn-default btn-sm" href="?action=untrust&sha=<%= $f->{sha} %>"><%= ($TEXT->{'av_untrust'} || 'Report it again') %></a></td>
+        </tr>
+%  }
+        </tbody>
+       </table>
+      </div>
+% }
+     </div><!-- #tabs-quarantine -->
+
+     <div class="tab-pane fade<%= $open_tab eq 'settings' ? ' in active' : '' %>" id="tabs-settings">
+      <br>
+      <form role="form" method="post" action="/antivirus" style="max-width:520px">
+       <input type="hidden" name="action" value="setsettings">
+       <div class="form-group">
+        <label><%= ($TEXT->{'av_which'} || 'Folders to scan') %></label>
+        <div class="radio"><label><input type="radio" name="which" value="all"<%= $cfg->{all} ? ' checked' : '' %>> <%= ($TEXT->{'av_which_all'} || 'All shared folders, also those made later') %></label></div>
+        <div class="radio"><label><input type="radio" name="which" value="some" id="av-some"<%= $cfg->{all} ? '' : ' checked' %>> <%= ($TEXT->{'av_which_some'} || 'Only these:') %></label></div>
+        <div style="margin-left:20px" id="av-folders">
+% for my $f (@{ $s->{folders} }) {
+         <div class="checkbox"><label><input type="checkbox" name="folder" value="<%= $f %>"<%= $cfg->{folders}{$f} ? ' checked' : '' %>> <%= $f %></label></div>
+% }
+% if (!@{ $s->{folders} }) {
+         <p class="text-muted"><%= ($TEXT->{'av_no_folders'} || 'There are no shared folders yet.') %></p>
+% }
+        </div>
+       </div>
+       <div class="form-group">
+        <label for="av-schedule"><%= ($TEXT->{'av_schedule'} || 'Scan') %></label>
+        <select class="form-control" id="av-schedule" name="schedule">
+         <option value="never"<%= $cfg->{schedule} eq 'never' ? ' selected' : '' %>><%= ($TEXT->{'av_never_auto'} || 'Only when I start it') %></option>
+         <option value="daily"<%= $cfg->{schedule} eq 'daily' ? ' selected' : '' %>><%= ($TEXT->{'av_daily'} || 'Every day') %></option>
+         <option value="weekly"<%= $cfg->{schedule} eq 'weekly' ? ' selected' : '' %>><%= ($TEXT->{'av_weekly'} || 'Every week') %></option>
+        </select>
+       </div>
+       <div class="form-group" id="av-day-group">
+        <label for="av-day"><%= ($TEXT->{'av_day'} || 'On') %></label>
+        <select class="form-control" id="av-day" name="day">
+% for my $d (0 .. 6) {
+         <option value="<%= $d %>"<%= $cfg->{day} == $d ? ' selected' : '' %>><%= $days[$d] %></option>
+% }
+        </select>
+       </div>
+       <div class="form-group" id="av-hour-group">
+        <label for="av-hour"><%= ($TEXT->{'av_hour'} || 'After') %></label>
+        <select class="form-control" id="av-hour" name="hour">
+% for my $h (0 .. 23) {
+         <option value="<%= $h %>"<%= $cfg->{hour} == $h ? ' selected' : '' %>><%= sprintf('%02d:00', $h) %></option>
+% }
+        </select>
+        <p class="help-block"><%= ($TEXT->{'av_hour_help'} || 'It starts within the hour. A scan takes long and makes the NAS a little slower, so pick a quiet time. One that was missed because the NAS was off starts when it is on again.') %></p>
+       </div>
+       <button type="submit" class="btn btn-default"><%= ($TEXT->{'av_save'} || 'Save') %></button>
+      </form>
+     </div><!-- #tabs-settings -->
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+(function () {
+  function by(id) { return document.getElementById(id); }
+  // Asked first; a No keeps the link from being sent (see the layout).
+  document.querySelectorAll('a[data-sure]').forEach(function (a) {
+    a.addEventListener('click', function (e) { if (!confirm(a.getAttribute('data-sure'))) e.preventDefault(); });
+  });
+  var all = by('av-all');
+  if (all) all.addEventListener('change', function () {
+    document.querySelectorAll('#av-found input[name=id]').forEach(function (b) { b.checked = all.checked; });
+  });
+  document.querySelectorAll('#av-folders input').forEach(function (b) {
+    b.addEventListener('change', function () { if (b.checked) by('av-some').checked = true; });
+  });
+  var schedule = by('av-schedule');
+  function times() {
+    by('av-day-group').style.display = schedule.value === 'weekly' ? '' : 'none';
+    by('av-hour-group').style.display = schedule.value === 'never' ? 'none' : '';
+  }
+  schedule.addEventListener('change', times);
+  times();
+
+  // How the scan goes on. When it is done the page is opened again, but not
+  // while something is ticked or being set.
+  var text = by('av-progress-text');
+  if (!text) return;
+  var timer = setInterval(function () {
+    if (document.hidden) return;
+    fetch('?action=status', {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        if (j.busy) { text.textContent = j.text; return; }
+        if (!by('tabs-scan').classList.contains('active') || document.querySelector('#av-found input:checked')) return;
+        clearInterval(timer);
+        location.replace(location.pathname);
+      })
+      .catch(function () {});
+  }, 4000);
+})();
+</script>

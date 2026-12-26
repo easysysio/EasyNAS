@@ -25,6 +25,7 @@ our $PROC_NET = '/proc/net';
 # Where the Cloud Backup add-on notes how each backup last went (its
 # <job>.status files hold no secrets; the tests point this elsewhere).
 our $CLOUD_STATE = '/var/lib/easynas/cloudbackup';
+our $AV_COUNT = '/var/lib/easynas/antivirus.count';   # infected files found (antivirus-helper.pl)
 
 our $APPS = 7;       # how many favourite apps fit in the row
 my $FULL  = 90;      # % used: nearly full (as startup/notify.pl)
@@ -221,6 +222,10 @@ sub health {
   # A failing disk of a file system was said above, unless that one has worse.
   if (@failing && !grep { $_->[1] eq 'disk_failing' } values %fs) {
     push @wrong, { level => 'bad', url => '/disk', title => sprintf($TEXT->{home_disk_failing}, join(', ', @failing)), text => $TEXT->{home_disk_failing_text} };
+  }
+  if ($addons->{antivirus} && open(my $av, '<', $AV_COUNT)) {
+    my $n = <$av> // '';
+    push @wrong, { level => 'warn', url => '/antivirus', title => $TEXT->{home_av_bad}, text => $TEXT->{home_av_bad_text} } if $n =~ /\A[1-9]/;
   }
   if ($addons->{cloudbackup} && cloud_failed()) {
     push @wrong, { level => 'warn', url => '/cloudbackup', title => $TEXT->{home_cloud_bad}, text => $TEXT->{home_cloud_bad_text} };

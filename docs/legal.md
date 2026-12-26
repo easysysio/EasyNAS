@@ -9,7 +9,7 @@ EasyNAS-build, config/config.sh). Keep that address working. -->
 
 # Legal
 
-*Last updated: 20 December 2026*
+*Last updated: 26 December 2026*
 
 ## EasyNAS's license
 
@@ -41,6 +41,9 @@ openSUSE and SUSE are trademarks of SUSE LLC. EasyNAS is built on openSUSE but
 is not made, endorsed or supported by SUSE or the openSUSE project. Other
 names mentioned (such as Windows, macOS, Time Machine, Google Drive, Dropbox
 and Box) belong to their owners.
+
+The Antivirus add-on uses ClamAV, which is a trademark of Cisco Systems, Inc.
+EasyNAS is not made, endorsed or supported by Cisco or the ClamAV project.
 
 ## No warranty
 

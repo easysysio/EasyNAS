@@ -1,0 +1,13 @@
+<addon>
+ <name>antivirus</name>
+ <enable>true</enable>
+ <description>antivirus</description>
+ <version>1.0.0</version>
+ <author>Yariv Hakim</author>
+ <type>services</type>
+ <program>antivirus</program>
+ <config></config>
+ <service></service>
+ <icon>fa-shield-virus</icon>
+ <widget>yes</widget>
+</addon>
