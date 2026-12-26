@@ -122,8 +122,8 @@ $t->get_ok('/addons')->status_is(200)->element_exists('[data-pkg="easynas-fs-nfs
 $t->text_is('#cat-srv .easynas-tiles b', 'Virtualization', 'LXC goes by the name people know, installed or not')
   ->element_exists('#cat-srv .addon-info[data-name="Virtualization"]', '...in its details too')
   ->element_exists('#cat-srv a[href="?action=install_addon&package=easynas-srv-lxc"]', '...and is the same package')
-  ->text_is('#cat-backup .panel-heading b', 'Backup')->element_exists('#cat-backup a[href="?action=install_addon&package=easynas-stg-cloudbackup"]', 'Cloud Backup is under Backup')
-  ->element_exists_not('#cat-stg', '...not under Storage')
+  ->text_is('#cat-stg .panel-heading b', 'Storage')->element_exists('#cat-stg a[href="?action=install_addon&package=easynas-stg-cloudbackup"]', 'Cloud Backup is under Storage')
+  ->element_exists_not('#cat-backup', '...there is no Backup')
   ->text_is('#cat-utilities .panel-heading b', 'Utilities')->element_exists('#cat-utilities a[href="?action=install_addon&package=easynas-srv-antivirus"]', 'Antivirus is under Utilities')
   ->element_exists_not('#cat-srv a[href$="easynas-srv-antivirus"]', '...not under Services');
 $t->get_ok('/addons')->status_is(200)

@@ -54,7 +54,8 @@ sub widgets {
   return (\%w, \@order);
 }
 
-# The apps a favourite can be: the pages behind Apps and Backup in the menu.
+# The apps a favourite can be: those of Media, Services and Utilities
+# in the menu, and a few more.
 sub apps {
   my ($addons, $TEXT) = @_;
   my %type = map { $_->{program} => $_->{type} } values %$addons;
