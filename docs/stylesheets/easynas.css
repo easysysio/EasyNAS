@@ -165,6 +165,10 @@ body:has(.es-home) .md-footer {
   .en-area,
   .en-group,
   .en-platform { padding: 24px; }
+  /* no room for all the header's buttons: GitHub is further down, too */
+  .es-home .en-nav-github { display: none; }
+  .es-nav-inner { gap: 12px; }
+  .es-nav-actions { gap: 8px; }
 }
 
 /* ==========================================================================

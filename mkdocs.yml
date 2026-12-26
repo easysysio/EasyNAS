@@ -31,6 +31,8 @@ nav:
       - Add-ons: addons.md
       - Administration: administration.md
       - Active Directory: active-directory.md
+  # the portal: accounts and registered NASes
+  - My EasyNAS: https://my.easynas.org
 
 # docs/ also holds the internal design notes that code comments point at
 # (docs/<name>-design.md). They stay in the repo but are not published.
@@ -138,7 +140,7 @@ extra_css:
   # Bump ?v= whenever a stylesheet changes so browsers fetch the new file
   # instead of serving a cached copy.
   - stylesheets/easysys.css?v=2
-  - stylesheets/easynas.css?v=2
+  - stylesheets/easynas.css?v=3
 
 extra_javascript:
   # Makes the cookie banner's Accept button accept after an earlier Reject.
