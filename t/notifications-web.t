@@ -42,7 +42,7 @@ EOF3
 
 # The layout: the lines that read the notices, and the bell.
 my $layout = slurp("$root/templates/layouts/default.html.ep");
-my ($read) = $layout =~ /^( # The bell: .*?\n my \$bell_alerts = .*?;\n)/ms or die 'no @bell in the layout';
+my ($read) = $layout =~ /^( # The bell: .*?\n my \@bell = .*?;\n)/ms or die 'no @bell in the layout';
 my ($bell) = $layout =~ /^(\t\t<!-- The bell: alerts and messages -->\n.*?)^\t\t<!-- Day or night -->/ms or die 'no bell in the layout';
 $stub->child('layouts')->make_path;
 put_file($stub->child('layouts', 'default.html.ep'),
@@ -50,6 +50,7 @@ put_file($stub->child('layouts', 'default.html.ep'),
 unshift @INC, "$stub";
 require "$root/lib/EasyNAS/Controller/notifications.pm";
 like slurp("$root/lib/EasyNAS.pm"), qr{\$admin->post\('/notifications'\)->to\('notifications#clear'\)}, 'POST /notifications, for administrators';
+like slurp("$root/lib/EasyNAS.pm"), qr{\$admin->get\('/notifications'\)->to\('notifications#show'\)}, 'GET /notifications too';
 
 app->secrets(['test']);
 app->renderer->paths(["$stub", "$root/templates"]);
@@ -57,7 +58,8 @@ my %as;
 under sub ($c) { $c->session(%as) if %as; return 1 };
 put_file($stub->child('page.html.ep'), "% layout 'default';\nthe page\n");
 get '/filesystem' => sub ($c) { $c->stash(TEXT => {easynas::get_lang_text()}); $c->render(template => 'page') };
-post '/notifications' => sub ($c) { EasyNAS::Controller::Notifications::clear($c) };
+get '/notifications' => sub ($c) { EasyNAS::Controller::Notifications::show(bless $c, 'EasyNAS::Controller::Notifications') };
+post '/notifications' => sub ($c) { EasyNAS::Controller::Notifications::clear(bless $c, 'EasyNAS::Controller::Notifications') };
 my $t = Test::Mojo->new;
 $t->ua->max_connections(0);   # a new one for every request: a test below waits for as long as the server keeps an idle one
 my $note = sub ($name, $time, $level, $title, $text = '') {
@@ -89,6 +91,15 @@ $t->get_ok('/filesystem')->text_is('#bell-count', '3')
   ->element_exists('#bell-list .bell-alert .fa-triangle-exclamation', '...marked as an alert')
   ->element_exists('#bell-list .bell-message .fa-circle-info', '...messages as messages');
 like $t->tx->res->body, qr/Put the disk back &lt;b&gt;now&lt;\/b&gt;\./, 'the text is shown as text, not HTML';
+
+# ---- by itself, for the open pages that look again
+my $page = $t->tx->res->dom->at('#bell')->to_string;
+$t->get_ok('/notifications?back=/filesystem')->status_is(200);
+is $t->tx->res->dom->at('#bell')->to_string, $page, 'the bell alone: as on the page';
+unlike $t->tx->res->body, qr/the page|<html/, '...and nothing else';
+$t->header_is('Set-Cookie' => undef, '...without keeping the session alive');
+$t->get_ok('/filesystem')->header_like('Set-Cookie' => qr/mojolicious=/, '(as opening a page does)');
+$t->get_ok('/notifications?back=//evil.example/')->element_exists('#bell-list a.bell-clear[href$="&back=/"]', 'back only to a page of this site');
 
 # ---- not a notice: left out
 put_file("$dir/notes.txt", "time=1\nlevel=alert\ntitle=x\n");

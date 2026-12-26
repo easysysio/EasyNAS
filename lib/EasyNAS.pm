@@ -115,6 +115,7 @@ sub startup ($self) {
   });
   $admin->post('/home')->to('dashboard#save');
   $admin->post('/notice')->to('notice#agree');
+  $admin->get('/notifications')->to('notifications#show');
   $admin->post('/notifications')->to('notifications#clear');
   $admin->post('/registration/<what>' => [what => [qw(start check)]])->to('registration#ask');
   foreach my $item (sort keys %addons) {
