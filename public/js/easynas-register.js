@@ -49,7 +49,8 @@
         a.addEventListener('click', function () {
           if (until) return;
           button.disabled = true;                 // (one question at a time)
-          check().then(function () { button.disabled = false; });
+          var again = function () { button.disabled = false; };
+          check().then(again).catch(again);
         }, { once: true });
       });
     }
