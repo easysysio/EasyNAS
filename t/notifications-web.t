@@ -59,6 +59,7 @@ put_file($stub->child('page.html.ep'), "% layout 'default';\nthe page\n");
 get '/filesystem' => sub ($c) { $c->stash(TEXT => {easynas::get_lang_text()}); $c->render(template => 'page') };
 post '/notifications' => sub ($c) { EasyNAS::Controller::Notifications::clear($c) };
 my $t = Test::Mojo->new;
+$t->ua->max_connections(0);   # a new one for every request: a test below waits for as long as the server keeps an idle one
 my $note = sub ($name, $time, $level, $title, $text = '') {
   put_file("$dir/$name", "time=$time\nlevel=$level\nkey=k$name\ntitle=$title\ntext=$text\n");
 };
@@ -132,7 +133,6 @@ is $args->(), '', '...nothing run';
 # ---- a NAS user: no bell
 %as = (is_auth => 1, user => 'carol', role => 'user');
 $note->('1800000400-e.notice', 1800000400, 'alert', 'secret');
-$t->reset_session;   # a new connection: the wait above is as long as the server keeps an idle one
 $t->get_ok('/filesystem')->element_exists_not('#bell', 'a NAS user: no bell');
 unlike $t->tx->res->body, qr/secret/, '...nor what it says';
 %as = ();
