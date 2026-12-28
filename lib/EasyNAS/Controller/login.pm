@@ -25,6 +25,9 @@ my $FREE_TRIES = 5;
 my $WINDOW     = 15 * 60;
 my $MAX_LOCK   = 15 * 60;
 
+# How long after the password the code (two-factor sign-in) can be typed.
+my $CODE_SECS  = 5 * 60;
+
 sub view ($self) {
    
     if ($self->session('is_auth')) {
@@ -40,6 +43,14 @@ sub view ($self) {
 	login($self);
     }
 
+#-------- The code, after the password (twofactor.pm) ---------
+    if (defined $action && $action eq "code" && $self->req->method eq 'POST') {
+	login_code($self);
+    }
+    if (defined $action && $action eq "startover" && $self->req->method eq 'POST') {
+	delete $self->session->{two_user};
+    }
+
 #-------- Logout --------     
     if (defined $action && $action eq "logout") {
 	logout($self);
@@ -51,6 +62,7 @@ sub view ($self) {
 		 username => '',
                  title => 'EasyNAS',
 		 TEXT => \%TEXT,
+                 ask_code => defined waiting_for_code($self) ? 1 : 0,
                  url => '/login');
     $self->render(template => 'easynas/login');
     
@@ -80,11 +92,79 @@ sub login ($self) {
     return;
   }
 
-  if ( admin_ok($user, $pass) ) {
-    $result="success";
-    $self->session(is_auth => 1);
-    $self->session(user => $user);
-    clear_failures($ip);
+  if ( !admin_ok($user, $pass) && !($user ne $auth_user && nas_user_ok($user, $pass)) ) {
+    $result="failed";
+    $msg=$TEXT{'login_bad'} // "Wrong user name or password";
+    note_failure($ip, $user);
+    return;
+  }
+
+  # The password is right. With two-factor sign-in on, that is only the first
+  # half: nothing is signed in yet, and the failures of this address stay
+  # counted, or whoever knows the password could clear them between guesses.
+  my $two = EasyNAS::Controller::Twofactor::on($user);
+  if (!defined $two) {
+    write_log("login","ERROR","$user not signed in: the two-factor settings could not be read");
+    $result="failed";
+    $msg=$TEXT{'login_code_unreadable'};
+    return;
+  }
+  if ($two && !EasyNAS::Controller::Twofactor::trusted($self, $user)) {
+    $self->session(two_user => $user, two_at => time);
+    return;
+  }
+  sign_in($self, $user);
+  return;
+}
+
+# The account whose password was right and whose code is still to come, or
+# undef when there is none, or it was too long ago.
+sub waiting_for_code ($self) {
+  my $user = $self->session('two_user') // return undef;
+  return time - ($self->session('two_at') // 0) < $CODE_SECS ? $user : undef;
+}
+
+# The second half: the code from the app, or a recovery code. A wrong one
+# counts like a wrong password for the address, and for the account from any
+# address: only who knows its password gets here, so no stranger can lock it.
+sub login_code ($self) {
+  my $user = waiting_for_code($self);
+  if (!defined $user) {
+    $result="failed";
+    $msg=$TEXT{'login_code_late'};
+    return;
+  }
+  my $ip    = $self->tx->remote_address // '?';
+  my $codes = "anywhere, with codes for ".(EasyNAS::Controller::Twofactor::account($user) // '?');
+  if (my $left = locked_for($ip) || locked_for($codes)) {
+    $result="failed";
+    $msg = sprintf($TEXT{'login_locked'}, int(($left + 59) / 60));
+    return;
+  }
+  my $how = EasyNAS::Controller::Twofactor::check($user, $self->param('code'));
+  if (!$how) {
+    note_failure($_, $user) for $ip, $codes;
+    $result="failed";
+    $msg=$TEXT{'login_code_bad'};
+    return;
+  }
+  clear_failures($codes);
+  if ($how eq 'recovery') {
+    write_log("login","WARNING","$user used a recovery code; ".EasyNAS::Controller::Twofactor::codes_left($user)." left");
+  }
+  EasyNAS::Controller::Twofactor::trust($self, $user) if $self->param('trust');
+  sign_in($self, $user);
+  return;
+}
+
+# $user is who they say: start their session.
+sub sign_in ($self, $user) {
+  $result="success";
+  delete @{$self->session}{qw(two_user two_at)};
+  $self->session(is_auth => 1);
+  $self->session(user => $user);
+  clear_failures($self->tx->remote_address // '?');
+  if ($user eq (admin_name() // '')) {
     $self->session(role => 'admin');
     # A new appliance: start with the setup wizard.
     $self->redirect_to(setup_needed() ? '/wizard' : '/');
@@ -94,26 +174,15 @@ sub login ($self) {
   # re-checks the flag on every request (see EasyNAS.pm). Any other gets role
   # "user", which the router confines to the pages open to them: the file
   # manager, when it is installed, and their own profile.
-  elsif ( ($user ne $auth_user) && nas_user_ok($user, $pass) ) {
-    $result="success";
-    $self->session(is_auth => 1);
-    $self->session(user => $user);
-    clear_failures($ip);
-    if (is_nas_admin($user)) {
-      $self->session(role => 'admin', nas_admin => 1);
-      write_log("login","INFO","NAS user $user signed in as an administrator");
-      $self->redirect_to(setup_needed() ? '/wizard' : '/');
-    }
-    else {
-      $self->session(role => 'user');
-      write_log("login","INFO","NAS user $user signed in");
-      $self->redirect_to(user_home());
-    }
+  elsif (is_nas_admin($user)) {
+    $self->session(role => 'admin', nas_admin => 1);
+    write_log("login","INFO","NAS user $user signed in as an administrator");
+    $self->redirect_to(setup_needed() ? '/wizard' : '/');
   }
   else {
-    $result="failed";
-    $msg=$TEXT{'login_bad'} // "Wrong user name or password";
-    note_failure($ip, $user);
+    $self->session(role => 'user');
+    write_log("login","INFO","NAS user $user signed in");
+    $self->redirect_to(user_home());
   }
   return;
 }

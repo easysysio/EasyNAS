@@ -15,9 +15,13 @@
 </div>
 % }
 
-% if ($domain) {
+% # On a wide screen the account is on the left and its two-factor sign-in on the
+% # right; while that is being set up it is all there is.
+% my $step = @$two_codes || defined $two_secret;
 <div class="row">
- <div class="col-lg-6 col-md-8">
+% if (!$step) {
+ <div class="col-md-6">
+% if ($domain) {
   <div class="panel panel-default" id="profile-domain">
    <div class="panel-heading">
     <i class="fa fa-user fa-fw"></i> <b><%= $username %></b>
@@ -29,12 +33,8 @@
     <p><%= $TEXT->{'profile_domain'} %></p>
    </div>
   </div>
- </div>
-</div>
 % } else {
 % if ($has_name) {
-<div class="row">
- <div class="col-lg-6 col-md-8">
   <div class="panel panel-default" id="profile-details">
    <div class="panel-heading">
     <i class="fa fa-user fa-fw"></i> <b><%= $TEXT->{'profile_details'} %></b>
@@ -57,11 +57,7 @@
     </div>
    </form>
   </div>
- </div>
-</div>
 % }
-<div class="row">
- <div class="col-lg-6 col-md-8">
   <div class="panel panel-default">
    <div class="panel-heading">
     <i class="fa fa-key fa-fw"></i> <b><%= $TEXT->{'profile_change_password'} || 'Change password' %></b>
@@ -97,6 +93,79 @@
     </div>
    </form>
   </div>
+% }
+ </div>
+% }
+% # Two-factor sign-in: one form for each step.
+ <div class="col-md-6">
+  <div class="panel panel-default" id="two-factor">
+   <div class="panel-heading">
+    <i class="fa fa-mobile-screen fa-fw"></i> <b><%= $TEXT->{'two_title'} %></b>
+% if ($two) {
+    <span class="label label-success"><%= $TEXT->{'two_on'} %></span>
+% }
+   </div>
+% if (@$two_codes) {
+   <div class="panel-body" id="two-codes">
+    <p><%= $TEXT->{'two_codes_help'} %></p>
+    <pre translate="no"><%= join "\n", @$two_codes %></pre>
+   </div>
+   <div class="panel-footer">
+    <button type="button" class="btn btn-default" onclick="window.print()"><i class="fa fa-print fa-fw"></i> <%= $TEXT->{'two_print'} %></button>
+    <a class="btn btn-primary" href="/profile"><%= $TEXT->{'two_codes_kept'} %></a>
+   </div>
+% } elsif (defined $two_secret) {
+   <form role="form" method="post" action="/profile" autocomplete="off" id="two-setup">
+    <div class="panel-body">
+     <div class="alert alert-warning" id="two-clock" data-now="<%= time %>" hidden><%= $TEXT->{'two_clock'} %></div>
+     <p><%= $TEXT->{'two_scan'} %></p>
+% if ($two_qr ne '') {
+     <div id="two-qr"><%== $two_qr %></div>
+% }
+     <p><%= $TEXT->{'two_key'} %><br><code id="two-key" translate="no"><%= join ' ', $two_secret =~ /.{1,4}/g %></code></p>
+     <div class="form-group">
+      <label for="two-code"><%= $TEXT->{'two_code'} %></label>
+      <input class="form-control" id="two-code" name="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code" autofocus>
+     </div>
+    </div>
+    <div class="panel-footer">
+     <button type="submit" class="btn btn-primary" name="action" value="twoconfirm"><%= $TEXT->{'two_turn_on'} %></button>
+     <button type="submit" class="btn btn-default" name="action" value="twocancel"><%= $TEXT->{'two_cancel'} %></button>
+    </div>
+   </form>
+   <script>
+   (function () {
+     var c = document.getElementById('two-clock');
+     if (Math.abs(Date.now() / 1000 - c.getAttribute('data-now')) > 60) c.hidden = false;
+   })();
+   </script>
+% } elsif (!defined $two) {
+   <div class="panel-body"><div class="alert alert-danger"><%= $TEXT->{'two_unreadable'} %></div></div>
+% } else {
+   <form role="form" method="post" action="/profile" autocomplete="off">
+    <div class="panel-body">
+     <p><%= $TEXT->{'two_help'} %></p>
+     <p class="help-block"><%= $TEXT->{'two_only_web'} %></p>
+% if ($two) {
+     <p id="two-left"<%== $two_left < 3 ? ' class="text-danger"' : '' %>><%= sprintf $TEXT->{'two_left'}, $two_left %></p>
+% }
+     <input type="hidden" name="username" value="<%= $username %>" autocomplete="username">
+     <div class="form-group">
+      <label for="two-pass"><%= $TEXT->{'profile_current'} %></label>
+      <input type="password" class="form-control" id="two-pass" name="current" autocomplete="current-password" required>
+     </div>
+    </div>
+    <div class="panel-footer">
+% if ($two) {
+     <button type="submit" class="btn btn-default" name="action" value="twocodes"><%= $TEXT->{'two_new_codes'} %></button>
+     <button type="submit" class="btn btn-default" name="action" value="twoforget"><%= $TEXT->{'two_forget'} %></button>
+     <button type="submit" class="btn btn-danger" name="action" value="twooff"><%= $TEXT->{'two_turn_off'} %></button>
+% } else {
+     <button type="submit" class="btn btn-primary" name="action" value="twostart"><%= $TEXT->{'two_set_up'} %></button>
+% }
+    </div>
+   </form>
+% }
+  </div>
  </div>
 </div>
-% }

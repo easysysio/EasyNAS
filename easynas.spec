@@ -35,6 +35,8 @@ Requires:       sudo
 Requires:       tar
 Requires:       rsync
 Requires:       NetworkManager
+# The picture an authenticator app scans (User Profile, two-factor sign-in)
+Requires:       qrencode
 # Which Wi-Fi channels a country allows (NetworkManager brings the rest)
 Requires:       wireless-regdb
 # The Plex add-on was dropped (its plexmediaserver dependency is in no
@@ -971,6 +973,7 @@ EOF
 /easynas/lib/EasyNAS/Controller/dashboard.pm
 /easynas/lib/EasyNAS/Controller/logs.pm
 /easynas/lib/EasyNAS/Controller/login.pm
+/easynas/lib/EasyNAS/Controller/twofactor.pm
 /easynas/lib/EasyNAS/Controller/addons.pm
 /easynas/lib/EasyNAS/Controller/users.pm
 /easynas/lib/EasyNAS/Controller/profile.pm

@@ -50,6 +50,11 @@ sub view ($self) {
    changepassword($self);
   }
 
+##### twofactoroff #####
+  if ($post && defined $action && $action eq "twofactoroff") {
+   twofactoroff($self);
+  }
+
 #### changesettings #####
   if ($post && defined $action && $action eq "changesettings") {
    changesettings($self);
@@ -81,6 +86,7 @@ sub view ($self) {
    my %groups=groups_info();
    my %users=users_info();
    $self->stash(username => $user,
+		two => (defined $user && exists $users{$user} ? EasyNAS::Controller::Twofactor::on($user) : 0),
    		groups => \%groups,
 		users => \%users);
    $self->render(template => 'easynas/users_settings');
@@ -327,6 +333,10 @@ sub deleteuser($self) {
      return;
     }
 
+    # Its two-factor sign-in goes with it: that is kept by the account's
+    # number, which a later account can get. Looked up while there is one.
+    my $two=EasyNAS::Controller::Twofactor::account($username);
+
     # A domain user: off EasyNAS only (the domain keeps it).
     if (kind_of($users{$username}) ne 'local')
     {
@@ -338,6 +348,7 @@ sub deleteuser($self) {
       $msg=$TEXT{'users_failed_to_delete_user'};
       return;
      }
+     EasyNAS::Controller::Twofactor::forget($two);
      write_log("users","INFO","domain user $username removed from EasyNAS");
      $result="success";
      $msg=$TEXT{'users_domain_removed'};
@@ -353,10 +364,29 @@ sub deleteuser($self) {
      $msg=$TEXT{'users_failed_to_delete_user'};
      return;
     }
+    EasyNAS::Controller::Twofactor::forget($two);
     write_log("users","INFO","user $username deleted");
     $result="success";
     $msg=$TEXT{'users_deleted'};
     return;
+}
+
+
+##### twofactoroff #####
+# For someone who lost their phone and their recovery codes.
+sub twofactoroff($self) {
+ my $name=$self->param("username");
+ my %users=users_info();
+ unless (defined $name && exists $users{$name} && EasyNAS::Controller::Twofactor::off($name))
+    {
+     $result="fail";
+     $msg=$TEXT{'users_settings_failed_to_save'};
+     return;
+    }
+ write_log("users","WARNING",($self->session('user') // '?')." turned two-factor sign-in off for $name");
+ $result="success";
+ $msg=sprintf($TEXT{'users_two_off_done'},$name);
+ return;
 }
 
 

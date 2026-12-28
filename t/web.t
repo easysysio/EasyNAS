@@ -96,6 +96,10 @@ require "$root/lib/EasyNAS/Controller/login.pm";
 require "$root/lib/EasyNAS/Controller/users.pm";
 require "$root/lib/EasyNAS/Controller/groups.pm";
 require "$root/lib/EasyNAS/Controller/profile.pm";
+require "$root/lib/EasyNAS/Controller/twofactor.pm";
+{ no warnings 'once';
+  $EasyNAS::Controller::Twofactor::FILE = "$stub/twofactor.json";
+  $EasyNAS::Controller::Twofactor::QRENCODE = "$stub/no-qrencode"; }
 
 app->renderer->paths(["$stub", "$root/templates"]);
 app->routes->namespaces(['EasyNAS::Controller']);
@@ -823,7 +827,8 @@ my $L = 'EasyNAS::Controller::Login';
          ->element_exists('#profile-domain', "a domain $who->[1]: the profile says the password is the domain's")
          ->text_like('#profile-domain .panel-heading b', qr/^dave$/)
          ->content_like(qr/changed there/)
-         ->element_exists_not('form[action="/profile"]', '...no form to change it');
+         ->element_exists_not('input[name="password1"]', '...no form to change it')
+         ->element_exists('#two-factor button[value="twostart"]', '...two-factor sign-in is EasyNAS\'s own: they can have it');
       @set = ();
       $change->($td, current => 'old', password1 => 'new1', password2 => 'new1')
          ->content_like(qr/This is a domain account/);
@@ -918,6 +923,130 @@ my $L = 'EasyNAS::Controller::Login';
   $change->($tn, current => 'old', password1 => 'b', password2 => 'b');
   is_deeply \@set, [['alice', 'b']], 'a NAS administrator changes their system password';
   is scalar @admin_set, 0, '...not the admin one';
+}
+
+# ===================== two-factor sign-in =====================
+{
+  no warnings qw(redefine once);
+  my $two  = sub { my $n = shift; no strict 'refs'; &{"EasyNAS::Controller::Twofactor::$n"}(@_) };
+  my $code = sub ($secret, $ahead = 0) { $two->('code_at', $secret, int(time / 30) + $ahead) };
+  my $hash = crypt('adminpw', '$6$testsalt$');
+  local *EasyNAS::Controller::Login::read_admin_credential = sub { ('admin', $hash) };
+  local *EasyNAS::Controller::Login::nas_user_ok = sub ($u, $p) { $p eq 'pw' ? 1 : 0 };
+  my $orig = \&Mojo::Transaction::remote_address;
+  my $ip = '192.0.2.60';
+  local *Mojo::Transaction::remote_address = sub { my $tx = shift; @_ ? $tx->$orig(@_) : $ip };
+  my $in    = sub ($t, $u, $p) { $t->post_ok('/login' => form => { action => 'login', user => $u, pass => $p }) };
+  my $give  = sub ($t, $c, %f) { $t->post_ok('/login' => form => { action => 'code', code => $c, %f }) };
+  my $do    = sub ($t, $what, %f) { $t->post_ok('/profile' => form => { action => "two$what", %f }) };
+  my $nobody = sub ($t, $why) { $t->get_ok('/whoami')->json_is('/role' => undef, $why)->json_is('/user' => undef) };
+
+  get '/logout' => sub ($c) { EasyNAS::Controller::Login::logout($c) };
+
+  # Nobody has to: the password is enough until someone turns it on.
+  my $t = Test::Mojo->new;
+  $in->($t, 'bob', 'pw')->status_is(302)->header_is(Location => '/profile', 'off: the password is enough');
+  $t->get_ok('/profile')->element_exists('#two-factor button[value="twostart"]', 'the profile offers it')
+    ->element_exists_not('#two-factor .label-success', '...as off')->content_unlike(qr/two-setup/);
+
+  # On: the password, the key, a code
+  $do->($t, 'start', current => 'nope')->content_like(qr/The current password is not right/)->element_exists_not('#two-setup', 'not without the password');
+  $t->get_ok('/profile?action=twostart&current=pw')->element_exists_not('#two-setup', 'nor by a GET');
+  $do->($t, 'start', current => 'pw')->element_exists('#two-setup', 'the key to put in the app');
+  my $secret = $t->tx->res->dom->at('#two-key')->text =~ s/\s//gr;
+  is $two->('on', 'bob'), 0, 'not on before the app has it';
+  $do->($t, 'confirm', code => '000000')->content_like(qr/That code is not right/)->element_exists('#two-setup', 'a wrong code: try again');
+  is $t->tx->res->dom->at('#two-key')->text =~ s/\s//gr, $secret, '...with the same key';
+  @easynas::LOG = ();
+  $do->($t, 'confirm', code => $code->($secret))->content_like(qr/Two-factor sign-in is on/)->element_exists('#two-codes pre', 'on, with the recovery codes');
+  my @codes = split /\s+/, $t->tx->res->dom->at('#two-codes pre')->text;
+  is scalar @codes, 10, '...ten';
+  ok((grep { $_->[2] eq 'bob turned two-factor sign-in on' } @easynas::LOG), 'logged');
+  $t->get_ok('/profile')->element_exists('#two-factor .label-success')->content_unlike(qr/\Q$codes[0]\E/, '...the codes only once')->content_unlike(qr/\Q$secret\E/);
+  $do->($t, 'start', current => 'pw')->element_exists_not('#two-setup', 'no second key while it is on');
+
+  # Signing in takes both
+  $t = Test::Mojo->new;
+  $in->($t, 'bob', 'nope')->content_like(qr/Wrong user name or password/)->element_exists_not('#code-form', 'a wrong password: no word about the code');
+  $in->($t, 'bob', 'pw')->status_is(200)->element_exists('#code-form input[name="code"]', 'the password alone: the code is asked for');
+  $nobody->($t, 'nobody is signed in yet');
+  $t->get_ok('/login')->element_exists('#code-form', 'a reload asks again');
+  $give->($t, '000000')->content_like(qr/That code is not right/)->element_exists('#code-form');
+  $nobody->($t, '...nor after a wrong code');
+  $give->($t, $codes[0])->status_is(302)->header_is(Location => '/profile', 'a recovery code lets them in');
+  $t->get_ok('/whoami')->json_is('/role' => 'user')->json_is('/user' => 'bob');
+  ok((grep { $_->[2] eq 'bob used a recovery code; 9 left' } @easynas::LOG), 'logged, with how many are left');
+  $t = Test::Mojo->new;
+  $give->($t, $codes[1])->content_like(qr/That took too long/, 'a code without the password first');
+  $nobody->($t, '...signs nobody in');
+  $in->($t, 'bob', 'pw');
+  $t->post_ok('/login' => form => { action => 'startover' })->element_exists_not('#code-form')->element_exists('input[name="pass"]', 'another account instead');
+
+  # An administrator's account, and the web administrator
+  $t = Test::Mojo->new;
+  { local %easynas::NAS_ADMIN = (bob => 1);
+    $in->($t, 'bob', 'pw');
+    $nobody->($t, 'an administrator too');
+    $give->($t, $codes[1])->header_is(Location => '/');
+    $t->get_ok('/whoami')->json_is('/nas_admin' => 1); }
+  $t = Test::Mojo->new;
+  $in->($t, 'admin', 'adminpw')->header_is(Location => '/', 'admin has not turned it on: the password is enough');
+
+  # A trusted browser
+  $t = Test::Mojo->new;
+  $in->($t, 'bob', 'pw');
+  $give->($t, $codes[2], trust => 1);
+  $t->get_ok('/logout');
+  $nobody->($t, 'signed out');
+  $in->($t, 'bob', 'pw')->status_is(302, 'a trusted browser: just the password');
+  $t->get_ok('/logout');
+  $nobody->($t, 'signed out');
+  $in->($t, 'bob', 'nope')->content_like(qr/Wrong user name/, '...but the password it takes');
+  my $o = Test::Mojo->new;
+  $o->get_ok('/signin_as?role=user&user=bob');
+  $do->($o, 'forget', current => 'pw')->content_like(qr/No browser is trusted any more/);
+  $in->($t, 'bob', 'pw')->element_exists('#code-form', '...until it is forgotten');
+
+  # Wrong codes lock, from any address, and the password doesn't clear them
+  $ip = "192.0.2.$_", $give->($t, '000000') for 61 .. 65;
+  $ip = '192.0.2.70';
+  $give->($t, $codes[3])->content_like(qr/Too many failed sign-in attempts/, 'five wrong codes: locked, from another address too');
+  $nobody->($t, '...even with a right one');
+  EasyNAS::Controller::Login::clear_failures('anywhere, with codes for uid:1001');
+  $give->($t, $codes[3])->status_is(302, 'later it works again');
+
+  # Off again
+  $do->($o, 'codes', current => 'pw')->element_exists('#two-codes pre', 'new recovery codes');
+  $do->($o, 'off', current => 'nope')->content_like(qr/not right/);
+  is $two->('on', 'bob'), 1, 'off takes the password';
+  $do->($o, 'off', current => 'pw')->content_like(qr/Two-factor sign-in is off/);
+  is $two->('on', 'bob'), 0, 'off';
+
+  # The Users page: for someone who lost their phone
+  my $on = sub ($u) { my $s = $two->('start', $u); $two->('confirm', $u, $code->($s)) };
+  my $a = Test::Mojo->new;
+  $a->get_ok('/signin_as?role=admin&user=admin');
+  $a->get_ok('/users?action=settingsmenu&username=bob')->element_exists_not('#users-two-factor', 'nothing about it for a user without it');
+  $on->('bob');
+  $a->get_ok('/users?action=settingsmenu&username=bob')->element_exists('#users-two-factor', 'an administrator can turn it off');
+  $a->get_ok('/users?action=twofactoroff&username=bob');
+  is $two->('on', 'bob'), 1, 'a GET changes nothing';
+  $a->post_ok('/users' => form => { action => 'twofactoroff', username => 'bob' })->content_like(qr/Two-factor sign-in is off for bob/);
+  is $two->('on', 'bob'), 0, 'off';
+
+  # A deleted user's goes too, but not when deleting fails
+  $on->('bob');
+  { local @main::RC = (1); $a->post_ok('/users' => form => { action => 'deleteuser', username => 'bob' }) }
+  is $two->('on', 'bob'), 1, 'not deleted: still on';
+  $a->post_ok('/users' => form => { action => 'deleteuser', username => 'bob' })->content_like(qr/User deleted/);
+  is $two->('on', 'bob'), 0, 'deleted: a later user with the same number starts without';
+
+  # A file that can't be read lets nobody in
+  put_file($EasyNAS::Controller::Twofactor::FILE, 'broken{');
+  $t = Test::Mojo->new;
+  $in->($t, 'bob', 'pw')->content_like(qr/could not be read/);
+  $nobody->($t, 'settings that can\'t be read are not "off"');
+  unlink $EasyNAS::Controller::Twofactor::FILE;
 }
 
 # ===================== the router's re-check =====================
