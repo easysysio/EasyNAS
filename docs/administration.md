@@ -45,6 +45,33 @@ the web interface and reach the same page, with or without the
 [File Manager](sharing.md#file-manager-web). Wrong current
 passwords count towards the same lockout as wrong sign-ins.
 
+### Two-factor sign-in (2FA)
+
+From EasyNAS 2.4.2, any account can ask for a second step at sign-in: a
+six-digit code from an authenticator app on a phone, such as Google
+Authenticator, Microsoft Authenticator or 1Password. It is off until you turn it
+on for yourself, and nobody has to use it.
+
+1. Open **User Profile** (under the user icon), type your current password under
+   **Two-factor sign-in (2FA)** and click **Set up**.
+2. Scan the picture with the app, type the code it shows and click **Turn on**.
+3. Keep the ten recovery codes, on paper or in a password manager. Each signs
+   you in once without your phone. They are shown only this one time.
+
+At sign-in, tick **Trust this browser for 30 days** to be asked for just the
+password there. On the same page you can turn 2FA off, make new recovery codes,
+or forget all trusted browsers.
+
+- **Lost your phone:** sign in with a recovery code. Without one, an
+  administrator can turn it off for you in **Users**, in your **Settings**. For
+  `admin`, use option 12 of the console menu.
+- **No code works:** the codes depend on the time. Check the
+  [date and time](#date-and-time) of the NAS and of the phone.
+
+!!! note
+    2FA protects the web interface only. The file shares (Samba, FTP) and SSH
+    still take just the password.
+
 ### Administrators
 
 Tick **Administrator** when you create a user (or later, in the user's

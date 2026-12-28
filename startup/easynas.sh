@@ -49,6 +49,31 @@ set_admin_password() {
     echo "Admin password updated."
 }
 
+# Two-factor sign-in (lib/EasyNAS/Controller/twofactor.pm), off for admin: for
+# whoever lost the phone and the recovery codes. The web interface reads the
+# file at each sign-in. One that can't be read any more keeps everybody out, so
+# that is moved away.
+TWO_FACTOR=/etc/easynas/twofactor.json
+
+two_factor_off() {
+    local answer
+    if [[ ! -e "$TWO_FACTOR" ]] ; then echo "Two-factor sign-in is off already." ; return 0 ; fi
+    read -r -p "Turn off two-factor sign-in for admin (y/n)? " answer
+    if [[ "$answer" != [yY]* ]] ; then echo "Nothing was changed." ; return 0 ; fi
+    ( umask 077 && /usr/bin/perl -MJSON::PP -0777 -ne '
+        my $all = JSON::PP->new->utf8->decode($_); ref $all eq "HASH" or die;
+        delete $all->{admin};
+        print JSON::PP->new->utf8->canonical->pretty->encode($all);' "$TWO_FACTOR" > "$TWO_FACTOR.new" 2>/dev/null )
+    if [[ $? -eq 0 && -s "$TWO_FACTOR.new" ]] ; then
+        mv -f "$TWO_FACTOR.new" "$TWO_FACTOR" || { rm -f "$TWO_FACTOR.new" ; echo "Could not turn it off." ; return 1 ; }
+        echo "Two-factor sign-in is off for admin."
+    else
+        rm -f "$TWO_FACTOR.new"
+        mv -f "$TWO_FACTOR" "$TWO_FACTOR.unreadable" || { echo "Could not turn it off." ; return 1 ; }
+        echo "The settings could not be read, so two-factor sign-in is off for every account."
+    fi
+}
+
 # The root account's password, for the shell (menu option 9). It is the system's
 # own (/etc/shadow), which the web interface cannot read or change, and the
 # root helper only sets it from here, not from the web interface. Root has none
@@ -205,8 +230,9 @@ while [[ true ]] ; do
     echo " 9. Shell (root)"
     echo "10. Set the root password"
     echo "11. Connect to Wi-Fi"
+    echo "12. Turn off two-factor sign-in (2FA) for admin"
     echo ""
-    echo "Selection (1-11) :"
+    echo "Selection (1-12) :"
     read CHOOSE
     if [[ -x "$SELF" ]] && [[ "$(/usr/bin/stat -c '%i %Y' "$SELF" 2>/dev/null)" != "$SELF_ID" ]] ; then
         exec "$SELF"
@@ -330,6 +356,11 @@ while [[ true ]] ; do
 
 	"11" )
 	    connect_wifi
+	    read -p "Press Enter key to continue ..."
+	;;
+
+	"12" )
+	    two_factor_off
 	    read -p "Press Enter key to continue ..."
 	;;
 

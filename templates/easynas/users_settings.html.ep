@@ -71,6 +71,16 @@
        <button type="submit" class="btn btn-default"><%= ($TEXT->{'users_save'}) %></button>
        <button type="reset" class="btn btn-default"><%= ($TEXT->{'users_reset'}) %></button>
       </form>
+% if ($two) {
+      <hr>
+      <form role="form" method="post" action="/users" id="users-two-factor">
+       <input type="hidden" name="action" value="twofactoroff">
+       <input type="hidden" name="username" value="<%= $username %>">
+       <label><%= $TEXT->{'two_title'} %></label> <span class="label label-success"><%= $TEXT->{'two_on'} %></span>
+       <p class="help-block"><%= $TEXT->{'users_two_help'} %></p>
+       <button type="submit" class="btn btn-default"><%= $TEXT->{'two_turn_off'} %></button>
+      </form>
+% }
       </div>
     </div>
    </div>

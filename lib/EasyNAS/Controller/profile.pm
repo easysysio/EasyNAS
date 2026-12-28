@@ -4,7 +4,8 @@ use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
 use Mojo::Util qw(encode);
 
-# The signed-in account's own page: its full name and its password. Open to
+# The signed-in account's own page: its full name, its password and its
+# two-factor sign-in. Open to
 # every signed-in account (<access>all</access>): the web administrator, a NAS
 # account made an administrator, and a NAS user, who lands here when there is
 # no file manager -- see login.pm's user_home.
@@ -45,6 +46,15 @@ sub view ($self) {
     $full = $now if defined $now;
   }
 
+  # Two-factor sign-in (twofactor.pm), for every kind of account.
+  my ($two_secret, @two_codes);
+  if ($self->req->method eq 'POST' && ($self->param('action') // '') =~ /\Atwo(start|confirm|cancel|off|codes|forget)\z/) {
+    ($result, $msg, my $codes) = two_factor($self, $user, $web_admin, $1);
+    @two_codes  = @{$codes || []};
+    $two_secret = EasyNAS::Controller::Twofactor::starting($user) if $1 eq 'start' || $1 eq 'confirm';
+  }
+  my $two = EasyNAS::Controller::Twofactor::on($user);
+
   $self->stash(addon     => $addon,
                TEXT      => \%TEXT,
                username  => $user,
@@ -53,6 +63,11 @@ sub view ($self) {
                domain    => $domain,
                full_name => $full,
                has_name  => (defined $uid && !$domain) ? 1 : 0,
+               two       => $two,
+               two_left  => $two ? EasyNAS::Controller::Twofactor::codes_left($user) : 0,
+               two_codes => \@two_codes,
+               two_secret => $two_secret,
+               two_qr    => defined $two_secret ? EasyNAS::Controller::Twofactor::qr(EasyNAS::Controller::Twofactor::uri($user, $two_secret)) : '',
                home      => ($is_admin ? '/' : EasyNAS::Controller::Login::user_home()),
                result    => $result,
                msg       => $msg);
@@ -74,27 +89,72 @@ sub save_name ($self, $user) {
   return ('success', $TEXT{'profile_name_saved'}, $name);
 }
 
+# undef when $current is $user's password, else what to tell them. Wrong ones
+# count towards the sign-in lockout.
+sub wrong_password ($self, $user, $web_admin, $current) {
+  my $ip = $self->tx->remote_address // '?';
+  if (my $left = EasyNAS::Controller::Login::locked_for($ip)) {
+    return sprintf($TEXT{'login_locked'}, int(($left + 59) / 60));
+  }
+  if ($web_admin ? EasyNAS::Controller::Login::admin_ok($user, $current)
+                 : EasyNAS::Controller::Login::nas_user_ok($user, $current)) {
+    EasyNAS::Controller::Login::clear_failures($ip);
+    return undef;
+  }
+  EasyNAS::Controller::Login::note_failure($ip, $user);
+  return $TEXT{'profile_wrong_current'};
+}
+
+# Two-factor sign-in: ('success'|'fail'|'', message, [recovery codes to show])
+sub two_factor ($self, $user, $web_admin, $what) {
+  if ($what eq 'cancel') {
+    EasyNAS::Controller::Twofactor::cancel($user);
+    return ('', '');
+  }
+  if ($what eq 'confirm') {
+    return ('fail', $TEXT{'two_late'}) unless defined EasyNAS::Controller::Twofactor::starting($user);
+    my @codes = EasyNAS::Controller::Twofactor::confirm($user, $self->param('code'));
+    return ('fail', $TEXT{'two_wrong_code'}) unless @codes;
+    return ('fail', $TEXT{'two_failed'})     unless defined $codes[0];
+    write_log("profile", "INFO", "$user turned two-factor sign-in on");
+    return ('success', $TEXT{'two_now_on'}, \@codes);
+  }
+
+  # The rest takes the password: an open browser is not enough.
+  if (my $wrong = wrong_password($self, $user, $web_admin, $self->param('current') // '')) {
+    return ('fail', $wrong);
+  }
+  if ($what eq 'start') {
+    my $on = EasyNAS::Controller::Twofactor::on($user);
+    return ('fail', $TEXT{'two_failed'}) if !defined $on || $on;
+    EasyNAS::Controller::Twofactor::start($user);
+    return ('', '');
+  }
+  if ($what eq 'codes') {
+    my @codes = EasyNAS::Controller::Twofactor::new_codes($user);
+    return ('fail', $TEXT{'two_failed'}) unless @codes;
+    write_log("profile", "INFO", "$user made new recovery codes");
+    return ('success', $TEXT{'two_new_codes_made'}, \@codes);
+  }
+  if ($what eq 'forget') {
+    return ('fail', $TEXT{'two_failed'}) unless EasyNAS::Controller::Twofactor::forget_browsers($user);
+    write_log("profile", "INFO", "$user made EasyNAS forget their trusted browsers");
+    return ('success', $TEXT{'two_forgotten'});
+  }
+  return ('fail', $TEXT{'two_failed'}) unless EasyNAS::Controller::Twofactor::off($user);
+  write_log("profile", "WARNING", "$user turned two-factor sign-in off");
+  return ('success', $TEXT{'two_now_off'});
+}
+
 # ('success'|'fail', message)
 sub change_password ($self, $user, $web_admin) {
   my $current = $self->param('current')   // '';
   my $new     = $self->param('password1') // '';
   my $again   = $self->param('password2') // '';
-  my $ip      = $self->tx->remote_address // '?';
-
-  if (my $left = EasyNAS::Controller::Login::locked_for($ip)) {
-    return ('fail', sprintf($TEXT{'login_locked'} // "Too many failed sign-in attempts. Try again in %d minute(s).",
-                            int(($left + 59) / 60)));
-  }
   return ('fail', $TEXT{'profile_empty'}    || 'Enter a new password.') if $new eq '';
   return ('fail', $TEXT{'profile_mismatch'} || "The new passwords don't match.") if $new ne $again;
 
-  my $ok = $web_admin ? EasyNAS::Controller::Login::admin_ok($user, $current)
-                      : EasyNAS::Controller::Login::nas_user_ok($user, $current);
-  if (!$ok) {
-    EasyNAS::Controller::Login::note_failure($ip, $user);
-    return ('fail', $TEXT{'profile_wrong_current'} || 'The current password is not right.');
-  }
-  EasyNAS::Controller::Login::clear_failures($ip);
+  if (my $wrong = wrong_password($self, $user, $web_admin, $current)) { return ('fail', $wrong) }
 
   my $err = $web_admin ? EasyNAS::Controller::Users::set_admin_password($new)
                        : EasyNAS::Controller::Users::set_passwords($user, $new);

@@ -79,3 +79,4 @@ The attached display always shows the admin menu:
 | 9 | Root shell (asks for the root password; set it with option 10) |
 | 10 | Set (or change) the root password |
 | 11 | [Connect to Wi-Fi](administration.md#wi-fi) (from EasyNAS 2.3.2) |
+| 12 | Turn off [two-factor sign-in](administration.md#two-factor-sign-in-2fa) for `admin` (from EasyNAS 2.4.2) |

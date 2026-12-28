@@ -17,7 +17,27 @@
                             <h3 class="panel-title"><center><%= ($TEXT->{'login_to_easynas'}) %></center></h3>
                         </div>
                         <div class="panel-body">
-                            <form role="form" method="post">
+% if ($ask_code) {
+                            <form role="form" method="post" action="/login" id="code-form" autocomplete="off">
+                                <input type="hidden" name="action" value="code">
+                                <fieldset>
+                                    <div class="form-group">
+                                        <label for="login-code"><%= $TEXT->{'login_code'} %></label>
+                                        <input class="form-control" id="login-code" name="code" type="text" maxlength="20" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required autofocus>
+                                        <p class="help-block"><%= $TEXT->{'login_code_help'} %></p>
+                                    </div>
+                                    <div class="checkbox">
+                                        <label class="checkbox"><input name="trust" type="checkbox" value="1"><%= $TEXT->{'login_trust'} %></label>
+                                    </div>
+                                    <input type="submit" value="<%= $TEXT->{'login'} %>" class="btn btn-lg btn-success btn-block">
+                                </fieldset>
+                            </form>
+                            <form method="post" action="/login" class="text-center">
+                                <input type="hidden" name="action" value="startover">
+                                <button type="submit" class="btn btn-link"><%= $TEXT->{'login_startover'} %></button>
+                            </form>
+% } else {
+                            <form role="form" method="post" action="/login">
 				<input type="hidden" name="action" value="login">
                                 <fieldset>
                                     <div class="form-group">
@@ -36,6 +56,7 @@
  				    <input type="submit" value="<%= ($TEXT->{'login'}) %>" class="btn btn-lg btn-success btn-block">
                                 </fieldset>
                             </form>
+% }
                         </div>
                     </div>
                 </div>

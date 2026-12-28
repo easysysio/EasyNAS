@@ -393,3 +393,10 @@ td > a + i.fa-2x { margin-left: 12px; }
 #registration .reg-code samp { font-size: 32px; font-weight: 700; letter-spacing: .06em; }
 #registration .help-block { max-width: 420px; margin: 12px auto 0; }
 #registration .reg-said { min-height: 1.45em; margin: 12px 0 0; color: var(--bad); }
+
+/* ---- two-factor sign-in (User Profile): the picture for the app is always
+   dark on white, or a phone can't read it; the codes are easy to copy */
+#two-qr { width: 212px; padding: 6px; margin: 0 0 12px; background: #fff; border-radius: 10px; }
+#two-qr svg { display: block; width: 200px; height: 200px; }
+#two-key { display: inline-block; margin-top: 6px; font-size: 14px; white-space: normal; }
+#two-codes pre { columns: 2; max-width: 340px; font-size: 15px; line-height: 1.8; }
