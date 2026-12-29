@@ -7,7 +7,8 @@
     <label><%= ($TEXT->{'fs_create'}) %></label>
    </div>
    <div class="panel-body">
-    <form role="form" method="post" action="/filesystem">
+    <form role="form" method="post" action="/filesystem" data-erase="<%= $TEXT->{'fs_erase?'} %>"
+         onsubmit="var d = [].map.call(this.querySelectorAll('[name=disks]:checked'), function (e) { return e.value; }).join(', '); return !d || confirm(this.getAttribute('data-erase').replace('%s', d));">
      <input type=hidden name="action" value="createfs">
      <div class="form-group">
       <label><%= ($TEXT->{'fs_name'}) %></label>
@@ -80,6 +81,7 @@
              <input type="checkbox" name="disks" value="<%= $disk %>" /><%= $disk %>
 	    </label> 
            %}
+           <p class="help-block" id="erase-note"><i class="fa fa-exclamation-triangle fa-fw"></i> <%= $TEXT->{'fs_erase_note'} %></p>
           </div>
           <div class="form-group">
            <label><%= ($TEXT->{'fs_mount_options'}) %></label>

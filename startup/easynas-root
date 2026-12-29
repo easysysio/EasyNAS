@@ -726,6 +726,20 @@ sub disk_unused {
   return $dev;
 }
 
+# Take every signature off a disk that disk_unused let through: off its
+# partitions first, as the partition table goes with the disk's, and a pool on
+# /dev/sdb1 would be found again. Also before btrfs gets a disk: with the mark
+# of a pool that is mounted (it was in it once), btrfs takes it for mounted,
+# and refuses it even with -f.
+sub wipe_disk {
+  my ($dev) = @_;
+  (my $name = $dev) =~ s{^/dev/}{};
+  my @parts;
+  if (opendir(my $d, "$PREFIX/sys/class/block/$name")) { @parts = sort grep { /^\Q$name\Ep?\d+$/ } readdir $d; closedir $d }
+  run(bin('wipefs'), '--all', '--force', $_) for (map { "/dev/$_" } @parts), $dev;
+  return $dev;
+}
+
 # `btrfs filesystem show <what>`: (label, uuid, member devices), or () when
 # there is no such file system.
 sub btrfs_show {
@@ -879,10 +893,10 @@ sub fs_cmd {
   if ($op eq 'replace') {
     # The old one by its number in the file system (devid) when it is gone.
     my $old = $a[1] =~ /\A[1-9]\d{0,4}\z/ ? $a[1] : dev_arg($a[1]);
-    background_checked(bin('fs-redundancy'), 'replace', $old, disk_unused($a[2]), $m);
+    background_checked(bin('fs-redundancy'), 'replace', $old, wipe_disk(disk_unused($a[2])), $m);
   }
   background_checked(bin('fs-redundancy'), 'restore', $m)                if $op eq 'restore';
-  run_exec(bin('btrfs'), 'device', 'add', '-f', disk_unused($a[1]), $m) if $op eq 'device-add';
+  run_exec(bin('btrfs'), 'device', 'add', '-f', wipe_disk(disk_unused($a[1])), $m) if $op eq 'device-add';
   background_checked(bin('fs-redundancy'), 'remove', $a[1] eq 'missing' ? 'missing' : dev_arg($a[1]), $m) if $op eq 'device-remove';
   run_exec(bin('btrfs'), 'device', 'remove', 'cancel', $m)              if $op eq 'remove-cancel';
   refuse("unknown fs action \"$op\"");
@@ -898,6 +912,7 @@ sub mkfs_cmd {
   refuse("$profile needs $PROFILE_MIN{$profile} disks") if @devs < $PROFILE_MIN{$profile};
   my ($label) = btrfs_show($name);
   refuse("there is a file system $name already") if defined $label && $label eq $name;
+  wipe_disk($_) for @devs;
   run_exec(bin('mkfs.btrfs'), '-f', '-L', $name, '-d', $profile, '-m', meta_of($profile), @devs);
 }
 
@@ -1193,13 +1208,7 @@ sub sizes_cmd {
 sub disk_cmd {
   my ($op, $dev) = @_;
   refuse("usage: disk wipe <device>") unless defined $op && $op eq 'wipe' && defined $dev && @ARGV == 0;
-  # Every signature on it, and on its partitions first: the partition table
-  # goes with the disk's, and a pool on /dev/sdb1 would be found again.
-  disk_unused($dev);
-  (my $name = $dev) =~ s{^/dev/}{};
-  my @parts;
-  if (opendir(my $d, "$PREFIX/sys/class/block/$name")) { @parts = sort grep { /^\Q$name\Ep?\d+$/ } readdir $d; closedir $d }
-  run(bin('wipefs'), '--all', '--force', $_) for (map { "/dev/$_" } @parts), $dev;
+  wipe_disk(disk_unused($dev));
   exit 0;
 }
 

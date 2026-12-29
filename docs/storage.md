@@ -128,14 +128,16 @@ filesystem can't be used without the disk: restore it from a backup.
 
 ### Add a disk
 
-Click the filesystem, open **Disks**, and click **Add Hard Disk**. The disk is erased. New
-files use it at once; what is there already stays on the other disks until you click
-**Balance**. That spreads all the data over all the disks, so that all of the new space can be
-used, above all with RAID 5 or 6. It can take hours; the File System page shows how far it is,
-and you can pause it. To add several disks, balance once, after the last one.
+Click the filesystem, open **Disks**, and click **Add Hard Disk**. Tick the disk, or several
+to add them at once, and click **Erase and add**. Everything on those disks is erased.
 
-*From EasyNAS 2.4:* the message after adding a disk has a **Balance now** button, and a notice
-on the bell says when the balance has finished or why it did not.
+A balance then starts by itself. It spreads the data over all the disks, so that all of the
+new space can be used, above all with RAID 5 or 6. It can take hours; the File System page
+shows how far it is, and you can pause or stop it. A notice on the bell says when it has
+finished or why it did not.
+
+*Before EasyNAS 2.4.3:* add one disk at a time, and click **Balance** after the last one. A
+disk that was in a RAID before may be refused: click **Format** on it first, on the Disk page.
 
 ### Remove a disk
 
@@ -144,7 +146,7 @@ moved to the other disks first, which can take hours. You can use your files mea
 Don't unplug the disk before it has finished.
 
 The other disks need room for that data, and there must be enough of them left for the RAID
-level.
+level. No balance is needed afterwards: moving the data spreads it over them.
 
 *From EasyNAS 2.3.4:* the File System page shows how far it is, and the filesystem's settings
 are locked until it is done. A notice on the bell says when the disk is out, or why it could

@@ -328,7 +328,7 @@ put("$d/show/$root_uuid", "Label: 'ROOT'  uuid: $root_uuid\n\tdevid    1 size 1G
 
 ($rc, $calls) = run(qw(fs mkfs pool raid1 /dev/sdb /dev/sdf));
 is $rc, 0, 'mkfs on two free disks';
-like $calls, qr{^mkfs\.btrfs -f -L pool -d raid1 -m raid1 /dev/sdb /dev/sdf$}m, '...as the page asked';
+like $calls, qr{^wipefs --all --force /dev/sdb\nwipefs --all --force /dev/sdf\nmkfs\.btrfs -f -L pool -d raid1 -m raid1 /dev/sdb /dev/sdf$}m, '...wiped first, and as the page asked';
 mkdir "$r/sys/class/block/sdg";
 ($rc, $calls) = run(qw(fs mkfs pool raid5 /dev/sdb /dev/sdf /dev/sdg));
 like $calls, qr{^mkfs\.btrfs -f -L pool -d raid5 -m raid1 /dev/sdb /dev/sdf /dev/sdg$}m, '...RAID 5 with its metadata in RAID 1';
@@ -342,7 +342,7 @@ for my $bad ([qw(pool single /dev/sda)], [qw(pool single /dev/sdc)], [qw(pool si
              [qw(pool single)]) {
   ($rc, $calls) = run('fs', 'mkfs', @$bad);
   is $rc, 2, "mkfs refused: @$bad";
-  unlike $calls, qr/^mkfs/m, '...no mkfs';
+  unlike $calls, qr/^(?:mkfs|wipefs)/m, '...no mkfs, nothing wiped';
 }
 
 mkdir $_ for "$r/etc/easynas", "$r/etc/easynas/checks";
@@ -437,7 +437,7 @@ for my $bad ([qw(old daily)], ['old', "weekly\n"], [qw(nosuch weekly)], [qw(/mnt
   unlike $calls, qr/^fs-check/m, '...nothing run';
 }
 ($rc, $calls) = run(qw(fs replace /mnt/data /dev/sdc /dev/sdf));
-like $calls, qr{^systemd-run .*-p Type=forking .*-- \S+/fs-redundancy replace /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk';
+like $calls, qr{\Awipefs --all --force /dev/sdf\nsystemd-run .*-p Type=forking .*-- \S+/fs-redundancy replace /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk: the new one is wiped first, the old one is not';
 ($rc, $calls) = run(qw(fs replace /mnt/data 2 /dev/sdf));
 like $calls, qr{/fs-redundancy replace 2 /dev/sdf \Q$r\E/mnt/data$}m, '...one that is gone, by its number';
 for my $bad (['0', '/dev/sdf'], ['-1', '/dev/sdf'], ['missing', '/dev/sdf'], ['2', '/dev/sde'], ["2\n", '/dev/sdf']) {
@@ -468,7 +468,7 @@ for my $bad ([qw(data rw)], [qw(ROOT rw)], [qw(nosuch rw)], [qw(pool3 rw,degrade
   unlike $calls, qr/^mount/m, '...not mounted';
 }
 ($rc, $calls) = run(qw(fs device-add /mnt/data /dev/sdf));
-is $calls, "btrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk';
+is $calls, "wipefs --all --force /dev/sdf\nbtrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk: what it was before is wiped off first';
 ($rc, $calls) = run(qw(fs stats-reset /dev/sdc));
 is $calls, "btrfs device stats -z /dev/sdc\n", 'reset a disk\'s error counters';
 ($rc, $calls) = run(qw(fs quota /mnt/data on));
