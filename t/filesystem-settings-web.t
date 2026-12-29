@@ -25,7 +25,7 @@ put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
 our \@EXPORT = qw($exports);
-our (%Q, \@DID, %MOUNTED, \$FSTAB);
+our (%Q, \@DID, %MOUNTED, \$FSTAB, \$REFUSE);
 my \$mount_dir = '/mnt';
 sub get_addon_info { return { name => \$_[0], program => \$_[0], description => \$_[0] } }
 sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if !%TEXT; return %TEXT }
@@ -33,7 +33,7 @@ EOF2
 sub get_mount_dir { $mount_dir }
 sub mount_table { map { ["/dev/$_", "/mnt/$_", 'btrfs', $MOUNTED{$_}] } sort keys %MOUNTED }
 sub health_info { ('/dev/sdb' => ['disk_good'], '/dev/sdc' => ['disk_bad'], '/dev/sdd' => ['disk_unknown']) }
-sub disk_info { (sda => ['sda', 'sat', '32G', 'disk_system'], sdb => ['sdb', 'sat', '4T', 'disk_used'], sde => ['sde', 'sat', '4T', 'disk_free']) }
+sub disk_info { (sda => ['sda', 'sat', '32G', 'disk_system'], sdb => ['sdb', 'sat', '4T', 'disk_used'], sde => ['sde', 'sat', '4T', 'disk_free'], sdf => ['sdf', 'sat', '4T', 'disk_free']) }
 sub mounted { $MOUNTED{$_[0]} ? 'Mounted' : 'UnMounted' }
 sub get_compress_status { 'zstd' }
 sub fs_check { {} }
@@ -41,7 +41,7 @@ sub iso_date { '' }
 sub fs_note { 0 }
 sub parse_bytes { my ($n) = ($_[0] // '') =~ /([\d.]+)/; return $n // 0 }
 sub root_query { my $q = $Q{join ' ', @_} // ''; return wantarray ? split(/^/, $q) : $q }
-sub root_do { push @DID, join ' ', @_; return (1, '') }
+sub root_do { push @DID, join ' ', @_; return defined $REFUSE && $DID[-1] =~ $REFUSE ? (0, 'no') : (1, '') }
 sub root_read { $FSTAB }
 sub root_write { $FSTAB = $_[1]; return 1 }
 for my $n (@EXPORT) { no strict 'refs'; *{$n} = sub { return } unless defined &{$n} }
@@ -82,9 +82,14 @@ $t->get_ok('/filesystem?action=settingsmenu&fs=../etc')->status_is(200)->element
 
 # ---- the disks
 $t->get_ok('/filesystem?menu=add_hd&action=display&fs=data')->status_is(200)->element_exists('input[name=action][value=addhd]')
-  ->element_exists('select[name=disk] option[value="sde 4T"]', 'a free disk')->element_exists_not('option[value^="sda"]');
+  ->element_exists('input[type=checkbox][name=disk][value="sde 4T"]', 'a free disk')->element_exists('input[name=disk][value="sdf 4T"]', '...or two')
+  ->element_exists_not('input[value^="sda"]')->element_exists_not('input[name=disk][checked]', 'none chosen beforehand')
+  ->text_like('#erase-note' => qr/is erased/, 'says that it is erased')->element_exists('form[data-erase*="Erase %s?"][onsubmit*="confirm("]', '...and asks');
 $t->get_ok('/filesystem?action=display&menu=exchange&disk=/dev/sdc&fs=data')->status_is(200)
-  ->element_exists('input[name=olddisk][value="/dev/sdc"]');
+  ->element_exists('input[name=olddisk][value="/dev/sdc"]')->element_exists('select[name=disk] option[value="sde 4T"]')
+  ->element_exists('#erase-note')->element_exists('form[data-erase][onsubmit*="confirm("]', 'replacing asks too');
+$t->get_ok('/filesystem?action=createfsmenu')->status_is(200)->element_exists('#erase-note')
+  ->element_exists('form[data-erase][onsubmit*="confirm("] input[name=action][value=createfs]', '...and so does a new file system');
 
 my $does = sub {
   my ($form, $want, $name) = @_;
@@ -92,9 +97,29 @@ my $does = sub {
   $t->post_ok('/filesystem' => form => {fs => 'data', %$form})->status_is(200)->element_exists('.alert-success', $name);
   is_deeply \@easynas::DID, $want, '...as asked';
 };
-$does->({action => 'addhd', disk => 'sde 4T'}, ['fs device-add /mnt/data /dev/sde'], 'add a disk');
-$t->element_exists('.alert-success form#balance-now[method=post] input[name=action][value=Balance]', '...offering to balance')
-  ->element_exists('#balance-now input[name=fs][value=data]')->text_like('#balance-now button' => qr/Balance now/);
+$does->({action => 'addhd', disk => 'sde 4T'}, ['fs device-add /mnt/data /dev/sde', 'fs balance start /mnt/data'], 'add a disk: balanced by itself');
+$t->content_like(qr/A balance now spreads/)->element_exists_not('#balance-now');
+$does->({action => 'addhd', disk => ['sde 4T', 'sdf 4T']}, ['fs device-add /mnt/data /dev/sde', 'fs device-add /mnt/data /dev/sdf', 'fs balance start /mnt/data'],
+        'two at once: one balance, after the last');
+{
+  # What can go wrong: [refused, asked for, done, says, offers a balance]
+  for my $w ([qr/device-add/, 'sde 4T', ['fs device-add /mnt/data /dev/sde'], qr/Could not add sde/, 0],
+             [qr/sdf/, ['sde 4T', 'sdf 4T'], ['fs device-add /mnt/data /dev/sde', 'fs device-add /mnt/data /dev/sdf'], qr/Could not add sdf.*Added: sde/s, 1],
+             [qr/balance/, 'sde 4T', ['fs device-add /mnt/data /dev/sde', 'fs balance start /mnt/data'], qr/was added, but the balance did not start/, 1],
+             [undef, [], [], qr/No Disks were selected/, 0], [undef, ['sde 4T', '../x'], [], qr/Invalid disk/, 0]) {
+    ($easynas::REFUSE, my ($disks, $done, $says, $offer)) = @$w;
+    @easynas::DID = ();
+    $t->post_ok('/filesystem' => form => {fs => 'data', action => 'addhd', disk => $disks})->element_exists('.alert-danger')->content_like($says);
+    is_deeply \@easynas::DID, $done, '...and no more than that';
+    is !!$t->tx->res->dom->at('#balance-now[method=post] input[name=fs][value=data]'), !!$offer, $offer ? '...with a button to balance' : '...no balance to offer';
+  }
+  undef $easynas::REFUSE;
+}
+{
+  local $easynas::Q{'btrfs-show data'} = $show . "\t*** Some devices missing\n";
+  $does->({action => 'addhd', disk => 'sde 4T'}, ['fs device-add /mnt/data /dev/sde'], 'with a disk missing: added, not balanced');
+  $t->content_like(qr/another disk is missing/);
+}
 $does->({action => 'replacehd', olddisk => '/dev/sdc', disk => 'sde 4T'}, ['fs replace /mnt/data /dev/sdc /dev/sde'], 'replace one');
 $does->({action => 'removehd', disk => '/dev/sdc'}, ['fs device-remove /mnt/data /dev/sdc'], 'remove one');
 $does->({action => 'repairhd', disk => '/dev/sdc'}, ['fs scrub start /mnt/data'], 'repair one');

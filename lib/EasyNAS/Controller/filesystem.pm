@@ -777,15 +777,35 @@ sub removehd($self) {
 # form's disk value is "sdX <size>", so take the first field.
 sub addhd($self) {
  my $fs=$self->param("fs");
- my ($disk)=split(" ",$self->param("disk") // "");
- unless (defined $disk && $disk =~ /^[A-Za-z0-9]+$/) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
+ my @disks=map { (split(" ",$_))[0] // "" } @{$self->every_param("disk")};
+ unless (@disks) { $result="fail"; $msg=$TEXT{'no_disks_were_selected'}; return; }
+ if (grep { !/^[A-Za-z0-9]+$/ } @disks) { $result="fail"; $msg=$TEXT{'fs_bad_disk'} || "Invalid disk."; return; }
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  my $mount=fs_mount($fs);
- return unless fs_do("add /dev/$disk to $fs",$TEXT{'fs_failed_adding_disk'} || "Failed to add the disk.",'fs','device-add',$mount,"/dev/$disk");
+ my @added;
+ foreach my $disk (@disks) {
+  if (!fs_do("add /dev/$disk to $fs",sprintf($TEXT{'fs_failed_adding_disk'},$disk),'fs','device-add',$mount,"/dev/$disk")) {
+   return unless @added;
+   $msg.=" ".sprintf($TEXT{'fs_disk_added_only'},join(", ",@added));
+   $self->stash(balance_now => $fs);    # the message has a button for it
+   return;
+  }
+  push(@added,$disk);
+ }
+ # Btrfs puts new files on the new disk only where the RAID level finds room
+ # on enough disks: on full ones, none of its space can be used before this.
+ if (grep { $_->{missing} } fs_devices(root_query('btrfs-show',$fs))) {
+  $result="success";
+  $msg=$TEXT{'fs_disk_added_missing'};
+  return;
+ }
+ if (!fs_do("balance $fs after adding a disk",$TEXT{'fs_disk_added_no_balance'},'fs','balance','start',$mount)) {
+  $self->stash(balance_now => $fs);
+  return;
+ }
  $result="success";
- $msg=$TEXT{'fs_disk_added'} || "Disk added.";
- $self->stash(balance_now => $fs);     # the message has a button for it
+ $msg=$TEXT{'fs_disk_added'};
 }
 
 
