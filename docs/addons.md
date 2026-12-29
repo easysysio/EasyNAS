@@ -174,9 +174,9 @@ EasyNAS alone does not update.
 
 | Add-on | Provides |
 |---|---|
-| `srv-antivirus` | Antivirus: looks for malware in the shared folders with ClamAV (from EasyNAS 2.5) |
+| `srv-antivirus` | Antivirus: looks for malware in the shared folders with ClamAV (from EasyNAS 2.4.2) |
 
-**Antivirus** (from EasyNAS 2.5) looks for known malware in the shared folders
+**Antivirus** (from EasyNAS 2.4.2) looks for known malware in the shared folders
 with [ClamAV](https://www.clamav.net). It scans when you press **Scan now**, or
 every day or week at an hour you choose in its **Settings**, where you can also
 pick the folders. ClamAV's servers provide the virus signatures: the NAS

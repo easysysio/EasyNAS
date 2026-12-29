@@ -169,7 +169,7 @@ Get started
 </div>
 <ul class="en-list">
 <li><code>srv-lxc</code> — Linux containers with a web terminal</li>
-<li><code>srv-antivirus</code> — finds malware in the shared folders, with ClamAV (from 2.5)</li>
+<li><code>srv-antivirus</code> — finds malware in the shared folders, with ClamAV (from 2.4.2)</li>
 <li><code>srv-mariadb</code> — a database server, on its own volume on the file system you choose</li>
 <li><code>srv-radius</code> — FreeRADIUS</li>
 </ul>
