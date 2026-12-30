@@ -12,9 +12,9 @@
 #   jellyfin-helper.sh media [<filesystem>/<volume>]...
 #       The volumes Jellyfin may read, in place of the ones before. A running
 #       Jellyfin is restarted.
-#   jellyfin-helper.sh install <filesystem>
-#       Keep Jellyfin on that filesystem, on a volume made for it: download it
-#       there and turn it on. With Jellyfin already on another one, it moves,
+#   jellyfin-helper.sh install <filesystem>|<filesystem>/<volume>
+#       Keep Jellyfin on that filesystem, on a volume made for it, or on that
+#       volume: download it there and turn it on. With Jellyfin already on another one, it moves,
 #       when it is off (else exit code 6) and fits (else 5): the old library and
 #       image are deleted only when it was seen to start on the new one, and a
 #       move that fails at any step leaves it where it was. It is off
@@ -39,8 +39,7 @@
 # are read-only. It reads a volume with the rights of that volume's group, or
 # of everyone. It is on the NAS's own network, so that players find it.
 #
-# The volume it is kept on is <filesystem>/jellyfin, or one the admin picked (in
-# the first version of this). It must be root's and writable by no one else,
+# The volume it is kept on is <filesystem>/jellyfin, or one the admin picked. It must be root's and writable by no one else,
 # like the ones for containers and MariaDB: whoever can change the image there
 # decides what root starts.
 #
@@ -142,12 +141,20 @@ pod() {
 tidy()     { pod "$1" image prune --force >> "$LOG" 2>&1; }
 image_id() { pod "$1" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null; }
 
-# The volume for Jellyfin on the filesystem $1, in $vol: the one it has there,
-# or <filesystem>/jellyfin, made if it isn't there. A volume of that name that
+# The volume for Jellyfin, in $vol: $1 when that is one, or its own on the
+# filesystem $1: the one it has there, or <filesystem>/jellyfin, made if it isn't there. A volume of that name that
 # others can write in is someone's own: it is left alone, for jellyfin-2...
 find_home() {
+    case "$1" in */*)
+        vol=$1
+        mountpoint -q "$MNT/${vol%%/*}" && [ -d "$MNT/$vol" ] || die "there is no volume $vol"
+        home_ok "$vol"
+        return ;;
+    esac
     vol=$(volume)
-    if [ "${vol%%/*}" = "$1" ] && [ -d "$MNT/$vol" ]; then home_ok "$vol"; return; fi
+    case "$vol" in "$1"/jellyfin|"$1"/jellyfin-[2-5])
+        if [ -d "$MNT/$vol" ]; then home_ok "$vol"; return; fi ;;
+    esac
     # (Not mounted, its directory would be the system disk.)
     safe_dir "$MNT/$1" && mountpoint -q "$MNT/$1" || die "$1 is not a filesystem that is mounted"
     for n in jellyfin jellyfin-2 jellyfin-3 jellyfin-4 jellyfin-5; do
@@ -318,18 +325,22 @@ media)
     ;;
 
 install)
-    [ $# -eq 1 ] && good_fs "$1" || usage
+    [ $# -eq 1 ] || usage
+    good_fs "$1" || good_vol "$1" || usage
     busy && die "another download is still running"
     old=$(volume)
-    # (Asked before a volume is made there, and again for that one's limit.)
+    # Does it move? Not onto the volume it is on, or its own on the filesystem
+    # it is on.
     moves=0
-    [ -n "$old" ] && [ "${old%%/*}" != "$1" ] && [ -d "$MNT/$old/jellyfin/config" ] && moves=1
+    [ -n "$old" ] && [ -d "$MNT/$old/jellyfin/config" ] && moves=1
+    case "$old" in "$1"|"$1"/jellyfin|"$1"/jellyfin-[2-5]) moves=0 ;; esac
     if [ "$moves" = 1 ] && is_on; then
         log "Jellyfin is on: nothing was moved"
         echo "turn Jellyfin off first" >&2
         exit 6
     fi
-    if [ "$moves" = 1 ] && mountpoint -q "$MNT/$1"; then must_fit "$old" "$MNT/$1"; fi
+    # (Asked before a volume is made there, and again for that one's limit.)
+    if [ "$moves" = 1 ] && mountpoint -q "$MNT/${1%%/*}"; then must_fit "$old" "$MNT/$1"; fi
     find_home "$1"
     [ "$moves" = 0 ] || must_fit "$old" "$MNT/$vol"
     if [ -n "$old" ] && [ "$old" != "$vol" ]; then queue moving job-install "$vol"; else queue downloading job-install "$vol"; fi

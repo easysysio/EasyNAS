@@ -96,7 +96,6 @@ sub view ($self) {
   # Jellyfin's own volume isn't offered: it is for the program.
   my @volumes=sort keys %{{ map { $_ => 1 } grep({ /$VOL_RE/ && $_ ne $s{volume} } keys %vol), keys %media }};
   my %fs=fs_info();
-  my ($on_fs)=split(/\//,$s{volume});
 
   # The address the browser used for EasyNAS, with Jellyfin's port.
   my $host=$self->req->url->to_abs->host // "";
@@ -106,7 +105,8 @@ sub view ($self) {
 	       jelly => \%s,
 	       busy => $s{state} =~ /^(?:downloading|moving)$/ ? 1 : 0,
 	       filesystems => [sort grep { /$FS_RE/ && $_ ne "ROOT" && $_ ne "BOOT" } keys %fs],
-	       on_fs => $on_fs // "",
+	       home_there => exists $vol{$s{volume}} ? 1 : 0,
+	       folders => [sort grep { /$VOL_RE/ && !m{^(?:ROOT|BOOT)/} && $_ ne $s{volume} && !m{/jellyfin(?:-[2-5])?$} && !$media{$_} } keys %vol],
 	       media_volumes => \@volumes,
 	       media => \%media,
 	       unreadable => [grep { !readable($_) } sort keys %media],
@@ -132,11 +132,12 @@ sub set_media($self) {
 }
 
 ##### install #####
-# The filesystem to keep Jellyfin on: the first one (with the media picked in
-# the same form), another one, or the same again after a download that failed.
+# Where to keep Jellyfin: a filesystem, for a folder of its own there (the first
+# time with the media picked in the same form), or one of the admin's folders;
+# or the folder it is on, again, after a download that failed.
 sub install($self) {
  my $fs=$self->param("fs") // "";
- if ($fs !~ $FS_RE) {
+ if ($fs !~ $FS_RE && $fs !~ $VOL_RE) {
   $result="fail"; $msg=$TEXT{'jellyfin_bad_fs'}; return;
  }
  return if $self->param("first") && !set_media($self);
