@@ -104,6 +104,9 @@
     <p class="text-muted" id="mariadb-no-fs"><%= ($TEXT->{'mariadb_no_fs'} || 'There is no file system for them yet. Make one first:') %>
      <a href="/filesystem"><%= ($TEXT->{'mariadb_filesystems_page'} || 'File System') %></a></p>
 % } elsif (@own || @vols) {
+%  if ($service_active) {
+    <div class="alert alert-warning" id="mariadb-running"><%= $TEXT->{'mariadb_turn_off'} %></div>
+%  }
     <form role="form" method="post" action="/mariadb" id="mariadb-storage">
      <input type="hidden" name="action" value="setstorage">
      <div class="form-group">
@@ -125,9 +128,9 @@
 %  }
       </select>
      </div>
-     <button type="submit" class="btn btn-default"
+     <button type="submit" class="btn btn-default" <%= $service_active ? 'disabled' : '' %>
 % if ($storage_vol ne "") {
-             onclick="return confirm('<%= ($TEXT->{'mariadb_storage_confirm'} || 'Move the database now? The service will restart.') %>')"
+             onclick="return confirm('<%= ($TEXT->{'mariadb_storage_confirm'} || 'Move the databases now?') %>')"
 % }
        ><%= $storage_vol ne "" ? ($TEXT->{'mariadb_move'} || 'Move them there') : ($TEXT->{'mariadb_save'} || 'Save') %></button>
     </form>

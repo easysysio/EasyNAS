@@ -30,8 +30,8 @@ put("$d/bin/du", "#!/bin/sh\ncat $d/du 2>/dev/null || echo \"1000 x\"\n");
 put("$d/bin/df", "#!/bin/sh\necho Avail; cat $d/df 2>/dev/null || echo 5000\n");
 put("$d/bin/sync", "#!/bin/sh\n[ ! -e $d/fail-sync ]\n");
 put("$d/bin/btrfs", "#!/bin/sh\n[ \"\$1 \$2\" = 'qgroup show' ] && { cat $d/qgroup 2>/dev/null; exit; }\necho \"btrfs \$*\" >> $d/calls\n[ -e $d/fail-btrfs ] && exit 1\n[ \"\$1 \$2\" = 'subvolume create' ] && mkdir \"\$3\"\n");
-# systemctl: MariaDB stops, unless "stays" is there.
-put("$d/bin/systemctl", "#!/bin/sh\n[ \"\$1 \$2\" = '-q is-active' ] && { [ -e $d/stays ]; exit; }\necho \"systemctl \$*\" >> $d/calls\n[ \"\$1\" != start ] || [ ! -e $d/fail-start ] || { rm $d/fail-start; exit 1; }\nexit 0\n");
+# systemctl: MariaDB is off, unless "on" is there and says how.
+put("$d/bin/systemctl", "#!/bin/sh\n[ \"\$1\" = is-active ] && { cat $d/on 2>/dev/null || echo inactive; exit; }\necho \"systemctl \$*\" >> $d/calls\n[ \"\$1\" != start ] || [ ! -e $d/fail-start ] || { rm $d/fail-start; exit 1; }\nexit 0\n");
 chmod 0755, glob("$d/bin/*");
 # The script is written for GNU sed and stat (the appliance's); on a Mac use gsed.
 if ($^O eq 'darwin') {
@@ -67,7 +67,7 @@ like $fstab, qr{^\Q$d\E/mnt/pool/data/mariadb \Q$d\E/mysql none bind,x-systemd\.
      'one bind line, after the volume';
 like $fstab, qr{^/dev/sda1 /mnt/pool}m, '...the other lines kept';
 is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/mysql\n", 'the service waits for it';
-like $calls, qr/^systemctl start mariadb\.service$/m, 'and is started';
+like $calls, qr/^systemctl start mariadb\.service\n\z/m, 'and is started, the first time';
 
 # ---- another volume: the old line is replaced, the data copied
 put("$d/mysql/mysql", '');   # (a file standing for the live database)
@@ -95,7 +95,7 @@ unlink "$d/mounted";
   is $rc, 1, 'the copy fails';
   is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
   unlike $calls, qr/^(?:umount|mount) /m, '...they are still shown where they were';
-  like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB runs again';
+  unlike $calls, qr/^systemctl start /m, '...and MariaDB is off, as before';
   is slurp("$a/mariadb/shop"), "old\n", '...the older copy is there';
   ok !-e "$a/mariadb.new", '...no half of one';
   unlink "$d/fail-cp";
@@ -103,13 +103,24 @@ unlink "$d/mounted";
   ($rc, $calls) = run("$d/mnt/pool/data");
   is $rc, 1, 'they can\'t be unmounted';
   is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
-  like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB runs again';
+  unlike $calls, qr/^systemctl start /m, '...and MariaDB is off, as before';
   unlink "$d/fail-umount";
-  put("$d/stays", '');
-  ($rc, $calls) = run($a);
-  is $rc, 1, 'MariaDB does not stop';
-  unlike $calls, qr/^(?:cp|umount|mount) /m, '...nothing copied';
-  unlink "$d/stays";
+  for my $on (qw(active activating deactivating reloading)) {
+    put("$d/on", "$on\n");
+    ($rc, $calls) = run($a);
+    is $rc, 8, "MariaDB is $on: 8";
+    is $calls, '', '...nothing run';
+  }
+  unlink "$d/on";
+  {
+    my $copy = slurp("$d/bin/cp");
+    put("$d/bin/cp", "#!/bin/sh\necho active > $d/on\n/bin/cp -R \"\$2\" \"\$3\"\n");
+    ($rc, $calls) = run($a);
+    is $rc, 8, 'turned on while they are copied: 8';
+    unlike $calls, qr/^(?:umount|mount|systemctl) /m, '...nothing changed';
+    ok !-e "$a/mariadb.new", '...nothing left';
+    put("$d/bin/cp", $copy); unlink "$d/on";
+  }
   put("$d/df", "1049\n");
   ($rc, $calls) = run($a);
   is $rc, 7, 'they do not fit: 7';
@@ -127,11 +138,12 @@ unlink "$d/mounted";
     is slurp("$b/mariadb/shop"), "new\n", '...the databases are where they were';
     is slurp("$a/mariadb/shop"), "old\n", '...the older copy is where it was';
     is_deeply [glob("$a/mariadb.*")], [], '...and nothing is left beside it';
-    like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB is started again' unless $w->[0] eq 'mount';
+    unlike $calls, qr/^systemctl start mariadb\.service\n(?!systemctl stop)/m, '...and MariaDB is off, as before';
   }
   system('rm', '-rf', "$d/mnt/pool/data/mariadb", glob("$d/mnt/pool/data/mariadb.*"));
-  ($rc) = run($a);
+  ($rc, $calls) = run($a);
   is $rc, 0, 'back to the first volume';
+  like $calls, qr/^systemctl start mariadb\.service\nsystemctl stop mariadb\.service\n\z/m, '...seen to start there, and off again';
   is slurp("$a/mariadb/shop"), "new\n", '...the databases as they are now';
   my @aside = glob("$a/mariadb.2*");
   is scalar(@aside), 1, '...the older ones beside them';

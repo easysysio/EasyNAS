@@ -157,8 +157,8 @@ own and can write only in its volume. Problems are logged in
 **MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
 either a file system, where it makes a volume of its own, `mariadb` (from
 EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
-another place later moves them there, when they fit; if the move fails, they stay
-where they were. The file system, and a volume you pick,
+another place later moves them there. MariaDB must be off for that, and they
+must fit; if the move fails, they stay where they were. The file system, and a volume you pick,
 must belong to root and not be writable by others, as a new one is; if it isn't,
 the page says how to fix it. From EasyNAS 2.2, a new `mariadb` volume is made
 without copy-on-write, as openSUSE does for its own databases: Btrfs then writes

@@ -43,9 +43,9 @@ $stub->child('layouts')->make_path;
 put_file($stub->child('layouts', 'default.html.ep'), '<%= content %>');
 unshift @INC, "$stub";
 
-our (@SYS, $FSTAB, $RC);
+our (@SYS, $FSTAB, $AFTER, $RC);
 BEGIN {
-  *CORE::GLOBAL::system   = sub { push @SYS, [@_]; $? = ($RC // 0) << 8; return $? };
+  *CORE::GLOBAL::system   = sub { push @SYS, [@_]; ($FSTAB, $AFTER) = ($AFTER) if defined $AFTER; $? = ($RC // 0) << 8; return $? };
   *CORE::GLOBAL::readpipe = sub { my ($cmd) = @_;
     my $out = $cmd =~ m{/etc/fstab} ? ($FSTAB // '') : $cmd =~ /--version/ ? "mariadb from 11.4.3-MariaDB\n" : '';
     return wantarray ? (map { "$_\n" } split /\n/, $out) : $out };
@@ -82,20 +82,23 @@ for my $bad (qw(ROOT BOOT ROOT/x BOOT/x -x a/b/c a/.. a/.x ../a /a a/), 'a b', '
 
 # ---- choosing a filesystem
 reset_calls();
-$FSTAB = "/mnt/pool/mariadb/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n";   # as the script leaves it
+$FSTAB = '';
+$AFTER = "/mnt/pool/mariadb/mariadb /var/lib/mysql none bind 0 0 # easynas-mariadb-storage\n";   # as the script leaves it
 $t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool' })->content_like(qr{The databases are on pool/mariadb\.});
 is_deeply \@SYS, [['/usr/bin/sudo', '/easynas/startup/mariadb-storage.sh', 'pool']], 'the storage script gets the filesystem';
 is_deeply \@easynas::SERVICE, ['enable mariadb.service'], '...and it starts at boot';
 # ...or a volume
 reset_calls();
-$FSTAB = $bound;
-$t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool/data' })->content_like(qr{The databases are on pool/data\.});
+$AFTER = $bound;
+$t->post_ok('/mariadb' => form => { action => 'setstorage', to => 'pool/data' })->content_like(qr{The databases were moved to pool/data\. You can turn MariaDB on again});
+is_deeply \@easynas::SERVICE, [], 'moved: it stays off';
 is_deeply \@SYS, [['/usr/bin/sudo', '/easynas/startup/mariadb-storage.sh', '/mnt/pool/data']], 'the storage script gets the volume\'s path';
 $FSTAB = '';
 
 # ---- refused: why
 for my $case ([3, qr{The file system two must belong to root.*chown root:root /mnt/two; chmod 755 /mnt/two}s, 'not root\'s'],
               [4, qr/The file system two is not mounted/, 'not mounted'],
+              [8, qr/Nothing was moved\. Turn MariaDB off first/, 'it is on'],
               [7, qr/Nothing was moved\. There is not enough free space/, 'they do not fit'],
               [1, qr/journalctl -u easynas/, 'anything else']) {
   local $RC = $case->[0];
@@ -125,12 +128,17 @@ $t->get_ok('/mariadb')
   ->element_exists('a[href="?action=mariadboff"]', 'the switch')
   ->element_exists('a[href="?action=deletedb&dbname=shop"]', 'its database')
   ->element_exists_not('a[href="?action=deletedb&dbname=mysql"]', 'not the system ones')
-  ->element_exists_not('.alert-warning')
+  ->content_unlike(qr/The databases are on the system disk/)
   ->content_like(qr{pool/data})
   ->element_exists('form#mariadb-storage option[value="two"]', 'the other filesystem is offered')
   ->element_exists('option[value="pool"]', '...and a volume of their own on this one')
   ->element_exists_not('option[value="pool/data"]', '...not the volume they are on')
-  ->content_like(qr/Move them there/);
+  ->content_like(qr/Move them there/)
+  ->text_like('#mariadb-running', qr/Turn it off first/, 'on: it says to turn it off first')
+  ->element_exists('#mariadb-storage button[type=submit][disabled]', '...and does not move them');
+$easynas::ACTIVE = 0;
+$t->get_ok('/mariadb')->element_exists_not('#mariadb-running')->element_exists_not('#mariadb-storage button[disabled]', 'off: they can move');
+$easynas::ACTIVE = 1; reset_calls(); $t->get_ok('/mariadb');
 is_deeply \@easynas::QUERY, ['databases'], 'the list is a query (its output only)';
 {
   # on their own volume, on the only filesystem, with no other volume
@@ -151,7 +159,7 @@ is_deeply \@easynas::QUERY, ['databases'], 'the list is a query (its output only
 # ---- an appliance from before: running on the system disk
 $FSTAB = '';
 $t->get_ok('/mariadb')
-  ->element_exists('.alert-warning', 'warned that the databases are on the system disk')
+  ->content_like(qr/The databases are on the system disk/, 'warned that the databases are on the system disk')
   ->element_exists('a[href="?action=mariadboff"]', '...and it can still be turned off');
 
 # ---- no filesystems at all
