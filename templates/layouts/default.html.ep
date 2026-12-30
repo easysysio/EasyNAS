@@ -52,7 +52,7 @@
         <link href="<%= easynas::asset_url($self, '/css/easynas.css') %>" rel="stylesheet">
         <!-- Night mode: before anything is drawn (js/easynas-theme.js) -->
         <link href="<%= easynas::asset_url($self, '/css/easynas-dark.css') %>" rel="stylesheet">
-        <script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
+        <script>try { if ((/(?:^|; )easynas-theme=(\w+)/.exec(document.cookie) || [0, localStorage.getItem('easynas-theme')])[1] === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
     </head>
 
     <body class="easynas-frame<%= $home ? ' at-home' : '' %>">
