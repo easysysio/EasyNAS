@@ -98,7 +98,7 @@ for my $bad ('', '/etc', 'pool', 'pool/', '/pool/apps', '../etc', 'pool/..', 'po
     ok $rc == 2 && $calls eq '', "$cmd refuses '$show'" or diag "$rc $calls";
   }
 }
-for my $bad ('', '/etc', 'pool/', 'pool/apps', '/pool', '..', '.', '../etc', "pool\nx", "x\npool", 'po ol', '$(id)', 'pool;id', '-n', 'pool:x') {
+for my $bad ('', '/etc', 'pool/', 'pool/apps/x', 'pool/..', '/pool', '..', '.', '../etc', "pool\nx", "x\npool", 'po ol', '$(id)', 'pool;id', '-n', 'pool:x') {
   (my $show = $bad) =~ s/\n/\\n/g;
   ($rc, $calls) = run('install', $bad);
   ok $rc == 2 && $calls eq '', "install refuses '$show'" or diag "$rc $calls";
@@ -266,11 +266,39 @@ is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nstate=failed\n",
 unlink "$d/fail-pull";
 
 # ---- again on the same filesystem, then another one
+rmdir "$d/mnt/pool/jellyfin";
 ($rc, $calls) = run('install', 'pool');
-like $calls, qr{job-install pool/apps$}m, 'the same filesystem: the volume it has';
+like $calls, qr{^btrfs subvolume create \Q$d\E/mnt/pool/jellyfin$}m, 'on a volume picked, then the same filesystem: one of its own';
+like $calls, qr{job-install pool/jellyfin$}m, '...where it moves';
+rmdir "$d/mnt/pool/jellyfin";
+($rc, $calls) = run('install', 'pool/apps');
+like $calls, qr{job-install pool/apps$}m, 'the volume it has: there again';
+unlike $calls, qr/btrfs/, '...no other made';
+like slurp("$d/run/state"), qr/^downloading$/, '...a download, not a move';
+($rc, $calls) = run('install', 'pool/apps2');
+is $rc, 0, 'another volume';
+like $calls, qr{job-install pool/apps2$}m, '...moves there';
+like slurp("$d/run/state"), qr/^moving$/, '...and says so';
+put("$d/df", "1049\n");
+is((run('install', 'pool/apps2'))[0], 5, '...when it fits');
+unlink "$d/df";
+for my $w (['pool/shared', 3, 'others can write in'], ['pool/none', 1, 'that is not there'], ['pool/link', 3, 'that is a link'], ['away/x', 1, 'whose filesystem is not mounted']) {
+  ($rc, $calls) = run('install', $w->[0]);
+  is $rc, $w->[1], "a volume $w->[2]: refused";
+  unlike $calls, qr/systemd-run|btrfs subvolume/, '...nothing run';
+}
+{ # its own, already
+  my $was = slurp($conf);
+  put($conf, "volume=pool/jellyfin-2\nversion=12.4\n");
+  mkdir "$d/mnt/pool/jellyfin-2"; chmod 0755, "$d/mnt/pool/jellyfin-2";
+  ($rc, $calls) = run('install', 'pool');
+  like $calls, qr{job-install pool/jellyfin-2$}m, 'on its own volume, then the same filesystem: that one';
+  rmdir "$d/mnt/pool/jellyfin-2"; rmdir "$d/mnt/pool/jellyfin";
+  put($conf, $was);
+}
 chmod 0777, "$d/mnt/pool/apps";
-($rc, $calls) = run('install', 'pool');
-is $rc, 3, '...unless others can write in it, which the page explains';
+($rc, $calls) = run('install', 'pool/apps');
+is $rc, 3, 'the volume it has, but others can write in it: the page explains';
 unlike $calls, qr/systemd-run|btrfs/, '...nothing run';
 chmod 0755, "$d/mnt/pool/apps";
 put("$home/config/library.db", "the library\n");

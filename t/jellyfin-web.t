@@ -104,13 +104,14 @@ $STATUS =~ s/downloading/moving/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/moving/);
 $STATUS =~ s/moving/failed/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-failed', qr{/var/log/easynas/jellyfin\.log})
-  ->element_exists('#jellyfin-retry input[name=fs][value=pool]', 'again, where it was')->element_exists_not('a[href*="jellyfinon"]', 'not there: no switch');
+  ->element_exists('#jellyfin-retry input[name=fs][value="pool/apps"]', 'again, where it was')->element_exists_not('a[href*="jellyfinon"]', 'not there: no switch');
 
 # ---- installed
 $STATUS = "volume=pool/apps\nversion=12.4\nmedia=pool/films\nmedia=pool/music\nmedia=pool/private\nmedia=away/vol\nstate=idle\n";
 $t->get_ok('/jellyfin')->content_like(qr/12\.4/)->element_exists('a[data-post][href="?action=jellyfinon"]', 'off: a switch')
   ->element_exists_not('#jellyfin-open');
 $easynas::ACTIVE = 1;
+$easynas::VOL{'pool/spare'} = [1];
 $t->get_ok('/jellyfin')->element_exists('a[data-post][href="?action=jellyfinoff"]', 'on')
   ->element_exists('#jellyfin-open[href="http://127.0.0.1:8096/"]', 'the way there, at the address EasyNAS was opened at')
   ->text_is('#jellyfin-on b', 'pool/apps', 'where it is')->element_exists_not('#jellyfin-retry')
@@ -120,9 +121,16 @@ $t->text_like('#jellyfin-running', qr/Turn it off first/, 'on: it says to turn i
 $easynas::ACTIVE = 0;
 $t->get_ok('/jellyfin')->element_exists_not('#jellyfin-running')->element_exists_not('#jellyfin-move button[disabled]', 'off: it can move');
 $easynas::ACTIVE = 1;
-is_deeply $t->tx->res->dom->find('#jellyfin-move option')->map('text')->to_array, ['tank'], 'where it can move';
-delete $easynas::FS{tank};
-$t->get_ok('/jellyfin')->element_exists_not('#jellyfin-move', 'nowhere else: no move');
+is_deeply $t->tx->res->dom->find('#jellyfin-move option')->map('text')->to_array, [qw(pool tank pool/spare)], 'where it can move: a folder of its own on either file system, or one with no media';
+$t->element_exists('#jellyfin-move optgroup[label="One of your folders"] option[value="pool/spare"]')->element_exists_not('#jellyfin-nowhere');
+delete $easynas::FS{tank}; delete $easynas::VOL{'pool/spare'};
+{
+  local $STATUS = $STATUS =~ s{pool/apps}{pool/jellyfin}r;
+  { local $easynas::VOL{'pool/jellyfin'} = [1]; delete local $easynas::VOL{'pool/apps'};
+    $t->get_ok('/jellyfin')->element_exists_not('#jellyfin-move', 'nowhere else: no move')
+      ->element_exists('#jellyfin-nowhere a[href="/folders"]', '...and it says so, with a way to make a place'); }
+  $t->get_ok('/jellyfin')->element_exists('#jellyfin-move option[value="pool"]', 'its own folder is gone: it can be made again');
+}
 is_deeply $t->tx->res->dom->find('#jellyfin-media input[name=media][checked]')->map(attr => 'value')->to_array,
   [qw(away/vol pool/films pool/music pool/private)], 'the media it has, with one whose pool is away';
 my $gid = (stat $stub->child('mnt/pool/music')->to_string)[5];

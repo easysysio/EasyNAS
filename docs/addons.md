@@ -110,7 +110,8 @@ the browser and in Jellyfin's apps for TVs and phones. On its page:
    administrator account: until you do, anyone on your network can. When it
    asks for your media, your volumes are in `/media`.
 
-You can **Move** it to another file system later, with its library. It must be
+You can **Move** it to another file system, or to one of your folders, later, with
+its library. It must be
 off for that, and fit there; if the move fails, it stays where it was.
 
 It runs in a container, as a user of its own. It has its own accounts, and its
