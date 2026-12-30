@@ -128,7 +128,9 @@ uses aria2.
 1. In **Settings**, pick the **volume to download to**. It must be writable by
    its group, as the Volumes page makes new volumes (group `users`, read and
    write). What is downloaded belongs to that group, so the NAS's users can
-   move and delete it over Samba and the other shares.
+   move and delete it over Samba and the other shares. To change the volume
+   later, turn Download Station off first: unfinished downloads then start
+   again in the new one, and what is already downloaded stays where it is.
 2. Turn it on with the switch at the top of its page.
 3. Paste links, one a line, or pick a `.torrent` file, and **Add**. The list
    shows each download's progress, speed and time left; pause, resume or

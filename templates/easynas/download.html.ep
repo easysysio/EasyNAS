@@ -98,7 +98,11 @@
        <input type="hidden" name="action" value="setsettings">
        <div class="form-group">
         <label for="dl-volume"><%= ($TEXT->{'download_volume'} || 'Download to the folder') %></label>
-        <select class="form-control" id="dl-volume" name="volume">
+%# Not while it is on: that would break what is being downloaded.
+% if ($service_active) {
+        <input type="hidden" name="volume" value="<%= $cfg->{volume} // '' %>">
+% }
+        <select class="form-control" id="dl-volume" <%== $service_active ? 'disabled' : 'name="volume"' %>>
 % if (($cfg->{volume} // '') eq '') {
          <option value=""><%= ($TEXT->{'download_choose'} || 'Choose one') %></option>
 % }
@@ -107,6 +111,11 @@
 % }
         </select>
         <p class="help-block"><%= ($TEXT->{'download_volume_help'} || 'One that everyone can open and change. What is downloaded there is everyone\'s to move and delete.') %></p>
+% if ($service_active) {
+        <p class="help-block" id="dl-volume-on"><%= ($TEXT->{'download_turn_off'} || 'To change the folder, turn Download Station off first, with the switch at the top.') %></p>
+% } elsif (($cfg->{volume} // '') ne '') {
+        <p class="help-block" id="dl-volume-off"><%= ($TEXT->{'download_volume_change'} || 'If you choose another one, unfinished downloads start again from the beginning there. What is already downloaded stays where it is.') %></p>
+% }
 % if (($cfg->{volume} // '') ne '' && ($cfg->{writable} // '') ne 'yes') {
         <p class="text-danger"><%= ($TEXT->{'download_not_writable'} || 'Download Station cannot write in this folder now. On the Shared folders page, choose Everyone for who can open it.') %></p>
 % }
