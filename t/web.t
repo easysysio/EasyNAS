@@ -461,14 +461,33 @@ my $L = 'EasyNAS::Controller::Login';
   ok((grep { "@$_" eq 'easynas-root system web-port' } @SYS),
      'applied by web-port.sh, in its own unit (through the root helper)');
   ok(!(grep { "@$_" =~ /systemctl (restart|daemon-reload)/ } @SYS), 'no restart of its own');
+  $tp->element_exists('#port-saved', 'the answer says it was saved, where the script looks for it')
+     ->element_exists('#general-form[data-port="8443"]', '...and which port it is')->element_exists('#port-moving[hidden]');
+  my $script = $tp->tx->res->dom->find('script')->map('all_text')->join("\n")->to_string;
+  my %id = map { $_ => 1 } $script =~ /\$\('(port-[^']+)'\)/g;
+  ok keys(%id) >= 4, 'the script\'s elements found';
+  is_deeply [grep { !$tp->tx->res->dom->at("#$_") } sort keys %id], [], '...and every one is on the page';
 
   # a port something else has: refused, or the web interface could not open it
   require IO::Socket::INET;
   my $other = IO::Socket::INET->new(Listen => 1, LocalAddr => '0.0.0.0', Proto => 'tcp') or die $!;
   @SYS = ();
-  $tp->post_ok('/settings' => form => { action => 'changesettings', port => $other->sockport, hostname => 'nas' })->content_like(qr/used by another program/);
+  $tp->post_ok('/settings' => form => { action => 'changesettings', port => $other->sockport, hostname => 'nas' })->content_like(qr/used by another program/)
+     ->element_exists_not('#port-saved', 'refused: the page does not move');
   is scalar(grep { "@$_" !~ /system ntp status/ } @SYS), 0, 'a port in use changes nothing';
   close $other;
+  SKIP: {
+    require IO::Socket::IP;
+    my $six = IO::Socket::IP->new(Listen => 1, LocalHost => '::', LocalPort => 0, V6Only => 1) or skip 'no IPv6 here', 2;
+    $tp->post_ok('/settings' => form => { action => 'changesettings', port => $six->sockport, hostname => 'nas' })->content_like(qr/used by another program/, 'also when it is open on IPv6 only');
+  }
+  { no warnings 'once';
+    local %easynas::ADDONS = (phpmyadmin => {name => 'phpmyadmin'});
+    @SYS = ();
+    unlink "$confdir/easynas.conf";
+    $tp->post_ok('/settings' => form => { action => 'changesettings', port => '8443', hostname => 'nas' })->content_like(qr/Port 8443 belongs to phpMyAdmin/, 'an add-on\'s port, turned on or not');
+    ok !-e "$confdir/easynas.conf", '...not saved';
+    is scalar(grep { "@$_" !~ /system ntp status/ } @SYS), 0, '...and nothing changes'; }
 
   @SYS = ();
   $tp->post_ok('/settings' => form => { action => 'changesettings', port => '8443x; reboot', hostname => 'nas' });
