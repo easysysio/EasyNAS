@@ -179,6 +179,34 @@ sub names { my $j = shift; return { map { $_->{name} => $_ } @{ $j->{entries} ||
   ($j) = h(['put', 'pool/vol', 'docs', 0, 5, 1], "$out/c2");
   is($j->{error}, 'isdir', 'an upload never replaces a folder');
 
+  # Who can write in the folder too could have put something where the upload
+  # keeps its first piece: never followed, never written into.
+  symlink("$out/secret.txt", "$vol/.p.bin.easynas-part") or die;
+  ($j) = h(['put', 'pool/vol', 'p.bin', 0, 11, 0], "$out/c1");
+  ok($j->{ok}, 'a link where the pieces go: a file of its own instead');
+  is(slurp("$out/secret.txt"), "outside\n", '...what it led to is as it was');
+  unlink "$vol/.p.bin.easynas-part"; symlink("$out/c2", "$vol/.p.bin.easynas-part") or die;
+  ($j) = h(['put', 'pool/vol', 'p.bin', 5, 11, 0], "$out/c1");
+  ok(!$j->{ok} && slurp("$out/c2") eq 'world', '...nor between two pieces');
+  unlink "$vol/.p.bin.easynas-part"; put_file("$vol/docs/hers", 'hello '); link("$vol/docs/hers", "$vol/.p.bin.easynas-part") or die;
+  ($j) = h(['put', 'pool/vol', 'p.bin', 6, 11, 0], "$out/c2");
+  is($j->{error}, 'denied', '...a file that has another name as well');
+  is(slurp("$vol/docs/hers"), 'hello ', '...is as it was');
+  unlink "$vol/.p.bin.easynas-part", "$vol/docs/hers";
+
+  # A link inside a volume can lead higher up than its own path says.
+  symlink("$root/pool", "$vol/up") or die; symlink($root, "$vol/top") or die;
+  ($j) = h(['put', 'pool/vol/up', 'x.txt', 0, 5, 0], "$out/c2");
+  is($j->{error}, 'protected', 'no upload at pool level through a link');
+  ($j) = h(['mkdir', 'pool/vol/top', 'x']);
+  is($j->{error}, 'protected', '...nor a folder');
+  for my $c (['rename', 'pool/vol/up/vol2', 'gone'], ['delete', 'pool/vol/up/vol2'], ['move', 'pool/vol/docs', 'pool/vol/up/vol2'], ['copy', 'pool/vol/up', 'pool/vol/a.txt']) {
+    ($j) = h($c);
+    is($j->{error}, 'protected', "...nor $c->[0] a volume");
+  }
+  ok(-d "$root/pool/vol2" && !-e "$root/pool/a.txt", '...the volumes are as they were');
+  unlink "$vol/up", "$vol/top";
+
   # group shares: a setgid directory gets group-writable files
   mkdir "$vol/share"; chmod 02775, "$vol/share";
   SKIP: {
@@ -197,6 +225,15 @@ SKIP: {
   ok($j->{ok} && slurp("$vol/docs/a.txt") eq "alpha\n" && -f "$vol/a.txt", 'copy a file');
   ($j) = h(['copy', 'pool/vol/docs', 'pool/vol/a.txt']);
   is($j->{failed}[0]{error}, 'exists', 'copy never overwrites');
+  SKIP: {
+    skip 'only root can give a file away', 2 if $> != 0;
+    put_file("$vol/prog", "x"); chown 12345, 12345, "$vol/prog"; chmod 04755, "$vol/prog";
+    h(['copy', 'pool/vol/docs', 'pool/vol/prog']);
+    my @s = stat("$vol/docs/prog");
+    is($s[4], 12345, 'root copies a program that runs as its owner: still its owner\'s');
+    ok($s[4] != 0 || !($s[2] & 06000), '...never one that runs as root');
+    unlink "$vol/prog", "$vol/docs/prog";
+  }
   ($j) = h(['copy', 'pool/vol', 'pool/vol/a.txt']);
   ok($j->{ok} && -f "$vol/a (copy).txt", 'copy beside the original gets a new name');
   ($j) = h(['copy', 'pool/vol', 'pool/vol/a.txt']);

@@ -284,6 +284,31 @@ storage)
     fi
     mkdir -p "$LXCPATH" || die "cannot make $LXCPATH"
 
+    # Copied before the bind line or the mount change, and named when it is
+    # complete: a copy that fails, or is cut short, leaves the containers where
+    # they were. Those on the volume from an earlier time are older than the
+    # ones in use now, and are kept beside them, as lxc.<date>; without any in
+    # use (a NAS that was installed again) they are the ones to go on with.
+    livedir="$LXCPATH"
+    [ -n "$cur_src" ] && [ -d "$cur_src" ] && livedir="$cur_src"
+    if [ "$livedir" != "$dir" ] && [ -n "$(ls -A "$livedir" 2>/dev/null)" ] \
+       && { [ "$livedir" = "$cur_src" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; }; then
+        log "copying containers from $livedir to $dir"
+        new="$target/lxc.new"
+        rm -rf "$new"
+        if ! { mkdir -m 755 "$new" && cp -a "$livedir/." "$new/"; }; then
+            rm -rf "$new"
+            die "copy to $dir failed; the containers stay on $livedir"
+        fi
+        if ! rmdir "$dir" 2>/dev/null; then
+            aside="$dir.$(date +%Y%m%d-%H%M%S)"
+            mv "$dir" "$aside" || { rm -rf "$new"; die "cannot set the older containers in $dir aside"; }
+            log "older containers on $rest are now $aside"
+        fi
+        mv "$new" "$dir" || die "cannot name $dir"
+        chmod 755 "$dir"
+    fi
+
     # The bind line there is now, kept whole so a failed move can put it back.
     old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
     if mountpoint -q "$LXCPATH"; then
@@ -291,13 +316,6 @@ storage)
     fi
     sed -i "\%$MARKER%d" "$FSTAB"
     rm -f "$DROPIN"
-    livedir="$LXCPATH"
-    [ -n "$cur_src" ] && [ -d "$cur_src" ] && livedir="$cur_src"
-
-    if [ -z "$(ls -A "$dir" 2>/dev/null)" ] && [ -n "$(ls -A "$livedir" 2>/dev/null)" ]; then
-        log "copying containers from $livedir to $dir"
-        cp -a "$livedir/." "$dir/" || die "copy to $dir failed"
-    fi
     volmnt="$MNT/${rest%%/*}"
     printf '%s %s none bind,x-systemd.requires-mounts-for=%s,nofail,x-systemd.before=local-fs.target 0 0 %s\n' \
         "$dir" "$LXCPATH" "$volmnt" "$MARKER" >> "$FSTAB"

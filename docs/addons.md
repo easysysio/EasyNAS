@@ -70,6 +70,12 @@ new volume next to the original, `<volume>-restored-<date>`, with the original
 volume's owner and permissions. Nothing on the NAS is overwritten: copy what
 you need, then delete the new volume.
 
+**After a new installation**, connect the same account and add the backup
+again, with the same password if it was encrypted. From EasyNAS 2.4.3, when
+the account has an earlier backup of that folder, the new one runs only when
+you ask, so you can **Restore** first; then choose its schedule with *Edit*.
+An empty folder is never backed up over a copy that has files in it.
+
 If a backup fails, the page and the Dashboard say so, with the reason; each
 backup has a log of its last run. A backup that was cut short because the NAS
 restarted shows as *Interrupted*; the next one continues where it stopped, as
@@ -148,7 +154,8 @@ own and can write only in its volume. Problems are logged in
 **MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
 either a file system, where it makes a volume of its own, `mariadb` (from
 EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
-another place later moves them there. The file system, and a volume you pick,
+another place later moves them there; an older copy that is there from before is
+kept beside them, as `mariadb.<date>`. The file system, and a volume you pick,
 must belong to root and not be writable by others, as a new one is; if it isn't,
 the page says how to fix it. From EasyNAS 2.2, a new `mariadb` volume is made
 without copy-on-write, as openSUSE does for its own databases: Btrfs then writes
@@ -231,7 +238,9 @@ packs installed before.
 2. The first time, also pick the **volume** containers are kept on (create
    one on the Volumes page if there is none). Every container goes there, so
    they survive firmware updates, which wipe the system disk; *Change* on the
-   containers page moves them all to another volume (stop them first). The
+   containers page moves them all to another volume (stop them first; an
+   older copy that is there from before is kept beside them, as
+   `lxc.<date>`). The
    volume must belong to root, with no one else allowed to write: on the
    Volumes page, owner `root`, user *read & write*, group and others *read
    only* or *deny*. Use a volume just for containers; shares on it would be

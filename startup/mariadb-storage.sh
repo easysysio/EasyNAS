@@ -27,8 +27,12 @@
 # runs on the empty directory below.
 #
 # Existing data is always migrated with cp -a (never moved), and the previous
-# copy is only ever shadowed by the bind mount, never deleted -- so a failed
-# switch leaves the original recoverable.
+# copy is never deleted. It is copied into <volume>/mariadb.new, which gets its
+# name when it is complete, before the bind line or the mount change: a copy
+# that fails, or is cut short, leaves the databases where they were. Databases
+# that are on the volume from an earlier time are older than those in use now:
+# they are kept beside them, as mariadb.<date>. Without any in use (a NAS that
+# was installed again) they are the ones to go on with.
 #
 # The web interface asks for this through sudo, so everything about the
 # target is checked here: it is /mnt/<filesystem>/<volume>
@@ -137,7 +141,33 @@ if [ -L "$DATADIR" ] || { [ -e "$DATADIR" ] && [ ! -d "$DATADIR" ]; }; then
 fi
 mkdir -p "$DATADIR" || die "cannot make $DATADIR"
 
+# The live data: on the volume it is on now, else in the root datadir.
+livedir="$DATADIR"
+[ -n "$cur_src" ] && [ -e "$cur_src/mysql" ] && livedir="$cur_src"
+
 systemctl stop "$SERVICE" 2>/dev/null
+
+# Copy it, unless it is there already.
+if [ -e "$livedir/mysql" ] && [ "$livedir" != "$db" ] && { [ "$livedir" = "$cur_src" ] || [ ! -e "$db/mysql" ]; }; then
+    log "migrating data from $livedir to $db"
+    new="$target/mariadb.new"
+    rm -rf "$new"
+    if ! { mkdir -m 700 "$new" && cp -a "$livedir/." "$new/"; }; then
+        rm -rf "$new"
+        systemctl start "$SERVICE"
+        die "migration copy failed; the databases stay on $livedir"
+    fi
+    if ! rmdir "$db" 2>/dev/null; then
+        aside="$db.$(date +%Y%m%d-%H%M%S)"
+        if ! mv "$db" "$aside"; then
+            rm -rf "$new"
+            systemctl start "$SERVICE"
+            die "cannot set the older databases in $db aside"
+        fi
+        log "older databases on $rest are now $aside"
+    fi
+    mv "$new" "$db" || { systemctl start "$SERVICE"; die "cannot name $db"; }
+fi
 
 # Our fstab line, kept whole so a failed switch can put it back.
 old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
@@ -145,28 +175,16 @@ old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
 # Detach any existing volume binding and our persisted config; added again
 # below for the new one.
 if mountpoint -q "$DATADIR"; then
-    umount "$DATADIR" || { log "cannot unmount $DATADIR (in use?)"; exit 1; }
+    umount "$DATADIR" || { systemctl start "$SERVICE"; die "cannot unmount $DATADIR (in use?)"; }
 fi
 sed -i "\%$MARKER%d" "$FSTAB"
 rm -f "$DROPIN"
 
-# The authoritative live data is on the old bind source if we were bound,
-# otherwise in the root datadir.
-livedir="$DATADIR"
-[ -n "$cur_src" ] && [ -e "$cur_src/mysql" ] && livedir="$cur_src"
-
-##### relocate to a volume #####
-# Seed the volume: migrate the live data if the volume has no DB yet, else
-# initialize a fresh datadir there.
+# None anywhere: new databases.
 if [ ! -e "$db/mysql" ]; then
-    if [ -e "$livedir/mysql" ]; then
-        log "migrating data from $livedir to $db"
-        cp -a "$livedir/." "$db/" || { log "migration copy failed"; exit 1; }
-    else
-        log "initializing a new datadir at $db"
-        mariadb-install-db --user=mysql --datadir="$db" >/dev/null 2>&1 \
-          || mysql_install_db --user=mysql --datadir="$db" >/dev/null 2>&1
-    fi
+    log "initializing a new datadir at $db"
+    mariadb-install-db --user=mysql --datadir="$db" >/dev/null 2>&1 \
+      || mysql_install_db --user=mysql --datadir="$db" >/dev/null 2>&1
 fi
 chown -R mysql:mysql "$db"
 

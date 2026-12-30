@@ -104,6 +104,14 @@ case "\$cmd" in
     if [ -e $d/fail-sync ]; then echo "2026/12/15 20:00:00 ERROR : a.txt: Failed to copy: quota exceeded" >> "\$logf"; exit 7; fi
     echo "2026/12/15 20:00:00 NOTICE:     1.500 MiB / 1.500 MiB, 100%, 1.000 MiB/s, ETA 0s" >> "\$logf" ;;
   lsf)
+    for u; do :; done
+    case "\$u" in
+      *versions) ;;
+      *) case "\$u" in *current) f=$d/current ;; *) f=$d/earlier ;; esac
+         [ ! -e $d/fail-lsf ] || { echo "couldn't connect" >&2; exit 1; }
+         [ -e "\$f" ] || { echo "directory not found" >&2; exit 3; }
+         cat "\$f"; exit 0 ;;
+    esac
     if [ -e $d/no-versions ]; then echo "directory not found" >&2; exit 3; fi
     cat $d/versions 2>/dev/null ;;
   copy) to=\$5; touch "\$to/restored.txt" ;;
@@ -220,6 +228,7 @@ calls();
 # ---- backups
 ($rc, $out, $err) = run('job-add', 'drive1', 'pool/docs', 0, 'daily', 0, 2, 30, 0);
 is "$rc|$out", "0|job=job1\n", 'a backup of pool/docs to drive1' or diag $err;
+like calls(), qr{lsf drive1:EasyNAS/nas-1/pool/docs\n}, '...the account was looked at first';
 like slurp("$C/jobs/job1.conf"), qr{\Aaccount=drive1\nvolume=pool/docs\npath=EasyNAS/nas-1/pool/docs\nencrypt=0\nschedule=daily\nday=0\nhour=2\nkeep=30\nbwlimit=0\ncreated=\d+\n\z}, '...its settings';
 is((run('job-add', 'drive1', 'pool/docs', 0, 'weekly', 3, 2, 30, 0))[0], 5, 'the same volume to the same account again: refused');
 is((run('job-add', 'drive9', 'pool/docs', 0, 'daily', 0, 2, 30, 0))[0], 1, 'an account that is not there: refused');
@@ -233,6 +242,19 @@ is slurp("$C/jobs/job2.key"), "password=OBSCURED-21\n", '...the password, as rcl
 is mode("$C/jobs/job2.key"), '600', '...which only root can read';
 unlike join('', map { slurp($_) // '' } "$d/log", "$C/jobs/job2.conf", "$d/calls"), qr/horse/, '...and is nowhere in plain';
 run('job-add', 'drive1', 'away/vol', 0, 'manual', 0, 0, 0, 0);
+# the account has a backup of the same folder from before
+mkdir "$d/mnt/pool/again"; chmod 0755, "$d/mnt/pool/again";
+put("$d/earlier", "current/\nversions/\n");
+($rc, $out) = run('job-add', 'drive1', 'pool/again', 0, 'daily', 0, 2, 30, 0);
+is "$rc|$out", "0|job=job4\nfound=1\n", 'an earlier backup is there: added, and said';
+like slurp("$C/jobs/job4.conf"), qr/^schedule=manual$/m, '...but it runs only when asked';
+run('job-del', 'job4'); unlink "$d/earlier";
+put("$d/fail-lsf", '');
+($rc, undef, $err) = run(\"correct horse battery\n", 'job-add', 'drive1', 'pool/again', 1, 'daily', 0, 2, 30, 0);
+is $rc, 1, 'whether there is one can\'t be told: not added';
+like $err, qr/does not answer: couldn't connect/, '...and why';
+ok !-e "$C/jobs/job4.conf" && !-e "$C/jobs/job4.key", '...nothing is left of it';
+unlink "$d/fail-lsf";
 
 is((run('job-set', 'job1', 'weekly', 3, 4, 7, 50))[0], 0, 'a backup changed');
 like slurp("$C/jobs/job1.conf"), qr{account=drive1\nvolume=pool/docs\npath=EasyNAS/nas-1/pool/docs\nencrypt=0\nschedule=weekly\nday=3\nhour=4\nkeep=7\nbwlimit=50\n}, '...only what can change';
@@ -272,6 +294,23 @@ like $c, qr{crypt crypt drive1:EasyNAS/nas-1/pool/photos OBSCURED-21}, 'encrypte
 like $c, qr{sync \Q$d/mnt/pool/.easynas-cloudbackup/job2\E easynas_crypt:current --backup-dir easynas_crypt:versions/}, '...and writes through it';
 unlike $c, qr{bwlimit}, '...with no limit set, none';
 unlike $c, qr{purge}, '...versions kept for ever: none removed';
+
+# an empty folder, and a copy with files in it
+put("$d/current", "a.txt\n");
+($rc) = run('job-run', 'job1');
+is $rc, 1, 'the folder is empty and its copy is not: not backed up';
+$c = calls();
+unlike $c, qr{ (?:sync|purge) }, '...nothing changes in the cloud';
+like $c, qr{btrfs subvolume delete \Q$d/mnt/pool/.easynas-cloudbackup/job1\E}, '...and the snapshot went';
+($rc, $out) = run('status');
+like $out, qr{^run=job1\tfailed\t\d+\t\d+\t\tthe folder is empty, and its copy in the cloud is not}m, '...the page says why';
+put("$d/fail-lsf", '');
+is((run('job-run', 'job1'))[0], 1, '...nor when the copy can\'t be seen');
+unlike calls(), qr{ sync }, '...nothing sent';
+unlink "$d/fail-lsf";
+put("$d/fail-snapshot", ''); put("$d/mnt/pool/docs/b.txt", "b\n");
+is((run('job-run', 'job1'))[0], 0, 'with a file in it: backed up');
+unlink "$d/fail-snapshot", "$d/mnt/pool/docs/b.txt", "$d/current"; calls();
 
 put("$d/fail-sync", '');
 ($rc) = run('job-run', 'job1');

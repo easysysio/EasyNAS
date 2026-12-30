@@ -27,7 +27,10 @@
 #   job-add <account> <fs/vol> <encrypt 0|1> <daily|weekly|manual> <day 0-6>
 #           <hour 0-23> <days kept 0-3650> <Mbit/s 0-10000>
 #       The password (encrypt 1) is the standard input. Prints job=<id>.
-#       Exit 5: that volume already goes to that account.
+#       Exit 5: that volume already goes to that account. When the account has
+#       a backup of that volume from before (this NAS was installed again, say),
+#       it prints found=1 too, and the job is "manual", whatever was asked: the
+#       first run would replace what is there with what the volume holds now.
 #   job-set <job> <daily|weekly|manual> <day> <hour> <days kept> <Mbit/s>
 #   job-del <job>                 the copy in the cloud stays
 #   run <job>, stop <job>
@@ -422,11 +425,20 @@ job-add)
     [[ "$3" != 1 ]] || printf 'password=%s\n' "$pw" | put_file "$CONF/jobs/$id.key" 600
     J_ACCT=$1; J_VOL=$2; J_PATH="EasyNAS/$host/$2"; J_ENC=$3; J_SCHED=$4; J_DAY=$5; J_HOUR=$6; J_KEEP=$7; J_BW=$8
     J_CREATED=$(date +%s)
+    # (Looked at from outside the encryption: another password hides the names.)
+    found=0
+    if out=$(timeout 60 rclone --config "$(acct_conf "$1")" lsf "$1:$J_PATH" 2>&1); then
+        [[ -z "$out" ]] || { found=1; J_SCHED=manual; }
+    elif ! printf %s "$out" | grep -qi 'directory not found'; then
+        rm -f -- "${CONF:?}/jobs/${id:?}.key"
+        die "the account does not answer: $(printf %s "$out" | tail -n 1 | clean)"
+    fi
     write_job "$id"
     # The timer that starts the backups (a factory reset turns it off).
     systemctl enable --now easynas-cloudbackup.timer >/dev/null 2>&1 || log "could not turn on easynas-cloudbackup.timer"
     log "backup $id added: $2 to $1$([[ "$3" = 1 ]] && echo ', encrypted')"
     echo "job=$id"
+    [[ "$found" = 0 ]] || { echo "found=1"; log "backup $id: $1 has an earlier backup of $2; it runs only when asked"; }
     ;;
 
 job-set)
@@ -536,6 +548,15 @@ job-run)
         drop_snap
         if btrfs subvolume snapshot -r "$MNT/$J_VOL" "$snap" >> "$joblog" 2>&1; then src=$snap
         else echo "no snapshot; backing up the volume as it is" >> "$joblog"; fi
+    fi
+    # An empty folder is more likely one whose files are gone, or not restored
+    # yet, than one to make the copy in the cloud empty for.
+    if [[ -z "$(find "$src" -path "$src/.easynas" -prune -o -type f -print 2>/dev/null | head -n 1)" ]]; then
+        if out=$("${RC[@]}" lsf "${DST}current" 2>&1); then
+            [[ -z "$out" ]] || { drop_snap; fail "the folder is empty, and its copy in the cloud is not, so nothing was changed there"; }
+        elif ! printf %s "$out" | grep -qi 'directory not found'; then
+            drop_snap; fail "the account does not answer: $(printf %s "$out" | tail -n 1 | clean)"
+        fi
     fi
     stamp=$(date +%Y-%m-%d_%H%M%S)
     extra=()

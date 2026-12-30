@@ -117,6 +117,8 @@ sub fs_do {
  write_log("filesystem","ERROR","$what failed: $out");
  $result="fail";
  $msg=$fail;
+ # A disk of a mounted file system, back under another name.
+ $msg.=" ".sprintf($TEXT{'fs_disk_still_member'},$1) if $out =~ /still belongs to the file system (\S+), /;
  return 0;
 }
 

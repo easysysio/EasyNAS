@@ -418,6 +418,14 @@ sub mailtest($self) {
  return;
 }
 
+# Can the web interface have this port? (Only "in use" says no.)
+sub port_free {
+ my ($port)=@_;
+ require IO::Socket::INET;
+ return 1 if IO::Socket::INET->new(Listen => 1, LocalPort => $port, Proto => 'tcp', ReuseAddr => 1);
+ return $!{EADDRINUSE} ? 0 : 1;
+}
+
 ######## changesettings #######
 sub changesettings($self) {
  my $port=$self->param("port");
@@ -426,6 +434,12 @@ sub changesettings($self) {
  unless (defined $port && $port =~ /^\d{4,5}$/ && $port >= 1025 && $port <= 65535) {
   $result="fail";
   $msg=$TEXT{'settings_bad_port'};
+  return;
+ }
+ my ($now)=(`/usr/bin/grep '^EASYNAS_PORT=' $CONF_DIR/easynas.conf 2>/dev/null` // '') =~ /(\d+)/;
+ if ($port != ($now // 1443) && !port_free($port)) {
+  $result="fail";
+  $msg=sprintf($TEXT{'settings_port_in_use'},$port);
   return;
  }
  unless (defined $hostname && length($hostname) <= 253

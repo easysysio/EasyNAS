@@ -74,6 +74,48 @@ like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/mariadb }m, '...the new one';
 like $calls, qr/^umount \Q$d\E\/mysql$/m, 'the old bind is unmounted first';
 unlink "$d/mounted";
 
+# ---- back to a volume they were on before: the copy there is older
+{
+  my ($was, $drop) = (slurp("$d/fstab"), slurp("$d/dropin/easynas-storage.conf"));
+  my $cp = slurp("$d/bin/cp");
+  put("$d/bin/cp", "#!/bin/sh\necho \"cp \$*\" >> $d/calls\n[ -e $d/fail-cp ] && exit 1\nexec /bin/cp -R \"\$2\" \"\$3\"\n");
+  my ($a, $b) = ("$d/mnt/pool/first", "$d/mnt/pool/second");
+  for my $v ($a, $b) { mkdir $_ for $v, "$v/mariadb", "$v/mariadb/mysql"; chmod 0755, $v }
+  put("$a/mariadb/shop", "old\n"); put("$b/mariadb/shop", "new\n");
+  my $on_b = "/dev/sda1 /mnt/pool btrfs defaults 0 0\n$b/mariadb $d/mysql none bind 0 0 # easynas-mariadb-storage\n";
+  put("$d/fstab", $on_b); put("$d/mounted", '');
+  put("$d/fail-cp", '');
+  ($rc, $calls) = run($a);
+  is $rc, 1, 'the copy fails';
+  is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
+  unlike $calls, qr/^(?:umount|mount) /m, '...they are still shown where they were';
+  like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB runs again';
+  is slurp("$a/mariadb/shop"), "old\n", '...the older copy is there';
+  ok !-e "$a/mariadb.new", '...no half of one';
+  unlink "$d/fail-cp";
+  put("$d/fail-umount", '');
+  ($rc, $calls) = run("$d/mnt/pool/data");
+  is $rc, 1, 'they can\'t be unmounted';
+  is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
+  like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB runs again';
+  unlink "$d/fail-umount";
+  system('rm', '-rf', "$d/mnt/pool/data/mariadb", glob("$d/mnt/pool/data/mariadb.*"));
+  ($rc) = run($a);
+  is $rc, 0, 'back to the first volume';
+  is slurp("$a/mariadb/shop"), "new\n", '...the databases as they are now';
+  my @aside = glob("$a/mariadb.2*");
+  is scalar(@aside), 1, '...the older ones beside them';
+  is slurp("$aside[0]/shop"), "old\n", '...as they were';
+  is slurp("$b/mariadb/shop"), "new\n", '...and nothing taken from the other volume';
+  # a NAS that was installed again: new, empty ones on the system disk
+  unlink "$d/mounted";
+  put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n");
+  ($rc, $calls) = run($b);
+  is "$rc " . slurp("$b/mariadb/shop"), "0 new\n", 'those found on the volume, when none are in use on another';
+  unlike $calls, qr/^cp /m, '...nothing copied over them';
+  put("$d/bin/cp", $cp); put("$d/fstab", $was); put("$d/dropin/easynas-storage.conf", $drop);
+}
+
 # ---- no way back to the system disk
 ($rc, $calls) = run('internal');
 ok $rc == 2 || $rc == 4, 'refused: internal (no filesystem of that name is mounted)';

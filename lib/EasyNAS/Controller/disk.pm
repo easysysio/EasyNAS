@@ -72,6 +72,7 @@ sub disk_format($self) {
  if (!$ok) {
   $result="fail";
   $msg=$TEXT{'disk_format_failed'};
+  $msg.=". ".sprintf($TEXT{'fs_disk_still_member'},$1) if $out =~ /still belongs to the file system (\S+), /;
  }
  else {
   $result="success";

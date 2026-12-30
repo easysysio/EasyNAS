@@ -42,7 +42,7 @@ use filetest 'access';
 use Cwd qw(realpath);
 use Encode ();
 use Errno qw(EACCES EPERM ENOENT EEXIST ENOTEMPTY ENOSPC EDQUOT ENOTDIR EISDIR EROFS);
-use Fcntl qw(:mode O_WRONLY O_CREAT O_TRUNC O_RDONLY);
+use Fcntl qw(:mode O_WRONLY O_CREAT O_EXCL O_RDONLY O_DIRECTORY O_NOFOLLOW F_SETFD);
 use JSON::PP ();
 use Compress::Raw::Zlib ();
 use File::Temp ();
@@ -125,6 +125,8 @@ sub entry {
   fail('protected') if $need_depth && @c <= $MIN_DEPTH;
   my $name = pop @c;
   my $dir  = real_dir(@c);
+  # (a link on the way can lead higher up than the path says)
+  fail('protected') if $need_depth && depth($dir) < $MIN_DEPTH;
   return ($dir, $name, "$dir/$name");
 }
 
@@ -132,7 +134,36 @@ sub entry {
 sub target_dir {
   my @c = comps(shift);
   fail('protected') if @c < $MIN_DEPTH;
-  return real_dir(@c);
+  my $dir = real_dir(@c);
+  fail('protected') if depth($dir) < $MIN_DEPTH;
+  return $dir;
+}
+
+# How many levels below the root a real path is.
+sub depth { return scalar grep { length } split m{/}, substr($_[0], length($ROOT_REAL)) }
+
+# A checked folder, held open: the path to it by its open handle, for whatever
+# is changed in it. Who can write in the folder above could put a link in its
+# place after the check, and this may run as root. So where the handle leads
+# is checked, and it leads nowhere else after that.
+# $below: a name in a held folder, which must not be a link itself.
+my (%held, @open);
+sub hold {
+  my ($dir, $min, $below) = @_;
+  my $path = defined $below ? "$dir/$below" : $dir;
+  return $path unless -d '/proc/self/fd';                 # (not Linux: the tests on a Mac)
+  return $held{$path} if !defined $below && defined $held{$path};
+  # O_PATH: a folder one may write in, but not list, can be held too.
+  my $O_PATH = 010000000;
+  sysopen(my $fh, $path, O_RDONLY | O_DIRECTORY | $O_PATH | (defined $below ? O_NOFOLLOW : 0)) or fail(errcode(), $!);
+  my $at = '/proc/self/fd/' . fileno($fh);
+  my $real = readlink($at);
+  fail('outside')   unless inside($real);
+  fail('protected') if depth($real) < $min;
+  fcntl($fh, F_SETFD, 0) or fail(errcode(), $!);          # (cp, mv and rm use it too)
+  push @open, $fh;
+  $held{$path} = $at unless defined $below;
+  return $at;
 }
 
 # The volume a real path is in: "<pool>/<volume>".
@@ -165,7 +196,8 @@ sub run {
   close $r;
   waitpid($pid, 0);
   ($err) = split(/\n/, $err);
-  return ($? >> 8, $err // '');
+  ($err //= '') =~ s{/proc/self/fd/\d+/}{}g;
+  return ($? >> 8 || ($? ? 1 : 0), $err);                  # (killed: not done either)
 }
 
 # A file name as text for the UI. Names are bytes on disk; one that is not
@@ -475,7 +507,7 @@ if ($op eq 'zip') {
 
 # ---------------------------------------------------------------- mkdir
 if ($op eq 'mkdir') {
-  my $dir  = target_dir($ARGV[0]);
+  my $dir  = hold(target_dir($ARGV[0]), $MIN_DEPTH);
   my $name = $ARGV[1];
   fail('badname') unless good_name($name);
   set_umask($dir);
@@ -489,7 +521,7 @@ if ($op eq 'mkdir') {
 # if missing. A level that already exists must be a real folder -- a link is
 # never followed here -- so the files that follow land where the listing says.
 if ($op eq 'mkdirs') {
-  my $dir = target_dir($ARGV[0]);
+  my $dir = hold(target_dir($ARGV[0]), $MIN_DEPTH);
   my @parts = comps($ARGV[1]);
   fail('badpath') unless @parts;
   foreach my $p (@parts) { fail('badname') unless good_name($p); }
@@ -503,7 +535,7 @@ if ($op eq 'mkdirs') {
     } else {
       mkdir($next) or fail(errcode(), $!);
     }
-    $at = $next;
+    $at = hold($at, $MIN_DEPTH, $p);
   }
   out({ ok => 1 });
   exit 0;
@@ -511,7 +543,9 @@ if ($op eq 'mkdirs') {
 
 # ---------------------------------------------------------------- rename
 if ($op eq 'rename') {
-  my ($dir, $name, $full) = entry($ARGV[0], 1);
+  my ($dir, $name) = entry($ARGV[0], 1);
+  $dir = hold($dir, $MIN_DEPTH);
+  my $full = "$dir/$name";
   my $new = $ARGV[1];
   fail('badname')  unless good_name($new);
   fail('notfound') unless lstat($full);
@@ -526,7 +560,8 @@ if ($op eq 'delete') {
   fail('badpath') unless @ARGV;
   my (@done, @failed);
   foreach my $rel (@ARGV) {
-    my ($dir, $name, $full) = entry($rel, 1);
+    my ($dir, $name) = entry($rel, 1);
+    my $full = hold($dir, $MIN_DEPTH) . "/$name";
     my ($text) = name_text($name);
     my @l = lstat($full);
     if (!@l) { push @failed, { name => $text, error => 'notfound' }; next; }
@@ -554,14 +589,16 @@ if ($op eq 'delete') {
 if ($op eq 'move' || $op eq 'copy') {
   my $dest = target_dir(shift @ARGV);
   fail('badpath') unless @ARGV;
-  set_umask($dest);
+  my $into = hold($dest, $MIN_DEPTH);
+  set_umask($into);
   my (@done, @failed);
   foreach my $rel (@ARGV) {
     # A copy only reads its source, so it may come from anywhere under the
     # root; a move removes it, so the source must be inside a volume too.
     my ($dir, $name, $full) = entry($rel, $op eq 'move');
     my ($text) = name_text($name);
-    my @l = lstat($full);
+    my $from = hold($dir, $op eq 'move' ? $MIN_DEPTH : 0) . "/$name";
+    my @l = lstat($from);
     if (!@l) { push @failed, { name => $text, error => 'notfound' }; next; }
 
     # Into itself: a folder can't be moved or copied inside its own tree.
@@ -573,7 +610,7 @@ if ($op eq 'move' || $op eq 'copy') {
       }
     }
 
-    my $target = "$dest/$name";
+    my $target = "$into/$name";
     if ($op eq 'move' && $dir eq $dest) { push @done, $text; next; }   # already there
     if (lstat($target)) {
       if ($op eq 'copy' && $dir eq $dest) {
@@ -581,7 +618,7 @@ if ($op eq 'move' || $op eq 'copy') {
         my ($stem, $ext) = (S_ISDIR($l[2]) || $name !~ /^(.+)(\.[^.]+)$/) ? ($name, '') : ($1, $2);
         my $i = 1;
         do {
-          $target = "$dest/$stem (copy" . ($i > 1 ? " $i" : '') . ")$ext";
+          $target = "$into/$stem (copy" . ($i > 1 ? " $i" : '') . ")$ext";
           $i++;
         } while (lstat($target) && $i < 1000);
       }
@@ -591,22 +628,25 @@ if ($op eq 'move' || $op eq 'copy') {
     # In another volume it gets the access of the folder it lands in (its list
     # of who may open it, inherited), as over Samba: not that of where it was.
     my $far = volume_of($full) ne volume_of($dest);
-    my @as_there = ('--no-preserve=mode', '--preserve=timestamps' . ($> == 0 ? ',ownership' : ''));
+    # As root the owner always goes along: a program that runs as its owner
+    # (set-user-ID) would run as root in a copy that is root's.
+    my $own = $> == 0 ? ',ownership' : '';
+    my @as_there = ('--no-preserve=mode', "--preserve=timestamps$own");
     my ($rc, $err);
     if ($op eq 'move') {
-      if (rename($full, $target)) { push @done, $text; next; }
+      if (rename($from, $target)) { push @done, $text; next; }
       # Across volumes rename() can't do it: copied, then removed.
       if ($far) {
-        ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto', @as_there, '--', $full, $target);
-        ($rc, $err) = run('/bin/rm', '-rf', '--one-file-system', '--', $full) if $rc == 0;
+        ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto', @as_there, '--', $from, $target);
+        ($rc, $err) = run('/bin/rm', '-rf', '--one-file-system', '--', $from) if $rc == 0;
       } else {
-        ($rc, $err) = run('/bin/mv', '--', $full, $target);
+        ($rc, $err) = run('/bin/mv', '--', $from, $target);
       }
     } else {
       # -P: copy symlinks as links. --reflink=auto: an instant, space-sharing
       # copy where the filesystem supports it (btrfs), a plain one elsewhere.
       ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto',
-                        ($far ? @as_there : '--preserve=mode,timestamps'), '--', $full, $target);
+                        ($far ? @as_there : "--preserve=mode,timestamps$own"), '--', $from, $target);
     }
     if ($rc != 0) {
       my $code = $err =~ /denied|not permitted/i ? 'denied'
@@ -629,7 +669,7 @@ if ($op eq 'move' || $op eq 'copy') {
 # under the real name.
 if ($op eq 'put') {
   my ($reldir, $name, $offset, $total, $overwrite) = @ARGV;
-  my $dir = target_dir($reldir);
+  my $dir = hold(target_dir($reldir), $MIN_DEPTH);
   fail('badname') unless good_name($name) && length($name) + length($PART) + 1 <= 255;
   fail('badarg')  unless defined $offset && $offset =~ /^\d+$/ && defined $total && $total =~ /^\d+$/;
   my $final = "$dir/$name";
@@ -643,10 +683,15 @@ if ($op eq 'put') {
   set_umask($dir);
   my $fh;
   if ($offset == 0) {
-    sysopen($fh, $part, O_WRONLY | O_CREAT | O_TRUNC, 0666) or fail(errcode(), $!);
+    # A new file, never one that is there: others may write in the folder too,
+    # and a link of theirs by this name would lead anywhere.
+    unlink $part;
+    sysopen($fh, $part, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666) or fail(errcode(), $!);
   } else {
-    sysopen($fh, $part, O_WRONLY) or fail(errcode(), $!);
-    my $have = (stat($fh))[7];
+    sysopen($fh, $part, O_WRONLY | O_NOFOLLOW) or fail(errcode(), $!);
+    my @p = stat($fh);
+    fail('denied') unless S_ISREG($p[2]) && $p[3] == 1 && $p[4] == $>;   # the one made above
+    my $have = $p[7];
     if ($have != $offset) {
       out({ ok => 0, error => 'offset', have => $have + 0 });
       exit 1;

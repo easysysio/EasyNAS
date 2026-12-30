@@ -413,6 +413,7 @@ sub deletevol($self) {
   write_log("volume","ERROR","volume $fs/$vol not deleted: $out");
   $result="fail";
   $msg=$TEXT{'vol_faild_to_delete'};
+  $msg=sprintf($TEXT{'vol_delete_in_use'},$1) if $out =~ /is used by ([a-z, ]+)/;
  }
  else 
  {

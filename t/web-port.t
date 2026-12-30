@@ -24,7 +24,10 @@ print $fh <<'SH';
 #!/bin/bash
 echo "$*" >> "$LOG"
 case "$*" in
-  "show -p Listen --value easynas.socket") echo "${LISTEN:-}" ;;
+  # (once it has read the drop-in again it names the new port, open or not)
+  "show -p Listen --value easynas.socket") [ -e "$RELOADED" ] && echo "[::]:$(sed -n 's/^ListenStream=\([0-9]\)/\1/p' "$EASYNAS_SOCKET_DROPIN/port.conf") (Stream)" || echo "${LISTEN:-}" ;;
+  daemon-reload) touch "$RELOADED" ;;
+  "restart easynas.socket") [ -z "${BUSY:-}" ] || ! grep -q "^ListenStream=$BUSY$" "$EASYNAS_SOCKET_DROPIN/port.conf"; exit $? ;;
   "-q is-active easynas.socket")           [ "${ACTIVE:-0}" = 1 ]; exit $? ;;
 esac
 exit 0
@@ -43,6 +46,9 @@ sub run {
   local $ENV{EASYNAS_SYSTEMD_DIR}   = $o{systemd} // "$dir/systemd";
   local $ENV{EASYNAS_SYSTEMCTL}     = "$dir/systemctl";
   local $ENV{LOG}    = $log;
+  unlink "$dir/reloaded";
+  local $ENV{RELOADED} = "$dir/reloaded";
+  local $ENV{BUSY}   = $o{busy} // '';
   local $ENV{LISTEN} = $o{listen} // '';
   local $ENV{ACTIVE} = $o{active} // 0;
   my $rc = system('bash', $script, @{$o{args} // []});
@@ -110,7 +116,21 @@ is_deeply [grep { !/^(show|-q)/ } @$calls],
   ['stop easynas.service', 'restart easynas.socket', 'start easynas.service'],
   'socket not open: opened, with the app restarted around it';
 
+# the new port is taken: back to the old one
+put($conf, "EASYNAS_PORT=9000\n");
+(undef, $calls) = run(args => ['--apply'], listen => '[::]:7443 (Stream)', active => 1, busy => 9000);
+is_deeply [grep { !/^(show|-q)/ } @$calls],
+  ['daemon-reload', 'stop easynas.service', 'restart easynas.socket', 'daemon-reload', 'restart easynas.socket', 'start easynas.service'],
+  'a port that can\'t be opened: the old one again';
+is slurp($conf), "EASYNAS_PORT=7443\n", '...in the settings too';
+is_deeply port_in_dropin(), ['', 7443], '...and the drop-in';
+
 # ---- --boot
+put($conf, "EASYNAS_PORT=8000\n");
+(undef, $calls) = run(args => ['--boot'], listen => '[::]:7443 (Stream)', active => 1);
+is_deeply [grep { !/^(show|-q)/ } @$calls], ['daemon-reload', 'restart easynas.socket'],
+  'boot, the port was changed in the file: reopened';
+put($conf, "EASYNAS_PORT=7443\n"); run();
 (undef, $calls) = run(args => ['--boot'], listen => '[::]:1443 (Stream)', active => 1);
 is_deeply [grep { !/^(show|-q)/ } @$calls], ['restart easynas.socket'],
   'boot, socket open on another port: reopened';

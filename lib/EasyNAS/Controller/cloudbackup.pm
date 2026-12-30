@@ -284,7 +284,7 @@ sub add_job($self) {
  return failed('cloud_job_add_failed', $err) if $rc != 0;
  my ($id) = $out =~ /^job=(\S+)$/m;
  write_log($addon->{name}, "INFO", "cloud backup ".($id // '?')." added: $v to $a".($enc ? ", encrypted" : ""));
- $result = "success"; $msg = $TEXT{$enc ? 'cloud_job_added_enc' : 'cloud_job_added'};
+ $result = "success"; $msg = $TEXT{$out =~ /^found=1$/m ? 'cloud_job_found' : $enc ? 'cloud_job_added_enc' : 'cloud_job_added'};
 }
 
 sub set_job($self) {

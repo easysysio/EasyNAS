@@ -131,6 +131,10 @@ filesystem can't be used without the disk: restore it from a backup.
 Click the filesystem, open **Disks**, and click **Add Hard Disk**. Tick the disk, or several
 to add them at once, and click **Erase and add**. Everything on those disks is erased.
 
+A disk that dropped out of a filesystem while the NAS ran, and came back, is not free: it
+still holds part of that filesystem's files. EasyNAS refuses to erase it, and says so:
+restart the NAS, and it is used there again.
+
 A balance then starts by itself. It spreads the data over all the disks, so that all of the
 new space can be used, above all with RAID 5 or 6. It can take hours; the File System page
 shows how far it is, and you can pause or stop it. A notice on the bell says when it has

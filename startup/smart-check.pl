@@ -114,7 +114,9 @@ sub read_disk {
   if (my ($t) = @{ (($j->{ata_smart_self_test_log} // {})->{standard} // {})->{table} // [] }) {
     my $v = ($t->{status} // {})->{value} // 0;
     $h{test} = join(': ', grep { $_ ne '' } ($t->{type} // {})->{string} // '', ($t->{status} // {})->{string} // '');
-    $h{test_passed} = ($v >> 4) == 15 ? '' : ($v >= 3 && $v <= 8) ? 0 : ($v == 0) ? 1 : '';
+    # The byte's upper half is the result; the lower, what was left to test.
+    my $r = $v >> 4;
+    $h{test_passed} = $r == 0 ? 1 : ($r >= 3 && $r <= 8) ? 0 : '';
   }
   my $st = (($j->{ata_smart_data} // {})->{self_test} // {})->{status} // {};
   $h{testing} = $st->{remaining_percent} // '' if (($st->{value} // 0) >> 4) == 15;

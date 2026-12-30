@@ -87,13 +87,16 @@ put("$d/json/sda", ata(serial => 'WD-A', testing => 1));
 ($rc, $calls) = run($NOW + 14 * 86400);
 unlike $calls, qr{-t short /dev/sda$}m, 'one runs: no other';
 is kv("$o/sda")->{testing}, 90, '...how much of it is left';
-put("$d/json/sda", ata(serial => 'WD-A', test => 7));
+put("$d/json/sda", ata(serial => 'WD-A', test => 0x79));   # (0x7: it could not read; 0x9: with 90% to go)
 (undef, undef, $out) = run($NOW + 14 * 86400);
 is_deeply [@{kv("$o/sda")}{qw(state test test_passed)}], ['failing', 'Short offline: Completed: read failure', 0], 'its self-test failed: failing';
 like $out, qr/sda: failing \(it was good\)/, '...logged when it changes';
-put("$d/json/sda", ata(serial => 'WD-A', test => 1));
+put("$d/json/sda", ata(serial => 'WD-A', test => 0x10));
 run($NOW + 14 * 86400);
 is_deeply [@{kv("$o/sda")}{qw(state test_passed)}], ['good', ''], 'a test that was stopped: no verdict';
+put("$d/json/sda", ata(serial => 'WD-A', test => 0));
+run($NOW + 14 * 86400);
+is kv("$o/sda")->{test_passed}, 1, 'one that passed';
 
 put("$d/json/nvme0n1", $nvme->(me => 3));
 run(); is kv("$o/nvme0n1")->{state}, 'wearing', 'NVMe media errors: wearing';

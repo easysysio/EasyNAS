@@ -176,13 +176,45 @@ is $rc, 1, 'storage: refused while a container runs';
 unlink "$d/running";
 ($rc, $calls) = run('storage', "$d/mnt/pool/data2");
 is $rc, 0, 'storage: to a volume';
-like $calls, qr{cp -a \Q$d\E/lxc/\. \Q$d\E/mnt/pool/data2/lxc/}, 'containers copied over';
+like $calls, qr{cp -a \Q$d\E/lxc/\. \Q$d\E/mnt/pool/data2/lxc\.new/}, 'containers copied over';
 like slurp("$d/fstab"), qr{^\Q$d\E/mnt/pool/data2/lxc \Q$d\E/lxc none bind,x-systemd\.requires-mounts-for=\Q$d\E/mnt/pool,nofail,x-systemd\.before=local-fs\.target 0 0 # easynas-lxc-storage$}m,
      'bind line, after the volume';
 is slurp("$d/dropin/easynas-storage.conf"), "[Unit]\nRequiresMountsFor=$d/lxc\n", 'lxc.service waits for it';
 like $calls, qr/mount \Q$d\E\/lxc/, 'mounted';
 is scalar(() = slurp("$d/fstab") =~ /easynas-lxc-storage/g), 1, 'one bind line: the old one replaced';
 like slurp("$d/fstab"), qr{^/dev/sda1 /mnt/pool}m, 'other lines kept';
+# back to a volume they were on before: the copy there is older
+{
+  my ($was, $drop) = (slurp("$d/fstab"), slurp("$d/dropin/easynas-storage.conf"));
+  my $cp = slurp("$d/bin/cp");
+  put("$d/bin/cp", "#!/bin/sh\necho \"cp \$*\" >> $d/calls\n[ -e $d/fail-cp ] && exit 1\nexec /bin/cp -R \"\$2\" \"\$3\"\n");
+  my ($a, $b) = ("$d/mnt/pool/first", "$d/mnt/pool/second");
+  for my $v ($a, $b) { mkdir $_ for $v, "$v/lxc", "$v/lxc/web"; chmod 0755, $v, "$v/lxc" }
+  put("$a/lxc/web/config", "old\n"); put("$b/lxc/web/config", "new\n");
+  put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n$b/lxc $d/lxc none bind 0 0 # easynas-lxc-storage\n");
+  my $on_b = slurp("$d/fstab");
+  put("$d/fail-cp", '');
+  ($rc, $calls) = run('storage', $a);
+  is $rc, 1, 'storage: the copy fails';
+  is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
+  unlike $calls, qr/^(?:umount|mount|systemctl) /m, '...they are still shown where they were';
+  is slurp("$a/lxc/web/config"), "old\n", '...and the older copy is there';
+  ok !-e "$a/lxc.new", '...no half of one';
+  unlink "$d/fail-cp";
+  ($rc) = run('storage', $a);
+  is $rc, 0, 'storage: back to the first volume';
+  is slurp("$a/lxc/web/config"), "new\n", '...the containers as they are now';
+  my @aside = glob("$a/lxc.2*");
+  is scalar(@aside), 1, '...the older ones beside them';
+  is slurp("$aside[0]/web/config"), "old\n", '...as they were';
+  is slurp("$b/lxc/web/config"), "new\n", '...and nothing taken from the other volume';
+  # a NAS that was installed again: none in use, those on the volume are the ones
+  put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n");
+  ($rc, $calls) = run('storage', $b);
+  is "$rc " . slurp("$b/lxc/web/config"), "0 new\n", 'storage: the ones found there, when none are in use';
+  unlike $calls, qr/^cp /m, '...nothing copied over them';
+  put("$d/bin/cp", $cp); put("$d/fstab", $was); put("$d/dropin/easynas-storage.conf", $drop);
+}
 # a failed mount: back to the volume they were on
 {
   my $was = slurp("$d/fstab");
