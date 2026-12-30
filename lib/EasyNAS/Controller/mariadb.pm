@@ -113,8 +113,9 @@ sub storage_vol {
 ##### setstorage #####
 # Put MariaDB's data on "<filesystem>", a volume of their own there that
 # mariadb-storage.sh makes (<filesystem>/mariadb), or on "<filesystem>/<volume>",
-# one of the admin's; the script then stops, migrates, bind-mounts, persists
-# and starts. Here we just validate and dispatch, and say why it was refused.
+# one of the admin's; the script then migrates, bind-mounts and persists.
+# The first time, that turns MariaDB on; later it must be off for the move, and
+# stays off. Here we just validate and dispatch, and say why it was refused.
 sub setstorage($self) {
  my $to=$self->param("to") // "";
  my ($fs,$vol) = $to =~ m{^([A-Za-z0-9_][A-Za-z0-9_-]*)(?:/([A-Za-z0-9_][A-Za-z0-9_.-]*))?$};
@@ -122,15 +123,16 @@ sub setstorage($self) {
   $result="fail"; $msg=$TEXT{'mariadb_bad_vol'}; return;
  }
  my $mnt=get_mount_dir();
+ my $first=storage_vol() eq "";
  # LIST form: no shell parsing of user data.
  my $rc=system("/usr/bin/sudo","/easynas/startup/mariadb-storage.sh",
                defined $vol ? "$mnt/$fs/$vol" : $fs);
  $rc = $rc == -1 ? 1 : $rc >> 8;
  if ($rc==0) {
-  service_ctl('enable',$service);   # the script started it
+  service_ctl('enable',$service) if $first;   # the script started it
   my $now=storage_vol();
   write_log($addon->{"name"},"INFO","MariaDB storage set to $now");
-  $result="success"; $msg=sprintf($TEXT{'mariadb_storage_saved'} || "The databases are on %s.", $now);
+  $result="success"; $msg=sprintf($TEXT{$first ? 'mariadb_storage_saved' : 'mariadb_storage_moved'}, $now);
  } elsif ($rc==3) {
   my $at="$mnt/$fs";
   $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_root'}, $fs, $at, $at);
@@ -138,6 +140,8 @@ sub setstorage($self) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_mounted'}, $fs);
  } elsif ($rc==6) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_old_away'}, storage_vol());
+ } elsif ($rc==8) {
+  $result="fail"; $msg=$TEXT{'mariadb_storage_on'};
  } elsif ($rc==7) {
   $result="fail"; $msg=$TEXT{'mariadb_storage_full'};
  } elsif ($rc==5 && defined $vol) {
