@@ -76,7 +76,12 @@
 <br><span class="label label-info"><i class="fa <%= $fs_ops->{$fs}{paused} ? 'fa-pause' : 'fa-refresh fa-spin' %>"></i> <%= $fs_ops->{$fs}{label} %></span>
 % }
 </td>
-						    <td><%= $filesystems->{$fs}[2] %></td>
+% my $r = $room->{$fs};
+						    <td class="fs-room"><%= $r ? $r->[0] : $filesystems->{$fs}[2] %>
+% if ($r && $r->[0] ne $r->[1]) {
+<br><small class="text-muted"><%= sprintf($TEXT->{'fs_of_disks'} || '%s of disks', $r->[1]) %></small>
+% }
+</td>
 						    <td><%= $filesystems->{$fs}[6] %></td>
 						    <td><%= $filesystems->{$fs}[8] eq "Mounted" ? ($TEXT->{'fs_state_mounted'} || 'Mounted') : ($TEXT->{'fs_state_unmounted'} || 'Not mounted') %></td>
 						    <td><%= $filesystems->{$fs}[9] %></td>
