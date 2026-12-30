@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= $say->{stopping}[0] %> - EasyNAS</title>
 <link rel="icon" href="data:,">
-<script>try { if (localStorage.getItem('easynas-theme') === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
+<script>try { if ((/(?:^|; )easynas-theme=(\w+)/.exec(document.cookie) || [0, localStorage.getItem('easynas-theme')])[1] === 'dark') document.documentElement.classList.add('easynas-dark'); } catch (e) {}</script>
 <style>
 :root { --w0: #e6eafb; --w1: #d8def7; --w2: #c6cef1; --w3: #b1bbe9; --w4: #98a5df;
   --card: #ffffff; --ink: #1a1d2b; --mut: #596073; --line: #e3e6ee; --acc: #3a4bb0; --accbg: #eceefa; --btn: #3f51b5; --ok: #1b6e36; --okbg: #e4f3e8;
