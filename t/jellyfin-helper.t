@@ -29,13 +29,15 @@ symlink "$d/mnt/pool/films", "$d/mnt/pool/link";
 my ($uid, $gid) = ($<, (split ' ', $()[0]);
 put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n[ -e $d/fail-$_ ] && exit 1\nexit 0\n") for qw(systemd-run chown);
 put("$d/bin/mountpoint", "#!/bin/sh\ncase \"\$2\" in */away) exit 1 ;; esac\n");
-put("$d/bin/btrfs", "#!/bin/sh\necho \"btrfs \$*\" >> $d/calls\n[ ! -e $d/fail-btrfs ] && mkdir \"\$3\"\n");
+put("$d/bin/btrfs", "#!/bin/sh\n[ \"\$1 \$2\" = 'qgroup show' ] && { cat $d/qgroup 2>/dev/null; exit; }\necho \"btrfs \$*\" >> $d/calls\n[ ! -e $d/fail-btrfs ] && mkdir \"\$3\"\n");
 put("$d/bin/systemctl", <<"SH");
 #!/bin/sh
 echo "systemctl \$*" >> $d/calls
 case "\$*" in
   *is-active*-job*) [ -e $d/job ] ;;
   *is-active*) [ -e $d/active ] ;;
+  stop*) [ ! -e $d/fail-stop ] ;;
+  restart*) [ ! -e $d/fail-restart ] ;;
   *) [ ! -e $d/fail-systemctl ] ;;
 esac
 SH
@@ -50,6 +52,12 @@ case "\$*" in
 esac
 exit 0
 SH
+# What it takes and what is free (bytes), and the size limit of a folder.
+put("$d/bin/du", "#!/bin/sh\necho \"600 config\"; echo \"400 containers\"\n");
+put("$d/bin/df", "#!/bin/sh\necho Avail; cat $d/df 2>/dev/null || echo 5000\n");
+put("$d/bin/sync", "#!/bin/sh\n[ ! -e $d/fail-sync ]\n");
+put("$d/bin/umount", "#!/bin/sh\necho \"umount \$*\" >> $d/calls\n[ -e $d/fail-umount ] || : > $d/mountinfo\n");
+put("$d/mountinfo", '');
 put("$d/bin/id", "#!/bin/sh\ncase \"\$*\" in '-u easynas-jellyfin') echo $uid ;; '-g easynas-jellyfin') echo $gid ;; *) PATH=/usr/bin:/bin exec id \"\$@\" ;; esac\n");
 chmod 0755, glob("$d/bin/*");
 put("$d/image", "old\n");
@@ -60,6 +68,7 @@ $ENV{EASYNAS_JELLYFIN_CONF}  = "$d/etc/jellyfin.conf";
 $ENV{EASYNAS_JELLYFIN_STATE} = "$d/run";
 $ENV{EASYNAS_JELLYFIN_LOG}   = "$d/log";
 $ENV{EASYNAS_DRI}            = "$d/dri";
+$ENV{EASYNAS_MOUNTINFO}      = "$d/mountinfo";
 my $conf = "$d/etc/jellyfin.conf";
 
 sub run {
@@ -265,19 +274,51 @@ is $rc, 3, '...unless others can write in it, which the page explains';
 unlike $calls, qr/systemd-run|btrfs/, '...nothing run';
 chmod 0755, "$d/mnt/pool/apps";
 put("$home/config/library.db", "the library\n");
+put("$d/df", "1049\n");
+($rc, $calls) = run('install', 'pool2');
+is $rc, 5, 'another filesystem, where it does not fit: 5';
+unlike $calls, qr/btrfs|systemd-run|systemctl stop/, '...nothing made or run';
+unlink "$d/df";
+put("$d/qgroup", "0/300 4000 4000 5000 none\n");
+is((run('install', 'pool2'))[0], 5, '...nor when the size limit of the folder leaves too little');
+unlink "$d/qgroup"; rmdir "$d/mnt/pool2/jellyfin"; unlink "$d/run/state";
 ($rc, $calls) = run('install', 'pool2');
 like $calls, qr/^btrfs .*^systemd-run .* job-install pool2\/jellyfin$/ms, 'another filesystem: a volume there';
 put("$d/job", ''); like status(), qr/^state=moving$/m, '...moving'; unlink "$d/job";
+# a move that fails at any step: it stays where it was
+my $there = "$d/mnt/pool/apps2/jellyfin";
+mkdir $_ for $there, "$there/config"; chmod 0755, $there; put("$there/config/library.db", "from before\n");
+my $was = slurp($conf);
+for my $w (['stop', 'it does not stop'], ['pull', 'the download fails'], ['chown', 'the copy fails'], ['sync', 'the copy is not safely on the disk'], ['restart', 'it does not start there']) {
+  put("$d/fail-$w->[0]", '');
+  ($rc, $calls) = run('job-install', 'pool/apps2');
+  unlink "$d/fail-$w->[0]";
+  is $rc, 1, "moving: $w->[1]";
+  is slurp($conf), $was, '...the settings are as they were';
+  is slurp("$home/config/library.db"), "the library\n", '...so is the library';
+  is slurp("$there/config/library.db"), "from before\n", '...and the older one on the other volume';
+  is_deeply [glob("$there/config.*")], [], '...with nothing left beside it';
+  like $calls, qr/^systemctl start easynas-jellyfin\.service$/m, '...and it runs again' unless $w->[0] eq 'stop';
+  like status(), qr/^state=failed$/m, '...and is said';
+}
+system('rm', '-rf', $there);
+put("$d/mountinfo", "1 2 0:3 / $home/containers/overlay rw - btrfs /dev/sda rw\n");
+mkdir "$home/config.20260101-000000";
 ($rc, $calls) = run('job-install', 'pool/apps2');
 is $rc, 0, 'the move';
-is slurp("$d/mnt/pool/apps2/jellyfin/config/library.db"), "the library\n", 'the library is copied';
-is slurp("$home/config/library.db"), "the library\n", '...and the old one stays';
+is slurp("$d/mnt/pool/apps2/jellyfin/config/library.db"), "the library\n", 'the library is there';
+like $calls, qr{^umount \Q$home\E/containers/overlay$}m, 'what Podman left mounted is unmounted';
+is_deeply [glob("$home/*")], ["$home/config.20260101-000000"], '...and nothing stays behind, but for an older library set aside';
+rmdir "$home/config.20260101-000000";
 like $calls, qr/^systemctl stop easynas-jellyfin\.service\n.*^systemctl restart easynas-jellyfin\.service$/ms, 'stopped for it, then on again';
-like $calls, qr{^$pod image rm --all --force$}m, 'the old volume\'s image goes';
 is status(), "volume=pool/apps2\nversion=12.4\nmedia=pool/films\nstate=idle\n", 'and it is kept there now';
 put("$d/mnt/pool/apps2/jellyfin/config/library.db", "more films\n");
 unlink "$d/active";
+mkdir $_ for $home, "$home/config"; chmod 0755, $home; put("$home/config/library.db", "the library\n");
+put("$d/mountinfo", "1 2 0:3 / $there/config/x rw - btrfs /dev/sda rw\n");
 ($rc, $calls) = run('job-install', 'pool/apps');
+is slurp("$there/config/library.db"), "more films\n", 'something else mounted in the old one: it stays';
+put("$d/mountinfo", '');
 is slurp("$home/config/library.db"), "more films\n", 'moved back: with the library as it is now';
 my @aside = glob "$home/config.*";
 is slurp("$aside[0]/library.db"), "the library\n", '...the older one is set aside';

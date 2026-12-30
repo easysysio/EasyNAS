@@ -90,6 +90,8 @@ for my $bad ('', '/etc', 'pool/../x', 'pool/a b', '-n', "pool/apps\nx", "pool/ap
 }
 $RC = 3;
 $t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/must belong to root/, 'the wrong owner is explained');
+$RC = 5;
+$t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/Nothing was moved\. There is not enough free space/, 'too little space is explained');
 $RC = 0;
 
 # ---- while it is downloaded
