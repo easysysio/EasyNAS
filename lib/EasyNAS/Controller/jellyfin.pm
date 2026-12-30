@@ -144,7 +144,7 @@ sub install($self) {
  if ($rc==0) {
   write_log($addon->{"name"},"INFO","Jellyfin is being set up on $fs");
  } else {
-  $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : $rc==5 ? 'jellyfin_full' : 'jellyfin_install_failed'};
+  $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : $rc==5 ? 'jellyfin_full' : $rc==6 ? 'jellyfin_on' : 'jellyfin_install_failed'};
  }
 }
 

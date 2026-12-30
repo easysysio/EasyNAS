@@ -15,9 +15,10 @@
 #   jellyfin-helper.sh install <filesystem>
 #       Keep Jellyfin on that filesystem, on a volume made for it: download it
 #       there and turn it on. With Jellyfin already on another one, it moves,
-#       when it fits (else exit code 5): the old library and image are deleted
-#       only when it runs on the new one, and a move that fails at any step
-#       leaves it where it was. (A library from before that is there is set
+#       when it is off (else exit code 6) and fits (else 5): the old library and
+#       image are deleted only when it was seen to start on the new one, and a
+#       move that fails at any step leaves it where it was. It is off
+#       afterwards too. (A library from before that is there is set
 #       aside, as config.<date>.) On the one it is on already, it is downloaded
 #       again.
 #       Runs in its own unit (easynas-jellyfin-job), since it takes minutes.
@@ -124,6 +125,10 @@ save() {
 set_state() { mkdir -p "$STATE" && echo "$1" > "$STATE/state"; }
 busy()      { systemctl -q is-active "$JOB"; }
 active()    { systemctl -q is-active "$SERVICE"; }
+# On, or being turned on or off.
+is_on() {
+    case "$(systemctl is-active "$SERVICE" 2>/dev/null)" in active|reloading|activating|deactivating) ;; *) return 1 ;; esac
+}
 
 # Podman with its storage on the volume $1, and nothing shared with another use
 # of Podman on the NAS. (TMPDIR: it unpacks what it downloads there, not on the
@@ -215,9 +220,9 @@ must_fit() {
     exit 5
 }
 
-# Move Jellyfin, which is stopped, from $src (on the volume $old) to the volume
+# Move Jellyfin, which is off, from $src (on the volume $old) to the volume
 # $1: the image is downloaded there and the library copied, and the old ones are
-# deleted when it runs there.
+# deleted when it was seen to start there.
 move_home() {
     to="$MNT/$1/jellyfin"
     aside=""; copied=0
@@ -228,8 +233,8 @@ move_home() {
             rm -rf "$to/config"
             if [ -n "$aside" ]; then mv "$aside" "$to/config"; else mkdir -m 700 "$to/config"; fi
         fi
-        pod "$vol_to" image rm --all --force >> "$LOG" 2>&1
-        [ "$was" = 0 ] || systemctl start "$SERVICE"
+        # (Not while the old one runs from the same runroot.)
+        is_on || pod "$vol_to" image rm --all --force >> "$LOG" 2>&1
         job_failed "$1; Jellyfin stays on $old"
     }
     vol_to=$1
@@ -239,6 +244,8 @@ move_home() {
     mkdir -m 700 "$to/config.new" && cp -a "$src/config/." "$to/config.new/" \
       && chown -hR "$(id -u "$ACCOUNT"):$(id -g "$ACCOUNT")" "$to/config.new" && sync -f "$to/config.new" \
       || back "copying the library to $1 failed"
+    # (Turned on meanwhile, it has written to the old place.)
+    is_on && back "Jellyfin was turned on meanwhile"
     # One that is there from an earlier time is older than this one.
     if ! rmdir "$to/config" 2>/dev/null; then
         aside="$to/config.$(date +%Y%m%d-%H%M%S)"
@@ -248,17 +255,21 @@ move_home() {
     copied=1
     mv "$to/config.new" "$to/config" || back "cannot name the library on $1"
     save "$1" "$new_version" "$(media)"
-    if [ "$on" = 1 ]; then
-        systemctl enable "$SERVICE" >> "$LOG" 2>&1
-        if ! systemctl restart "$SERVICE"; then
-            # (It would be tried again.)
-            systemctl stop "$SERVICE"
-            save "$old" "$old_version" "$(media)"
-            back "Jellyfin did not start on $1 (see: journalctl -u $SERVICE)"
-        fi
+    if ! systemctl start "$SERVICE"; then
+        # (It would be tried again.)
+        systemctl stop "$SERVICE"
+        save "$old" "$old_version" "$(media)"
+        back "Jellyfin did not start on $1 (see: journalctl -u $SERVICE)"
     fi
-    # It is on the new one: the old is not needed any more. Not with Podman,
-    # which now runs the new one from the same runroot; it can leave its storage
+    if [ -n "$old_version" ]; then
+        # It was off before the move, and is again.
+        systemctl stop "$SERVICE"
+    else
+        # Its first download had failed: a new one is turned on.
+        systemctl enable "$SERVICE" >> "$LOG" 2>&1
+    fi
+    # It ran on the new one: the old is not needed any more. Not with Podman,
+    # which can run the new one from the same runroot; it can leave its storage
     # mounted on itself. (An older library set aside there stays.)
     awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -F "$src/containers/" | sort -r | while IFS= read -r m; do umount "$m"; done
     if awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -qF "$src/"; then
@@ -313,6 +324,11 @@ install)
     # (Asked before a volume is made there, and again for that one's limit.)
     moves=0
     [ -n "$old" ] && [ "${old%%/*}" != "$1" ] && [ -d "$MNT/$old/jellyfin/config" ] && moves=1
+    if [ "$moves" = 1 ] && is_on; then
+        log "Jellyfin is on: nothing was moved"
+        echo "turn Jellyfin off first" >&2
+        exit 6
+    fi
     if [ "$moves" = 1 ] && mountpoint -q "$MNT/$1"; then must_fit "$old" "$MNT/$1"; fi
     find_home "$1"
     [ "$moves" = 0 ] || must_fit "$old" "$MNT/$vol"
@@ -331,21 +347,21 @@ job-install)
     ( home_ok "$1" && make_home "$1" ) || job_failed "cannot use the volume $1"
     old=$(volume)
     old_version=$(version)
-    was=0; active && was=1
-    # A new one is turned on. One that only moves is left as it was: on or off.
+    # A new one is turned on. One that was there is left as it was: on or off.
     on=1
-    if [ -n "$old" ] && [ -n "$old_version" ] && [ "$was" = 0 ]; then on=0; fi
+    if [ -n "$old" ] && [ -n "$old_version" ] && ! active; then on=0; fi
     src=""
     if [ -n "$old" ] && [ "$old" != "$1" ]; then
         ( home_ok "$old" ) 2>/dev/null && src="$MNT/$old/jellyfin"
         [ -n "$src" ] && [ -d "$src/config" ] && [ ! -L "$src/config" ] || src=""
-        systemctl stop "$SERVICE" || job_failed "Jellyfin does not stop: nothing was moved"
     fi
     if [ -n "$src" ]; then
+        is_on && job_failed "Jellyfin is on: nothing was moved"
         move_home "$1"
     else
         # Nothing to move. When the old volume is gone, the library found on
         # the new one is used.
+        [ "$old" = "$1" ] || systemctl stop "$SERVICE"
         save "$1" "" "$(media)"
         pull "$1" || job_failed "downloading Jellyfin failed"
         save "$1" "$new_version" "$(media)"

@@ -35,9 +35,9 @@ put("$d/bin/systemctl", <<"SH");
 echo "systemctl \$*" >> $d/calls
 case "\$*" in
   *is-active*-job*) [ -e $d/job ] ;;
-  *is-active*) [ -e $d/active ] ;;
+  *is-active*) [ -e $d/active ] && { cat $d/active; echo; } ;;
   stop*) [ ! -e $d/fail-stop ] ;;
-  restart*) [ ! -e $d/fail-restart ] ;;
+  start*) [ ! -e $d/fail-start ] ;;
   *) [ ! -e $d/fail-systemctl ] ;;
 esac
 SH
@@ -274,6 +274,17 @@ is $rc, 3, '...unless others can write in it, which the page explains';
 unlike $calls, qr/systemd-run|btrfs/, '...nothing run';
 chmod 0755, "$d/mnt/pool/apps";
 put("$home/config/library.db", "the library\n");
+for my $on (qw(active activating deactivating)) {
+  put("$d/active", $on);
+  ($rc, $calls) = run('install', 'pool2');
+  is $rc, 6, "another filesystem, while it is $on: 6";
+  unlike $calls, qr/btrfs|systemd-run|systemctl stop/, '...nothing made or run';
+}
+put("$d/active", 'active');
+($rc, $calls) = run('job-install', 'pool/apps2');
+is $rc, 1, '...nor by the job itself';
+unlike $calls, qr/podman|systemctl (?:stop|start)/, '...which leaves it alone';
+unlink "$d/active", "$d/run/state"; system('rm', '-rf', "$d/mnt/pool/apps2/jellyfin");
 put("$d/df", "1049\n");
 ($rc, $calls) = run('install', 'pool2');
 is $rc, 5, 'another filesystem, where it does not fit: 5';
@@ -289,7 +300,7 @@ put("$d/job", ''); like status(), qr/^state=moving$/m, '...moving'; unlink "$d/j
 my $there = "$d/mnt/pool/apps2/jellyfin";
 mkdir $_ for $there, "$there/config"; chmod 0755, $there; put("$there/config/library.db", "from before\n");
 my $was = slurp($conf);
-for my $w (['stop', 'it does not stop'], ['pull', 'the download fails'], ['chown', 'the copy fails'], ['sync', 'the copy is not safely on the disk'], ['restart', 'it does not start there']) {
+for my $w (['pull', 'the download fails'], ['chown', 'the copy fails'], ['sync', 'the copy is not safely on the disk'], ['start', 'it does not start there']) {
   put("$d/fail-$w->[0]", '');
   ($rc, $calls) = run('job-install', 'pool/apps2');
   unlink "$d/fail-$w->[0]";
@@ -298,8 +309,17 @@ for my $w (['stop', 'it does not stop'], ['pull', 'the download fails'], ['chown
   is slurp("$home/config/library.db"), "the library\n", '...so is the library';
   is slurp("$there/config/library.db"), "from before\n", '...and the older one on the other volume';
   is_deeply [glob("$there/config.*")], [], '...with nothing left beside it';
-  like $calls, qr/^systemctl start easynas-jellyfin\.service$/m, '...and it runs again' unless $w->[0] eq 'stop';
+  unlike $calls, qr/^systemctl (?:enable|start easynas-jellyfin\.service\n(?!systemctl stop))/m, '...and it is off, as before';
   like status(), qr/^state=failed$/m, '...and is said';
+}
+{
+  my $chown = slurp("$d/bin/chown");
+  put("$d/bin/chown", "#!/bin/sh\nprintf active > $d/active\n");
+  ($rc, $calls) = run('job-install', 'pool/apps2');
+  is $rc, 1, 'moving: turned on while the library is copied';
+  is slurp($conf), $was, '...it stays where it was';
+  unlike $calls, qr/systemctl (?:stop|start)|image rm/, '...and running';
+  put("$d/bin/chown", $chown); unlink "$d/active";
 }
 system('rm', '-rf', $there);
 put("$d/mountinfo", "1 2 0:3 / $home/containers/overlay rw - btrfs /dev/sda rw\n");
@@ -310,7 +330,7 @@ is slurp("$d/mnt/pool/apps2/jellyfin/config/library.db"), "the library\n", 'the 
 like $calls, qr{^umount \Q$home\E/containers/overlay$}m, 'what Podman left mounted is unmounted';
 is_deeply [glob("$home/*")], ["$home/config.20260101-000000"], '...and nothing stays behind, but for an older library set aside';
 rmdir "$home/config.20260101-000000";
-like $calls, qr/^systemctl stop easynas-jellyfin\.service\n.*^systemctl restart easynas-jellyfin\.service$/ms, 'stopped for it, then on again';
+like $calls, qr/^systemctl start easynas-jellyfin\.service\nsystemctl stop easynas-jellyfin\.service$/m, 'seen to start there, and off again';
 is status(), "volume=pool/apps2\nversion=12.4\nmedia=pool/films\nstate=idle\n", 'and it is kept there now';
 put("$d/mnt/pool/apps2/jellyfin/config/library.db", "more films\n");
 unlink "$d/active";
@@ -322,7 +342,7 @@ put("$d/mountinfo", '');
 is slurp("$home/config/library.db"), "more films\n", 'moved back: with the library as it is now';
 my @aside = glob "$home/config.*";
 is slurp("$aside[0]/library.db"), "the library\n", '...the older one is set aside';
-unlike $calls, qr/systemctl (?:enable|restart)/, 'one that was off stays off';
+unlike $calls, qr/systemctl enable/, '...and it stays off';
 
 # ---- a link where its directory goes
 symlink '/etc', "$d/mnt/pool/films/jellyfin";
