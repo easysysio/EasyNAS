@@ -211,4 +211,22 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($show) x 2;
 }
 
+# ---- how much fits in files, whatever the sizes of the disks
+{
+  my $gb = 1024 ** 3;
+  my $room = sub { my ($l, @d) = @_; EasyNAS::Controller::Filesystem::in_words(EasyNAS::Controller::Filesystem::room($l, map { $_ * $gb } @d)) };
+  for (['RAID5', [(10) x 4], '30 GB'], ['RAID5', [(10) x 4, 5], '35 GB'], ['RAID5', [10, 10, 5], '15 GB'], ['RAID6', [(10) x 4], '20 GB'],
+       ['RAID1', [10, 10], '10 GB'], ['RAID1', [10, 5], '5 GB'], ['RAID1', [10, 5, 5], '10 GB'], ['RAID10', [(10) x 4], '20 GB'],
+       ['RAID1C3', [10, 10, 10], '10 GB'], ['RAID1C4', [(8) x 4], '8 GB'], ['RAID0', [10, 5], '15 GB'], ['JBOD', [10, 5], '15 GB'], ['DUP', [10], '5 GB'],
+       ['JBOD', [2048], '2 TB'], ['RAID1', [10], '0 B'], ['', [10], '0 B'], ['RAID5', [], '0 B']) {
+    is $room->($_->[0], @{$_->[1]}), $_->[2], "$_->[0] of (@{$_->[1]}): $_->[2]";
+  }
+  local $easynas::Q{"btrfs-show $u"} = $show;
+  $t->get_ok('/filesystem')->text_like('.fs-room' => qr/\A\s*4 TB\s*\z/, 'the list: what fits in files')->text_is('.fs-room small' => '8 TB of disks', '...and the disks');
+  $settings->()->text_like('#fs-room' => qr/about 4 TB\./, 'the Status tab too')->element_exists('#fs-reserved')
+    ->text_is('#status-disks th:nth-child(3)' => 'Reserved')->text_is('#tab-disks th:nth-child(5)' => 'Reserved');
+  $easynas::Q{"btrfs-show $u"} = $show =~ s/\tdevid    2.*//sr . "\t*** Some devices missing\n";
+  $t->get_ok('/filesystem')->text_like('.fs-room' => qr/\A\s*8\.00TiB\s*\z/, 'a disk is missing: only the size btrfs gives')->element_exists_not('.fs-room small');
+}
+
 done_testing;

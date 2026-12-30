@@ -423,6 +423,7 @@ sub view($self) {
       my %all = fs_info();
       $self->stash( fs_name => $fs,
 		    info => $all{$fs} || [],
+		    room => room_for($all{$fs}),
 		    uuid => $uuid,
 		    check => fs_check($real_uuid),
 		    is_mounted => (mounted($fs) eq "Mounted" ? 1 : 0),
@@ -465,6 +466,7 @@ sub view($self) {
    }
    $self->stash(filesystems =>\%fs);
    $self->stash(fs_ops => \%fs_ops);
+   $self->stash(room => { map { $_ => room_for($fs{$_}) } keys %fs });
    $self->stash(notes => { map { $_ => fs_note($fs{$_}[0]) } keys %fs });
    $self->stash(checks => { map { $_ => fs_check($fs{$_}[0]) } keys %fs });
    $self->stash(result => $result);
@@ -1059,6 +1061,56 @@ sub changesettings($self) {
  return unless fs_do("changesettings: mount $dir ($how[2])",$TEXT{'fs_failed_mounting'},'fs',@how);
  $result="success";
  $msg=$TEXT{'fs_mounted'};
+}
+
+
+##### room for files #####
+# What fits on the disks at each level, as btrfs shares it out: at least and
+# at most so many disks at a time (0: all that have room), how many copies it
+# keeps, and how many disks' worth of parity.
+my %LAYOUT = (jbod => [1,1,1,0], dup => [1,1,2,0], raid0 => [1,0,1,0], raid1 => [2,2,2,0], raid1c3 => [3,3,3,0],
+              raid1c4 => [4,4,4,0], raid10 => [2,0,2,0], raid5 => [2,0,1,1], raid6 => [3,0,1,2]);
+
+# The bytes of files that disks of these sizes hold. A block at a time from
+# those with the most room left, as btrfs does, so disks of different sizes
+# come out right too.
+sub room {
+  my ($level,@left)=@_;
+  my $l=$LAYOUT{lc($level // '')} or return 0;
+  my ($min,$max,$copies,$parity)=@$l;
+  my ($big)=sort { $b <=> $a } @left;
+  my $block=int(($big // 0)/1024) or return 0;
+  my $room=0;
+  while (1) {
+    @left=sort { $b <=> $a } @left;
+    my $n=grep { $_ >= $block } @left;
+    $n=$max if ($max && $n > $max);
+    $n-- if (lc $level eq 'raid10' && $n % 2);
+    last if ($n < $min);
+    $_ -= $block foreach (@left[0..$n-1]);
+    $room += $block*($n-$parity)/$copies;
+  }
+  return $room;
+}
+
+# "10.00GiB" in bytes, and bytes as "10 GB".
+sub to_bytes { return ($_[0] // '') =~ /^([\d.]+)([KMGTPE]?)i?B?$/ ? $1*1024**index(' KMGTPE',$2 || ' ') : 0; }
+sub in_words {
+  my ($n)=@_;
+  my @u=qw(B KB MB GB TB PB EB);
+  while ($n >= 1024 && @u > 1) { $n /= 1024; shift @u }
+  return (sprintf('%.1f',$n) =~ s/\.0\z//r)." $u[0]";
+}
+
+# For one of fs_info's: [the room for files, the size of its disks], in words.
+# Nothing when it isn't known: not mounted, or a disk is missing.
+sub room_for {
+  my ($f)=@_;
+  return undef unless ($f && ($f->[8] // '') eq 'Mounted' && ($f->[0] // '') ne '');
+  my @disks=fs_devices(root_query('btrfs-show',$f->[0]));
+  return undef if (!@disks || grep { $_->{missing} } @disks);
+  my $room=room($f->[9],map { to_bytes($_->{size}) } @disks) or return undef;
+  return [in_words($room),in_words(to_bytes($f->[2]))];
 }
 
 

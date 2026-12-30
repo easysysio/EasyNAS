@@ -47,6 +47,12 @@ nothing uses: not the system's, nor one of a mounted filesystem.
 Existing pools can be mounted/unmounted, renamed, grown by adding devices, and monitored
 (usage, health, degraded-array warnings).
 
+From EasyNAS 2.4.3, the **Size** column shows about how much fits in files, with the size of
+all the disks together below it: four 10 GB disks in RAID 5 are 30 GB for files and 40 GB of
+disks. The disks can have different sizes. On the **Disks** tab, **Reserved** is the space
+set aside on each disk, in large blocks that fill up later, so a disk can be fully reserved
+while there is still room for files.
+
 ### RAID 5 and 6
 
 Btrfs's developers still consider its RAID 5 and 6 unstable. Their parity has a *write
