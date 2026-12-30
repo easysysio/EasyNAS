@@ -90,6 +90,8 @@ for my $bad ('', '/etc', 'pool/../x', 'pool/a b', '-n', "pool/apps\nx", "pool/ap
 }
 $RC = 3;
 $t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/must belong to root/, 'the wrong owner is explained');
+$RC = 6;
+$t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/Nothing was moved\. Turn Jellyfin off first/, 'one that is on is explained');
 $RC = 5;
 $t->post_ok('/jellyfin' => form => {action => 'install', fs => 'pool'})->text_like('.alert-danger', qr/Nothing was moved\. There is not enough free space/, 'too little space is explained');
 $RC = 0;
@@ -113,6 +115,11 @@ $t->get_ok('/jellyfin')->element_exists('a[data-post][href="?action=jellyfinoff"
   ->element_exists('#jellyfin-open[href="http://127.0.0.1:8096/"]', 'the way there, at the address EasyNAS was opened at')
   ->text_is('#jellyfin-on b', 'pool/apps', 'where it is')->element_exists_not('#jellyfin-retry')
   ->element_exists_not('#jellyfin-media input[value="pool/apps"]', 'its own volume is not one to play from');
+$t->text_like('#jellyfin-running', qr/Turn it off first/, 'on: it says to turn it off before a move')
+  ->element_exists('#jellyfin-move button[disabled]', '...and does not move');
+$easynas::ACTIVE = 0;
+$t->get_ok('/jellyfin')->element_exists_not('#jellyfin-running')->element_exists_not('#jellyfin-move button[disabled]', 'off: it can move');
+$easynas::ACTIVE = 1;
 is_deeply $t->tx->res->dom->find('#jellyfin-move option')->map('text')->to_array, ['tank'], 'where it can move';
 delete $easynas::FS{tank};
 $t->get_ok('/jellyfin')->element_exists_not('#jellyfin-move', 'nowhere else: no move');
