@@ -15,7 +15,9 @@
 #   download-helper.sh set <key>=<value>...
 #       Change those settings (volume as <filesystem>/<volume>; the limits in
 #       KiB/s, 0 for none; seed_ratio 0 to 10, 0 for no seeding). A running
-#       Download Station is restarted: what was downloading goes on.
+#       Download Station is restarted: what was downloading goes on. Another
+#       volume only while it is off (else exit code 6, and nothing is saved):
+#       the unfinished downloads then start again in the new one.
 #   download-helper.sh reset
 #       Stop it and forget its settings and its list (a factory reset, or the
 #       add-on removed). What was downloaded stays.
@@ -58,6 +60,11 @@ RPC_PORT=6800
 log() { echo "$(date '+%F %T') [download] $*" >> "$LOG" 2>/dev/null; }
 die() { log "$*"; echo "$*" >&2; exit 1; }
 usage() { echo "usage: download-helper.sh status|set|reset|prepare ..." >&2; exit 2; }
+
+# On, or being turned on or off.
+is_on() {
+    case "$(systemctl is-active "$SERVICE" 2>/dev/null)" in active|reloading|activating|deactivating) ;; *) return 1 ;; esac
+}
 
 good_vol() {
     case "$1" in *'
@@ -123,6 +130,31 @@ BindPaths=$MNT/$vol
 " 644 ""
 }
 
+# aria2's list has the directory of each unfinished download in it, and the path
+# of each .torrent file it was given (it keeps a copy where it downloads to,
+# named by its hash). The unit sees only one volume, so with another one they
+# would all fail: point them to the volume $1. As the account, whose list it is,
+# with the groups of both volumes.
+redirect() {
+    list="$HOME_DIR/aria2.session"
+    [ -s "$list" ] && [ ! -L "$list" ] || return 0
+    to="$MNT/$1"
+    grep '^ dir=' "$list" | grep -qvxF " dir=$to" || return 0
+    group=$(stat -c %g "$to") || return 1
+    was=$(get volume)
+    groups=$group
+    if [ -n "$was" ] && [ -d "$MNT/$was" ]; then groups="$groups,$(stat -c %g "$MNT/$was")"; fi
+    setpriv --reuid="$ACCOUNT" --regid="$group" --groups="$groups" --no-new-privs -- sh -c '
+        umask 002
+        torrent="\\([0-9a-f]\\{40\\}\\.torrent\\)"
+        sed -n "s|^\\($3/.*/[0-9a-f]\\{40\\}\\.torrent\\)\$|\\1|p" "$1" | while IFS= read -r f; do
+            [ -e "$2/${f##*/}" ] || cp -- "$f" "$2/" || echo "no $f to take along" >&2
+        done
+        sed "s|^ dir=.*| dir=$2|; s|^$3/.*/$torrent\$|$2/\\1|" "$1" > "$1.new" && mv -f "$1.new" "$1"
+    ' sh "$list" "$to" "$MNT" 2>> "$LOG" || return 1
+    log "the unfinished downloads start again in $1"
+}
+
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -147,6 +179,15 @@ set)
         new="$new $k"
         eval "set_$k=\$v"
     done
+    case " $new " in *" volume "*)
+        if ! is_on; then
+            redirect "$set_volume" || die "the unfinished downloads could not be moved to $set_volume"
+        elif [ "$set_volume" != "$(get volume)" ]; then
+            log "Download Station is on: its volume was not changed"
+            echo "turn Download Station off first" >&2
+            exit 6
+        fi ;;
+    esac
     text="# EasyNAS Download Station: written by download-helper.sh
 "
     for k in $KEYS; do

@@ -34,6 +34,8 @@ symlink "$d/mnt/pool/dl", "$d/mnt/pool/link";
 
 # Every fake logs "<tool> <args>" to calls.
 put("$d/bin/$_", "#!/bin/sh\necho \"$_ \$*\" >> $d/calls\n[ -e $d/fail-$_ ] && exit 1\nexit 0\n") for qw(systemctl chown);
+put("$d/bin/systemctl", "#!/bin/sh\n[ \"\$1\" = is-active ] && { cat $d/on 2>/dev/null || echo inactive; exit; }\necho \"systemctl \$*\" >> $d/calls\n[ -e $d/fail-systemctl ] && exit 1\nexit 0\n");
+put("$d/bin/setpriv", "#!/bin/sh\necho \"setpriv \$1 \$2 \$3\" >> $d/calls\n[ -e $d/fail-setpriv ] && exit 1\nwhile [ \"\$1\" != -- ]; do shift; done\nshift\nexec \"\$@\"\n");
 chmod 0755, glob("$d/bin/*");
 
 $ENV{EASYNAS_TEST_PATH}       = "$d/bin:$ENV{PATH}";
@@ -86,6 +88,47 @@ is slurp($conf), "# EasyNAS Download Station: written by download-helper.sh\nvol
   '...the volume kept';
 ($rc, $out) = run('status');
 is $out, "volume=pool/dl\nmax_active=5\ndown_limit=0\nup_limit=250\nseed_ratio=2.5\nbt_port=51413\nwritable=yes\n", 'status: as saved';
+
+# ---- another volume: only while it is off, and the unfinished downloads follow
+{
+  my $was = slurp($conf);
+  my $hash = 'ab' x 20;
+  my $list = "https://example.org/a.iso\thttps://mirror.example.org/a.iso\n gid=1\n dir=$d/mnt/pool/dl\n out=dir=x\n"
+           . "$d/mnt/pool/dl/$hash.torrent\n gid=2\n pause=true\n dir=$d/mnt/pool/dl\n"
+           . "magnet:?xt=urn:btih:$hash\n gid=3\n dir=$d/mnt/pool/dl\n";
+  my $session = "$d/state/aria2.session";
+  put($session, $list);
+  put("$d/mnt/pool/dl/$hash.torrent", 'd8:announce');
+  for my $on (qw(active activating deactivating)) {
+    put("$d/on", "$on\n");
+    ($rc, $out) = run('set', 'volume=pool/films', 'max_active=7');
+    is $rc, 6, "another volume while it is $on: 6";
+    is slurp($conf), $was, '...nothing is saved';
+    is calls(), '', '...nothing run';
+  }
+  ($rc) = run('set', 'volume=pool/dl', 'max_active=5');
+  is $rc, 0, 'on: the same volume is no change';
+  is slurp($session), $list, '...and its list is left alone';
+  unlink "$d/on";
+  ($rc) = run('set', 'volume=pool/dl');
+  is slurp($session), $list, 'off, the same volume: the list is as it was';
+  put("$d/fail-setpriv", '');
+  ($rc) = run('set', 'volume=pool/films');
+  unlink "$d/fail-setpriv";
+  is $rc, 1, 'the list cannot be changed: refused';
+  is slurp($conf), $was, '...and nothing is saved';
+  ($rc, $out) = run('set', 'volume=pool/films');
+  is $rc, 0, 'off: another volume' or diag $out;
+  is slurp($session), $list =~ s{\Q$d\E/mnt/pool/dl}{$d/mnt/pool/films}gr, '...the unfinished downloads go there';
+  is slurp("$d/mnt/pool/films/$hash.torrent"), 'd8:announce', '...with the .torrent file';
+  ok -e "$d/mnt/pool/dl/$hash.torrent", '...what is in the old one stays';
+  like calls(), qr/^setpriv --reuid=easynas-download --regid=$gid --groups=$gid,$gid$/m, '...done as the account, not as root';
+  unlink $session; symlink $conf, $session;
+  ($rc) = run('set', 'volume=pool/dl');
+  unlike calls(), qr/setpriv/, 'a list that is a link: not touched';
+  unlink $session;
+  is slurp($conf), $was, 'back as it was';
+}
 
 my $before = slurp($conf);
 for my $bad (['volume=pool/closed', qr/writable by its group/], ['volume=pool/link', qr/writable by its group/], ['volume=open/vol', qr/writable by its group/],

@@ -206,6 +206,9 @@ sub set_settings ($self) {
       && $p{seed_ratio} =~ /\A(?:\d(?:\.\d)?|10(?:\.0)?)\z/
       && $p{bt_port} =~ /\A\d{4,5}\z/ && $p{bt_port} >= 1024 && $p{bt_port} <= 65535 && $p{bt_port} != 6800;
  my ($rc, $out) = $helper->('set', map { "$_=$p{$_}" } qw(volume max_active down_limit up_limit seed_ratio bt_port));
+ if ($rc == 6) {
+  return fail($TEXT{'download_on'} || 'Nothing was saved. Turn Download Station off first, with the switch at the top, to change its folder.');
+ }
  if ($rc) {
   $out =~ s/\s+\z//;
   write_log($addon->{name}, "ERROR", "settings not saved: $out");

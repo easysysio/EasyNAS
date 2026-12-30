@@ -103,6 +103,20 @@ for my $bad ([volume => '../etc'], [volume => ''], [max_active => 0], [max_activ
   $t->post_ok('/download' => form => \%f)->status_is(200)->element_exists('.alert-danger', "refused: @$bad");
 }
 is_deeply helps(), [], '...none of them reach the helper';
+$HELP_RC = 6;
+$t->post_ok('/download' => form => { action => 'setsettings', volume => 'pool/films', max_active => 3, down_limit => 0, up_limit => 0, seed_ratio => 0, bt_port => 6881 })
+  ->content_like(qr/Nothing was saved\. Turn Download Station off first/, 'another folder while it is on: says why');
+$HELP_RC = 0;
+$t->get_ok('/download')->element_exists('select[name=volume]', 'off: the folder can be changed')->element_exists('#dl-volume-off')->element_exists_not('#dl-volume-on');
+{
+  local $easynas::ACTIVE = 1;
+  local %ANSWER = map { $_ => [] } qw(tellActive tellWaiting tellStopped);
+  $t->get_ok('/download')->element_exists('#dl-volume[disabled]:not([name])', 'on: it cannot')
+    ->element_exists('input[type=hidden][name=volume][value="pool/dl"]', '...and the other settings are saved with the one it has')
+    ->text_like('#dl-volume-on', qr/turn Download Station off first/, '...it says why');
+  $methods->();
+}
+@HELP = ();
 $HELP_RC = 1;
 $t->post_ok('/download' => form => { action => 'setsettings', volume => 'pool/x', max_active => 3, down_limit => 0, up_limit => 0, seed_ratio => 0, bt_port => 6881 })
   ->content_like(qr/were not saved: the volume pool\/x must be writable/, 'the helper refused: says why')
