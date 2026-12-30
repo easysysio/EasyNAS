@@ -418,12 +418,25 @@ sub mailtest($self) {
  return;
 }
 
-# Can the web interface have this port? (Only "in use" says no.)
-sub port_free {
+# The ports of EasyNAS's own add-ons: kept for one that is installed, also
+# while it is turned off.
+my %ADDON_PORT = (2049 => ['nfs','NFS'], 3260 => ['iscsi','iSCSI'], 3306 => ['mariadb','MariaDB'],
+                  6800 => ['download','Download Station'], 6881 => ['download','Download Station'],
+                  8096 => ['jellyfin','Jellyfin'], 8200 => ['dlna','DLNA'], 8443 => ['phpmyadmin','phpMyAdmin']);
+
+# Why the web interface can't have this port; '' when it can. Tried by opening
+# it, on IPv4 and IPv6: only "in use" says no.
+sub port_taken {
  my ($port)=@_;
- require IO::Socket::INET;
- return 1 if IO::Socket::INET->new(Listen => 1, LocalPort => $port, Proto => 'tcp', ReuseAddr => 1);
- return $!{EADDRINUSE} ? 0 : 1;
+ my ($name,$label)=@{$ADDON_PORT{$port} // []};
+ my %installed=get_addons();
+ return sprintf($TEXT{'settings_port_of_addon'},$port,$label) if $name && $installed{$name};
+ require IO::Socket::IP;
+ for my $any ('0.0.0.0','::') {
+  next if IO::Socket::IP->new(Listen => 1, LocalHost => $any, LocalPort => $port, ReuseAddr => 1, ($any eq '::' ? (V6Only => 1) : ()));
+  return sprintf($TEXT{'settings_port_in_use'},$port) if $!{EADDRINUSE};
+ }
+ return '';
 }
 
 ######## changesettings #######
@@ -437,9 +450,9 @@ sub changesettings($self) {
   return;
  }
  my ($now)=(`/usr/bin/grep '^EASYNAS_PORT=' $CONF_DIR/easynas.conf 2>/dev/null` // '') =~ /(\d+)/;
- if ($port != ($now // 1443) && !port_free($port)) {
+ if ($port != ($now // 1443) && (my $why=port_taken($port))) {
   $result="fail";
-  $msg=sprintf($TEXT{'settings_port_in_use'},$port);
+  $msg=$why;
   return;
  }
  unless (defined $hostname && length($hostname) <= 253
@@ -466,8 +479,10 @@ sub changesettings($self) {
   $msg=$TEXT{'settings_failed'} || "The settings could not be saved.";
   return;
  }
- root_do('system','web-port');
+ # Once the answer is out, or the restart takes it along.
+ $self->tx->on(finish => sub { root_do('system','web-port') });
  $result="success";
+ $self->stash(port_saved => 1);
  $msg=$TEXT{'settings_saved'};
  return;
 }

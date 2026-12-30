@@ -1,5 +1,8 @@
 % layout 'default';
 
+%if (stash('port_saved')) {
+<span id="port-saved" hidden></span>
+%}
 %if ($result eq "fail"){
 <div class="alert alert-danger alert-dismissible">
  <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
@@ -32,7 +35,12 @@
      <div class="tab-content">
      <div class="tab-pane fade in active" id="tabs-1">
       <BR><BR>
-      <form role="form" method="post" action="/settings">
+      <div id="port-moving" class="alert alert-info" role="status" hidden>
+       <p id="port-moving-text"><%= $TEXT->{'settings_port_moving'} %></p>
+       <p id="port-kept" hidden><%= $TEXT->{'settings_port_kept'} %></p>
+       <p><a id="port-link" href="/settings"></a></p>
+      </div>
+      <form role="form" method="post" action="/settings" id="general-form" data-port="<%= $port %>">
        <input type=hidden name="action" value="changesettings">
        <div class="form-group">
         <label><%= ($TEXT->{'settings_hostname'}) %></label>
@@ -287,3 +295,57 @@
 % }
 </div></div></div></div>
 
+<script>
+ // On a new port the web interface is gone from this one, so the page goes there
+ // itself, once it answers. Opened through another port (a reverse proxy), it stays.
+ (function () {
+  const form = document.getElementById('general-form');
+  const $ = (id) => document.getElementById(id);
+  const GIVE_UP = 20000;   // ms
+  const answers = (url, options) => {
+   const stop = new AbortController();
+   const timer = setTimeout(() => stop.abort(), 4000);
+   return fetch(url, Object.assign({cache: 'no-store', signal: stop.signal}, options)).then(() => true, () => false)
+    .then((yes) => { clearTimeout(timer); return yes; });
+  };
+  form.addEventListener('submit', (event) => {
+   const port = form.elements.port.value.trim();
+   const here = location.port || (location.protocol === 'https:' ? '443' : '80');
+   if (here !== form.dataset.port || port === here || !/^\d{4,5}$/.test(port)) return;
+   event.preventDefault();
+   const base = location.protocol + '//' + location.hostname + ':' + port;
+   const target = base + '/settings';
+   const body = new URLSearchParams(new FormData(form));
+   $('port-link').href = target;
+   $('port-link').textContent = target;
+   document.querySelectorAll('.alert').forEach((old) => { old.hidden = true; });
+   $('port-moving').hidden = false;
+   form.hidden = true;
+   const follow = () => {
+    const began = Date.now();
+    const ask = () => answers(base + '/', {mode: 'no-cors', credentials: 'omit'}).then((there) => {
+     if (there) return location.assign(target);
+     if (Date.now() - began < GIVE_UP) return setTimeout(ask, 1000);
+     // Not there: it stayed here (the port could not be opened), or the browser
+     // wants to ask about the certificate first, which it does on the page itself.
+     return answers('/signin').then((stayed) => {
+      if (!stayed) return location.assign(target);
+      $('port-moving-text').hidden = true;
+      $('port-kept').hidden = false;
+      $('port-link').href = '/settings';
+      $('port-link').textContent = location.origin + '/settings';
+     });
+    });
+    setTimeout(ask, 1000);
+   };
+   // A refused change comes back as the page that says why.
+   // (form.action would be the field of that name.)
+   fetch(form.getAttribute('action'), {method: 'POST', body: body}).then((r) => r.text()).then((html) => {
+    if (new DOMParser().parseFromString(html, 'text/html').getElementById('port-saved')) return follow();
+    document.open();
+    document.write(html);
+    document.close();
+   }).catch(follow);
+  });
+ })();
+</script>
