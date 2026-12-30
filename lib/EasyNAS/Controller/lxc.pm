@@ -177,12 +177,15 @@ sub storage_vol {
 
 # (The path spelled out, as in every sudo of a helper: t/sudo-calls.t looks for it.)
 # $UNSAFE: the last one was refused over who the containers' volume belongs to;
-# $AWAY: because the file system they are on now is not mounted.
-my ($UNSAFE, $AWAY) = (0, 0);
+# $AWAY: because the file system they are on now is not mounted; $FULL: they
+# don't fit; $RUNS: one is not stopped.
+my ($UNSAFE, $AWAY, $FULL, $RUNS) = (0, 0, 0, 0);
 sub helper (@args) {
   my $rc = system("/usr/bin/sudo", "/easynas/startup/lxc-helper.sh", @args);
   $UNSAFE = ($rc >> 8) == 3 ? 1 : 0;
   $AWAY   = ($rc >> 8) == 4 ? 1 : 0;
+  $FULL   = ($rc >> 8) == 5 ? 1 : 0;
+  $RUNS   = ($rc >> 8) == 6 ? 1 : 0;
   return $rc == 0 ? 1 : 0;
 }
 
@@ -206,6 +209,8 @@ sub view ($self) {
   # Why the helper refused: the volume's owner, or the reason given.
   my $why = sub ($key, $default) {
     return sprintf($T->('lxc_storage_away', "Nothing was moved. The containers are kept on %s, and its file system is not mounted, so they can't be copied. Mount it on the File System page first."), storage_vol()) if $AWAY;
+    return $T->('lxc_storage_full', "Nothing was moved. There is not enough free space in that folder for the containers.") if $FULL;
+    return $T->('lxc_storage_running', "Nothing was moved. Stop every container first.") if $RUNS;
     return $T->($key, $default) unless $UNSAFE;
     return $T->('lxc_volume_unsafe', "Only administrators may write in the containers' folder. On the Shared folders page, open it and choose Only administrators. It is not shared then, so a folder just for containers is best.");
   };
@@ -281,7 +286,7 @@ sub view ($self) {
       $result = "fail"; $msg = $T->('lxc_bad_vol', 'Pick a folder.');
     } elsif (helper("storage", $target)) {
       write_log("lxc","INFO","Container storage set to $target");
-      $result = "success"; $msg = $T->('lxc_storage_saved', 'Container storage changed.');
+      $result = "success"; $msg = sprintf($T->('lxc_storage_saved', 'The containers are in %s.'), $self->param('vol'));
     } else {
       $result = "fail";
       $msg = $why->('lxc_storage_failed', 'Container storage was not changed. Stop every container first; see /var/log/easynas/lxc.log.');
@@ -320,7 +325,8 @@ sub view ($self) {
   if ($action eq "storagemenu") {
     my %vol = vol_info();
     my %systems = systems_list();
-    $self->render(template => 'easynas/lxc_storage', volumes => \%vol, storage_vol => storage_vol(), empty => %systems ? 0 : 1);
+    $self->render(template => 'easynas/lxc_storage', volumes => \%vol, storage_vol => storage_vol(), empty => %systems ? 0 : 1,
+                  running => [sort map { $_->[0] } grep { $_->[1] ne 'STOPPED' && $_->[1] ne 'FAILED' } values %systems]);
     return;
   }
   my %systems = systems_list();

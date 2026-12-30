@@ -37,7 +37,10 @@
 #       Keep containers on an EasyNAS volume, the way mariadb-storage.sh keeps
 #       the database there: <volume>/lxc is bind-mounted onto /var/lib/lxc
 #       (fstab, after the volume) so they survive a firmware update, which
-#       wipes the system disk. Existing containers are copied, never moved.
+#       wipes the system disk. Existing containers are moved there: all of
+#       them must be stopped (else exit code 6) and fit (else 5). They are
+#       copied, and the old ones deleted only when the new place is in use; a
+#       move that fails at any step leaves them where they were.
 #       When the volume's disks are missing the NAS starts without it
 #       ("nofail", see fstab-nofail.pl) and lxc.service, which requires the
 #       bind, doesn't.
@@ -79,6 +82,23 @@ good_name() { echo "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; }
 need_name() { good_name "${1:-}" || die "bad container name"; }
 exists()    { [ -f "$LXCPATH/$1/config" ]; }
 running()   { [ "$(lxc-info -n "$1" -s -H 2>/dev/null)" = "RUNNING" ]; }
+# None that runs, or is paused, starting or stopping.
+all_stopped() {
+    for c in $(lxc-ls -1 2>/dev/null); do
+        [ "$(lxc-info -n "$c" -s -H 2>/dev/null)" = "STOPPED" ] || { log "$c is not stopped"; return 1; }
+    done
+}
+# How many bytes fit in a folder: what is free on its filesystem ("limit": not
+# asked, the copies share the space), and no more than its size limit leaves.
+room() {
+    free=$(df -B1 --output=avail "$1" 2>/dev/null | tail -n 1 | tr -dc 0-9)
+    [ "${2:-}" != limit ] || free=9223372036854775807
+    left=$(btrfs qgroup show -reF --raw "$1" 2>/dev/null | awk '$1 ~ /^0\// && $4 ~ /^[0-9]+$/ { print ($4 > $2) ? $4 - $2 : 0; exit }')
+    [ -z "$left" ] || [ "$left" -ge "${free:-0}" ] || free=$left
+    echo "${free:-0}"
+}
+# What a directory takes, and a bit more for what the filesystem adds.
+need() { du -s -B1 "$1" 2>/dev/null | awk '{ printf "%.0f\n", $1 * 1.05 }'; }
 
 # A real directory (never a link) that belongs to whoever runs this (root) and
 # that no one else can write in.
@@ -257,9 +277,7 @@ storage)
     echo "$rest" | grep -Eq '^[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$' || die "bad storage target"
     [ -d "$target" ] || die "no volume $rest"
     safe_dir "$MNT/${rest%%/*}" && safe_dir "$target" || storage_die
-    for c in $(lxc-ls -1 2>/dev/null); do
-        running "$c" && die "stop the running containers first ($c is running)"
-    done
+    all_stopped || { echo "stop all containers first" >&2; exit 6; }
     grep -qs creating "$STATE"/* && die "a container is still being created"
 
     cur_src=$(source_now)
@@ -269,9 +287,29 @@ storage)
         exit 4
     fi
 
+    # What there is to move. Those on the volume from an earlier time are older
+    # than the ones in use now, and are kept beside them, as lxc.<date>; without
+    # any in use (a NAS that was installed again) they are the ones to go on with.
+    dir="$target/lxc"
+    livedir="$LXCPATH"
+    [ -n "$cur_src" ] && [ -d "$cur_src" ] && livedir="$cur_src"
+    move=0
+    if [ "$livedir" != "$dir" ] && [ -n "$(ls -A "$livedir" 2>/dev/null)" ] \
+       && { [ "$livedir" = "$cur_src" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; }; then
+        move=1
+        # (On one filesystem the copies share their space with the old ones.)
+        same=""
+        [ "$livedir" = "$cur_src" ] && [ "$(fs_of "$cur_src")" = "$MNT/${rest%%/*}" ] && same=limit
+        needed=$(need "$livedir"); free=$(room "$target" $same)
+        if [ "${needed:-0}" -gt "$free" ]; then
+            log "the containers need $needed bytes, and $rest has room for $free: not moved"
+            echo "not enough space" >&2
+            exit 5
+        fi
+    fi
+
     # Everything that can refuse comes before anything changes: a refused or
     # failed move must leave the bind line (and the mount) as they were.
-    dir="$target/lxc"
     if [ -e "$dir" ] || [ -L "$dir" ]; then
         safe_dir "$dir" || die "$dir is not a plain directory of root's"
     else
@@ -285,34 +323,37 @@ storage)
     mkdir -p "$LXCPATH" || die "cannot make $LXCPATH"
 
     # Copied before the bind line or the mount change, and named when it is
-    # complete: a copy that fails, or is cut short, leaves the containers where
-    # they were. Those on the volume from an earlier time are older than the
-    # ones in use now, and are kept beside them, as lxc.<date>; without any in
-    # use (a NAS that was installed again) they are the ones to go on with.
-    livedir="$LXCPATH"
-    [ -n "$cur_src" ] && [ -d "$cur_src" ] && livedir="$cur_src"
-    if [ "$livedir" != "$dir" ] && [ -n "$(ls -A "$livedir" 2>/dev/null)" ] \
-       && { [ "$livedir" = "$cur_src" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; }; then
+    # complete and on the disk.
+    new="$target/lxc.new"
+    aside=""
+    # The volume as it was before this move.
+    undo() {
+        [ "$move" = 1 ] || return 0
+        rm -rf "$new" "$dir"
+        if [ -n "$aside" ]; then mv "$aside" "$dir"; else mkdir -m 755 "$dir"; fi
+    }
+    if [ "$move" = 1 ]; then
         log "copying containers from $livedir to $dir"
-        new="$target/lxc.new"
         rm -rf "$new"
-        if ! { mkdir -m 755 "$new" && cp -a "$livedir/." "$new/"; }; then
+        if ! { mkdir -m 755 "$new" && cp -a "$livedir/." "$new/" && sync -f "$new"; }; then
             rm -rf "$new"
             die "copy to $dir failed; the containers stay on $livedir"
         fi
+        # (One started meanwhile has written to the old place.)
+        all_stopped || { rm -rf "$new"; echo "stop all containers first" >&2; exit 6; }
         if ! rmdir "$dir" 2>/dev/null; then
             aside="$dir.$(date +%Y%m%d-%H%M%S)"
             mv "$dir" "$aside" || { rm -rf "$new"; die "cannot set the older containers in $dir aside"; }
             log "older containers on $rest are now $aside"
         fi
-        mv "$new" "$dir" || die "cannot name $dir"
+        mv "$new" "$dir" || { undo; die "cannot name $dir"; }
         chmod 755 "$dir"
     fi
 
     # The bind line there is now, kept whole so a failed move can put it back.
     old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
     if mountpoint -q "$LXCPATH"; then
-        umount "$LXCPATH" || die "cannot unmount $LXCPATH (in use?)"
+        umount "$LXCPATH" || { undo; die "cannot unmount $LXCPATH (in use?)"; }
     fi
     sed -i "\%$MARKER%d" "$FSTAB"
     rm -f "$DROPIN"
@@ -332,7 +373,18 @@ storage)
         fi
         systemctl daemon-reload
         [ -z "$old_line" ] || mount "$LXCPATH" >> "$LOG" 2>&1
+        undo
         die "bind mount of $dir on $LXCPATH failed: $err"
+    fi
+    # The new place is in use: the old one is not needed any more.
+    if [ "$move" = 1 ] && [ "$livedir" = "$cur_src" ]; then
+        if grep -qsF " $cur_src/" /proc/self/mountinfo; then
+            log "something is mounted in $cur_src: the old containers there stay"
+        elif rm -rf "$cur_src"; then
+            log "the containers were moved from $cur_src"
+        else
+            log "the old containers in $cur_src could not be deleted"
+        fi
     fi
     log "storage: $dir"
     ;;

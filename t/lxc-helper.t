@@ -44,7 +44,12 @@ echo "lxc-start \$*" >> $d/calls
 [ -e $d/fail-start ] && exit 1
 exit 0
 SH
-put("$d/bin/lxc-info", "#!/bin/sh\n[ -e $d/running ] && echo RUNNING || echo STOPPED\n");
+put("$d/bin/lxc-info", "#!/bin/sh\n[ -s $d/running ] && { cat $d/running; exit; }\n[ -e $d/running ] && echo RUNNING || echo STOPPED\n");
+# What the data takes and what is free (bytes), and the size limit of a folder.
+put("$d/bin/du", "#!/bin/sh\ncat $d/du 2>/dev/null || echo \"1000 x\"\n");
+put("$d/bin/df", "#!/bin/sh\necho Avail; cat $d/df 2>/dev/null || echo 5000\n");
+put("$d/bin/sync", "#!/bin/sh\n[ ! -e $d/fail-sync ]\n");
+put("$d/bin/btrfs", "#!/bin/sh\n[ \"\$1 \$2\" = 'qgroup show' ] && cat $d/qgroup 2>/dev/null\n");
 put("$d/bin/cp", "#!/bin/sh\necho \"cp \$*\" >> $d/calls\nexit 0\n");
 chmod 0755, glob("$d/bin/*");
 # The script is written for GNU sed (the appliance's); on a Mac use gsed.
@@ -172,8 +177,24 @@ put("$d/running", '');
 mkdir "$d/mnt/pool/data2"; chmod 0755, "$d/mnt/pool/data2";
 rmdir "$d/mnt/pool/data/lxc";
 ($rc, $calls) = run('storage', "$d/mnt/pool/data2");
-is $rc, 1, 'storage: refused while a container runs';
+is $rc, 6, 'storage: refused while a container runs';
+for my $state (qw(FROZEN STARTING STOPPING)) {
+  put("$d/running", "$state\n");
+  ($rc, $calls) = run('storage', "$d/mnt/pool/data2");
+  is $rc, 6, "...or is $state";
+}
+unlike $calls, qr/^(?:cp|umount|mount) /m, '...nothing copied';
 unlink "$d/running";
+put("$d/df", "1049\n"); put("$d/du", "1000 x\n");
+($rc, $calls) = run('storage', "$d/mnt/pool/data2");
+is $rc, 5, 'storage: refused when they do not fit, with a bit to spare';
+unlike $calls, qr/^(?:cp|umount|mount|systemctl) /m, '...nothing copied';
+ok !-e "$d/mnt/pool/data2/lxc", '...nor made';
+like slurp("$d/lxc.log"), qr/need 1050 bytes, and pool\/data2 has room for 1049/, '...the log has the numbers';
+unlink "$d/df", "$d/du";
+put("$d/qgroup", "qgroupid rfer excl max_rfer max_excl\n-------- ---- ---- -------- --------\n0/300 4000 4000 5000 none\n");
+is((run('storage', "$d/mnt/pool/data2"))[0], 5, '...nor when the size limit of the folder leaves too little');
+put("$d/qgroup", "0/300 4000 4000 none none\n");
 ($rc, $calls) = run('storage', "$d/mnt/pool/data2");
 is $rc, 0, 'storage: to a volume';
 like $calls, qr{cp -a \Q$d\E/lxc/\. \Q$d\E/mnt/pool/data2/lxc\.new/}, 'containers copied over';
@@ -201,13 +222,27 @@ like slurp("$d/fstab"), qr{^/dev/sda1 /mnt/pool}m, 'other lines kept';
   is slurp("$a/lxc/web/config"), "old\n", '...and the older copy is there';
   ok !-e "$a/lxc.new", '...no half of one';
   unlink "$d/fail-cp";
+  for my $w (['sync', 'they are not safely on the disk'], ['umount', 'they are in use'], ['mount', 'the new place can\'t be shown']) {
+    put("$d/fail-$w->[0]", '');
+    ($rc) = run('storage', $a);
+    unlink "$d/fail-$w->[0]";
+    is $rc, 1, "storage: $w->[1]";
+    is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
+    is slurp("$b/lxc/web/config"), "new\n", '...the containers are where they were';
+    is slurp("$a/lxc/web/config"), "old\n", '...the older copy is where it was';
+    is_deeply [glob("$a/lxc.*")], [], '...and nothing is left beside it';
+  }
+  put("$d/df", "10\n");      # (one filesystem: the copies share their space)
   ($rc) = run('storage', $a);
+  unlink "$d/df";
   is $rc, 0, 'storage: back to the first volume';
   is slurp("$a/lxc/web/config"), "new\n", '...the containers as they are now';
   my @aside = glob("$a/lxc.2*");
   is scalar(@aside), 1, '...the older ones beside them';
   is slurp("$aside[0]/web/config"), "old\n", '...as they were';
-  is slurp("$b/lxc/web/config"), "new\n", '...and nothing taken from the other volume';
+  ok !-e "$b/lxc", '...and moved: the old place is empty';
+  ok -d $b, '...the volume itself stays';
+  mkdir $_ for "$b/lxc", "$b/lxc/web"; chmod 0755, "$b/lxc"; put("$b/lxc/web/config", "new\n");
   # a NAS that was installed again: none in use, those on the volume are the ones
   put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n");
   ($rc, $calls) = run('storage', $b);
