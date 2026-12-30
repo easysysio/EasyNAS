@@ -130,6 +130,10 @@ for my $bad ({ volume => 'ROOT/x' }, { volume => 'pool/../x' }, { account => 'dr
   $t->post_ok('/cloudbackup', form => { action => 'addjob', account => 'drive1', volume => 'pool/docs', schedule => 'daily', day => 0, hour => 2, keep => 30, %$bad })->element_exists('.alert-danger');
 }
 is_deeply asked(), [], '...none of them reach the helper';
+$ANSWER{'job-add'} = [0, "job=job1\nfound=1\n", ''];
+$t->post_ok('/cloudbackup', form => { action => 'addjob', account => 'drive1', volume => 'pool/docs', schedule => 'daily', day => 0, hour => 2, keep => 30 })
+  ->text_like('.alert-success' => qr/already has an earlier backup of this folder.*only when you ask: restore/, 'the account has one from before: what to do first');
+@ASKED = ();
 $ANSWER{'job-add'} = [5, '', "pool/docs already goes to drive1\n"];
 $t->post_ok('/cloudbackup', form => { action => 'addjob', account => 'drive1', volume => 'pool/docs', schedule => 'daily', day => 0, hour => 2, keep => 30 })
   ->text_like('.alert-danger' => qr/backed up to this account already/);

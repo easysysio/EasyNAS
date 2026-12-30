@@ -78,6 +78,7 @@ is slurp("$d/etc/dropin/easynas.conf"), "# Written by download-helper.sh: the on
   '...the unit sees only that volume, and has its group';
 is calls(), "systemctl daemon-reload\nsystemctl try-restart easynas-download.service\n", '...and a running one starts again';
 like slurp("$d/log"), qr/settings: volume/, '...in its log';
+unlike slurp($script), qr/^continue=true/m, 'a new download never goes on with a file that is there';
 
 ($rc, $out) = run('set', 'max_active=5', 'down_limit=0', 'up_limit=250', 'seed_ratio=2.5', 'bt_port=51413');
 is $rc, 0, 'set the rest';

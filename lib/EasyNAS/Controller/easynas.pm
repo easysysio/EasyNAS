@@ -862,29 +862,27 @@ sub mount_table
     return @m;
 }
 
-# A sed '/start/,/end/' range over $text: the lines from one matching $start
-# through the next one matching $end (to the end when none does), every time.
-# drop_block is the text without them, get_block the first such range.
-sub drop_block
+# The blocks of $text: the lines from one matching $start through the next one
+# matching $end. A block whose end is gone (edited by hand) stops before the
+# next one's "#### name ####", or before a second [section], and not at the end
+# of the file: what follows is someone else's.
+# drop_block is the text without them, get_block the first of them.
+sub drop_block { return (blocks(@_))[0] }
+sub get_block  { return (blocks(@_))[1] // '' }
+sub blocks
 {
     my ($text, $start, $end) = @_;
-    my ($out, $in) = ('', 0);
+    my ($rest, @blocks, $in, $section) = ('');
     for my $l (split /^/, $text // '') {
-        if ($in) { $in = 0 if $l =~ $end; next }
-        if ($l =~ $start) { $in = 1; next }
-        $out .= $l;
+        my $sec = $l =~ /^\s*\[[^\]]+\]/;
+        $in = 0 if $in && ($l =~ /^#### .+ ####\s*$/ || ($sec && $section));
+        if (!$in && $l =~ $start) { ($in, $section) = (1, 0); push @blocks, $l; next }
+        if (!$in) { $rest .= $l; next }
+        $section ||= $sec;
+        $blocks[-1] .= $l;
+        $in = 0 if $l =~ $end;
     }
-    return $out;
-}
-sub get_block
-{
-    my ($text, $start, $end) = @_;
-    my ($out, $in) = ('', 0);
-    for my $l (split /^/, $text // '') {
-        if ($in) { $out .= $l; last if $l =~ $end; next }
-        if ($l =~ $start) { $in = 1; $out .= $l }
-    }
-    return $out;
+    return ($rest, @blocks);
 }
 
 ########### get_compress_status ##########

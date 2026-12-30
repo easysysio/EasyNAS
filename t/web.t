@@ -383,6 +383,17 @@ my $L = 'EasyNAS::Controller::Login';
   is $locked->('10.0.0.1', $now), 900, 'capped at 15 minutes';
   is $locked->('10.0.0.2', $now), 0, 'other addresses unaffected';
 
+  # Someone with an account here guesses the administrator's password, and
+  # signs in to their own between the tries.
+  for my $n (0 .. 3) { $fail->('10.0.0.5', 'admin', $T + $n); $clear->('10.0.0.5', 'eve') }
+  is $locked->('10.0.0.5', $T + 4), 0, 'four for admin, and signing in as eve between: still free';
+  $fail->('10.0.0.5', 'admin', $T + 5);
+  is $locked->('10.0.0.5', $T + 5), 60, '...the fifth locks: eve\'s sign-ins did not clear them';
+  $fail->('10.0.0.6', 'bob', $T + $_) for 0 .. 3;
+  $clear->('10.0.0.6', 'bob');
+  $fail->('10.0.0.6', 'bob', $T + 5);
+  is $locked->('10.0.0.6', $T + 5), 0, 'one\'s own wrong tries are forgotten after signing in';
+
   # Quiet for the window, counted from the END of the lockout: at the cap the
   # lockout is as long as the window, so the count must not reset the moment
   # the lockout ends.
@@ -450,6 +461,14 @@ my $L = 'EasyNAS::Controller::Login';
   ok((grep { "@$_" eq 'easynas-root system web-port' } @SYS),
      'applied by web-port.sh, in its own unit (through the root helper)');
   ok(!(grep { "@$_" =~ /systemctl (restart|daemon-reload)/ } @SYS), 'no restart of its own');
+
+  # a port something else has: refused, or the web interface could not open it
+  require IO::Socket::INET;
+  my $other = IO::Socket::INET->new(Listen => 1, LocalAddr => '0.0.0.0', Proto => 'tcp') or die $!;
+  @SYS = ();
+  $tp->post_ok('/settings' => form => { action => 'changesettings', port => $other->sockport, hostname => 'nas' })->content_like(qr/used by another program/);
+  is scalar(grep { "@$_" !~ /system ntp status/ } @SYS), 0, 'a port in use changes nothing';
+  close $other;
 
   @SYS = ();
   $tp->post_ok('/settings' => form => { action => 'changesettings', port => '8443x; reboot', hostname => 'nas' });

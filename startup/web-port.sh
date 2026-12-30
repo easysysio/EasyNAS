@@ -43,29 +43,37 @@ if [[ -z "$port" ]] || [[ "$port" -lt 1025 ]] || [[ "$port" -gt 65535 ]]; then
     port=$DEFAULT
 fi
 
-want="# Written by /easynas/startup/web-port.sh from $CONF -- edit the port there.
+# The drop-in for port $1; 1 when it says that already.
+write_dropin() {
+    local want="# Written by /easynas/startup/web-port.sh from $CONF -- edit the port there.
 [Socket]
 ListenStream=
-ListenStream=$port"
-
-changed=0
-if [[ "$(cat "$DROPIN" 2>/dev/null)" != "$want" ]]; then
+ListenStream=$1"
+    [[ "$(cat "$DROPIN" 2>/dev/null)" != "$want" ]] || return 1
     mkdir -p "$DROPIN_DIR"
     printf '%s\n' "$want" > "$DROPIN.tmp" && mv -f "$DROPIN.tmp" "$DROPIN"
-    changed=1
+    return 0
+}
+
+# The port the socket listens on now, e.g. "[::]:1443 (Stream)" -> 1443. Asked
+# before systemd reads the drop-in again: after that it names the new port,
+# also while the socket is still open on the old one.
+mode=${1:-}
+current=""
+if [[ -d "$SYSTEMD_DIR" ]] && [[ -n "$mode" ]]; then
+    listen=$("$SYSTEMCTL" show -p Listen --value easynas.socket 2>/dev/null)
+    [[ $listen =~ :([0-9]+)[[:space:]] ]] && current=${BASH_REMATCH[1]}
 fi
+
+changed=0
+write_dropin "$port" && changed=1
 
 # No running systemd (an image build): the drop-in is read at the first boot.
 [[ -d "$SYSTEMD_DIR" ]] || exit 0
 [[ "$changed" = 1 ]] && "$SYSTEMCTL" daemon-reload
 
-mode=${1:-}
 [[ "$mode" = "--apply" ]] || [[ "$mode" = "--boot" ]] || exit 0
 
-# The port the socket listens on now, e.g. "[::]:1443 (Stream)" -> 1443.
-listen=$("$SYSTEMCTL" show -p Listen --value easynas.socket 2>/dev/null)
-current=""
-[[ $listen =~ :([0-9]+)[[:space:]] ]] && current=${BASH_REMATCH[1]}
 active=0
 "$SYSTEMCTL" -q is-active easynas.socket && active=1
 
@@ -85,6 +93,13 @@ else
     # The app keeps a copy of the old socket, so it has to stop before the
     # socket is reopened on the new port.
     "$SYSTEMCTL" stop easynas.service
-    "$SYSTEMCTL" restart easynas.socket
+    if ! "$SYSTEMCTL" restart easynas.socket && [[ -n "$current" ]] && [[ "$current" != "$port" ]]; then
+        # Something else has that port: back to the old one, or nobody could
+        # reach the web interface to choose another.
+        echo "web-port.sh: port $port could not be opened; back to $current" >&2
+        sed -i.bak "s/^EASYNAS_PORT=.*/EASYNAS_PORT=$current/" "$CONF" && rm -f "$CONF.bak"
+        write_dropin "$current" && "$SYSTEMCTL" daemon-reload
+        "$SYSTEMCTL" restart easynas.socket
+    fi
     "$SYSTEMCTL" start easynas.service
 fi

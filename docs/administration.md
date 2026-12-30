@@ -6,7 +6,8 @@
 
 - **Hostname** — the NAS's network name
 - **Web UI port** — default `1443` (HTTPS); stored in the persistent configuration, so it
-  survives updates
+  survives updates. If another program has the port you choose, EasyNAS says so
+  and stays on the old one
 
 ### Statistics
 

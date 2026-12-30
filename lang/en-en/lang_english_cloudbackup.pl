@@ -141,6 +141,7 @@ $TEXT{'cloud_password_mismatch'} = "The two passwords are not the same.";
 $TEXT{'cloud_job_exists'} = "This folder is backed up to this account already.";
 $TEXT{'cloud_job_add_failed'} = "The backup could not be added.";
 $TEXT{'cloud_job_added'} = "The backup is added. Click Back up now to make the first copy right away.";
+$TEXT{'cloud_job_found'} = "The backup is added. The account already has an earlier backup of this folder, and the next one would replace it with what the folder holds now. So it runs only when you ask: restore what you need first, then choose its schedule with Edit.";
 $TEXT{'cloud_job_added_enc'} = "The encrypted backup is added. Keep the password safe: without it the backup cannot be read. Click Back up now to make the first copy right away.";
 $TEXT{'cloud_bad_job'} = "There is no such backup.";
 $TEXT{'cloud_job_set_failed'} = "The backup could not be changed.";

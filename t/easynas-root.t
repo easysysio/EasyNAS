@@ -289,6 +289,7 @@ if [ "\$1 \$2" = "filesystem show" ]; then
   [ -f "\$f" ] && cat "\$f" && exit 0
   exit 1
 fi
+[ "\$1 \$2" = "device usage" ] && { cat "$d/usage" 2>/dev/null; exit 0; }
 # (the quotas: $d/qgroups, or quotas are off)
 if [ "\$1 \$2" = "qgroup show" ]; then
   [ -f "$d/qgroups" ] && cat "$d/qgroups" && exit 0
@@ -436,8 +437,37 @@ for my $bad ([qw(old daily)], ['old', "weekly\n"], [qw(nosuch weekly)], [qw(/mnt
   is $rc, 2, "refused: check-every @$bad";
   unlike $calls, qr/^fs-check/m, '...nothing run';
 }
+# How big btrfs takes the disks of /mnt/data to be (the sum of each one's
+# parts; one that is gone has a size of 0), and how big the new one is.
+put("$d/usage", <<"EOF");
+/dev/sdc, ID: 1
+   Device size:          4000000000
+   Device slack:                  0
+   Data,RAID1:           1000000000
+   Metadata,RAID1:        500000000
+   Unallocated:          2500000000
+
+missing, ID: 2
+   Device size:                   0
+   Device slack:                  0
+   Data,RAID1:           1000000000
+   Unallocated:          3000000000
+
+EOF
+put("$r/sys/class/block/sdf/size", 4000000000 / 512 . "\n");
 ($rc, $calls) = run(qw(fs replace /mnt/data /dev/sdc /dev/sdf));
-like $calls, qr{\Awipefs --all --force /dev/sdf\nsystemd-run .*-p Type=forking .*-- \S+/fs-redundancy replace /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk: the new one is wiped first, the old one is not';
+like $calls, qr{\nwipefs --all --force /dev/sdf\nsystemd-run .*-p Type=forking .*-- \S+/fs-redundancy replace /dev/sdc /dev/sdf \Q$r\E/mnt/data$}m, 'replace a disk: the new one is wiped first, the old one is not';
+put("$r/sys/class/block/sdf/size", 4000000000 / 512 - 1 . "\n");
+for my $gone (qw(/dev/sdc 2)) {
+  ($rc, $calls) = run('fs', 'replace', '/mnt/data', $gone, '/dev/sdf');
+  is $rc, 2, "replace $gone: the new disk is too small: refused";
+  unlike $calls, qr/wipefs|systemd-run/, '...before it is wiped';
+}
+unlink "$d/usage";
+($rc, $calls) = run(qw(fs replace /mnt/data /dev/sdc /dev/sdf));
+is $rc, 0, '...its size is not known: btrfs decides';
+unlike $calls, qr/wipefs/, '...and it is not wiped';
+unlink "$r/sys/class/block/sdf/size";
 ($rc, $calls) = run(qw(fs replace /mnt/data 2 /dev/sdf));
 like $calls, qr{/fs-redundancy replace 2 /dev/sdf \Q$r\E/mnt/data$}m, '...one that is gone, by its number';
 for my $bad (['0', '/dev/sdf'], ['-1', '/dev/sdf'], ['missing', '/dev/sdf'], ['2', '/dev/sde'], ["2\n", '/dev/sdf']) {
@@ -468,7 +498,54 @@ for my $bad ([qw(data rw)], [qw(ROOT rw)], [qw(nosuch rw)], [qw(pool3 rw,degrade
   unlike $calls, qr/^mount/m, '...not mounted';
 }
 ($rc, $calls) = run(qw(fs device-add /mnt/data /dev/sdf));
-is $calls, "wipefs --all --force /dev/sdf\nbtrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk: what it was before is wiped off first';
+is $calls, "btrfs filesystem show $r/mnt/data\nwipefs --all --force /dev/sdf\nbtrfs device add -f /dev/sdf $r/mnt/data\n", 'add a disk: what it was before is wiped off first';
+# something else works on the file system: btrfs would refuse, after the wipe
+mkdir "$d/show/$r"; make_path("$d/show/$r/mnt");
+put("$d/show/$r/mnt/data", "Label: 'data'  uuid: $act\n");
+for my $w (['balance', 0, 0], ['device replace', 0, 0], ['balance paused', 1, 0], ['none', 1, 1]) {
+  put("$r/sys/fs/btrfs/$act/exclusive_operation", "$w->[0]\n");
+  ($rc, $calls) = run(qw(fs device-add /mnt/data /dev/sdf));
+  is $rc, $w->[1] ? 0 : 2, "add a disk while it is at: $w->[0]";
+  $w->[1] ? like($calls, qr/^wipefs/m) : unlike($calls, qr/wipefs|device add/, '...refused, nothing wiped');
+  ($rc, $calls) = run(qw(fs replace /mnt/data 2 /dev/sdf));
+  is $rc, $w->[2] ? 0 : 2, '...and replace one';
+}
+unlink "$d/show/$r/mnt/data", "$r/sys/fs/btrfs/$act/exclusive_operation";
+
+# A disk of the mounted file system that dropped out and is back as sdf: the
+# kernel lists it nowhere, only its own mark tells.
+make_path("$r/dev", "$r/sys/fs/btrfs/$act/devinfo/2");
+sub mark {
+  my ($dev, $uuid, $id) = @_;
+  my $s = "\0" x 4096;
+  substr($s, 0x20, 16) = pack('H32', $uuid =~ tr/-//dr); substr($s, 0x40, 8) = '_BHRfS_M'; substr($s, 0xc9, 8) = pack('Q<', $id);
+  put("$r/dev/$dev", "\0" x 65536 . $s);
+}
+my $busy = slurp("$d/show/$act");
+my @erase = ([qw(disk wipe /dev/sdf)], [qw(fs device-add /mnt/data /dev/sdf)], [qw(fs replace /mnt/data 1 /dev/sdf)], [qw(fs mkfs pool single /dev/sdf)]);
+for my $w (["\tdevid    2 size 0 used 0 path /dev/sdq MISSING\n", 'its old name is gone'],
+           ["\tdevid    2 size 1G used 0 path /dev/sdb\n", 'its old name is another disk now']) {
+  mark('sdf', $act, 2);
+  put("$d/show/$act", $busy . $w->[0]);
+  for my $c (@erase) {
+    ($rc, $calls) = run(@$c);
+    is $rc, 2, "$w->[1]: refused: @$c";
+    unlike $calls, qr/wipefs|mkfs|device add|systemd-run/, '...nothing wiped';
+  }
+}
+($rc, my $said) = feed('', qw(disk wipe /dev/sdf));
+like $said, qr/^easynas-root: \/dev\/sdf still belongs to the file system busy, which is mounted; restart the NAS/m, '...and why';
+mkdir "$r/sys/class/block/sdf/sdf1"; rename "$r/dev/sdf", "$r/dev/sdf1";
+is((run(qw(disk wipe /dev/sdf)))[0], 2, '...also when it is on its partition');
+rename "$r/dev/sdf1", "$r/dev/sdf"; rmdir "$r/sys/class/block/sdf/sdf1";
+mark('sdb', $act, 2);
+is((run(qw(disk wipe /dev/sdf)))[0], 0, 'another disk has its place in the file system: an old mark only');
+unlink "$r/dev/sdb";
+mark('sdf', $act, 7);
+is((run(qw(disk wipe /dev/sdf)))[0], 0, 'it was taken out of the file system: likewise');
+mark('sdf', $old, 2);
+is((run(qw(disk wipe /dev/sdf)))[0], 0, 'its file system is not mounted: likewise');
+unlink "$r/dev/sdf"; put("$d/show/$act", $busy);
 ($rc, $calls) = run(qw(fs stats-reset /dev/sdc));
 is $calls, "btrfs device stats -z /dev/sdc\n", 'reset a disk\'s error counters';
 ($rc, $calls) = run(qw(fs quota /mnt/data on));
@@ -735,9 +812,23 @@ for my $bad ([qw(create data vol)], [qw(create data ../x)], [qw(create data .sna
   }
 
   # deleting the volume deletes its snapshots and schedule
+  # ...but not of one an app keeps its files in, or that is mounted elsewhere
+  my $was = -e "$r/etc/fstab" ? slurp("$r/etc/fstab") : undef;
+  put("$r/etc/fstab", "/mnt/data/docs/lxc /var/lib/lxc none bind 0 0 # easynas-lxc-storage\n");
+  ($rc, $calls) = run(qw(vol delete data docs));
+  is "$rc$calls", '2', 'vol delete: refused while an app keeps its files there, nothing deleted';
+  ($rc, my $why) = feed('', qw(vol delete data docs));
+  like $why, qr{data/docs is used by lxc$}m, '...saying which';
+  defined $was ? put("$r/etc/fstab", $was) : unlink "$r/etc/fstab";
+  mkdir "$r/proc/self";
+  put("$r/proc/self/mountinfo", "30 1 0:40 / $r/mnt/data rw - btrfs /dev/sdc rw\n31 1 0:40 /docs $r/srv/x rw - btrfs /dev/sdc rw\n");
+  ($rc, $calls) = run(qw(vol delete data docs));
+  is "$rc$calls", '2', '...or it is mounted elsewhere';
+  unlink "$r/proc/self/mountinfo"; rmdir "$r/proc/self";
+  ok -e $sd && -e $conf, '...its snapshots and schedule are there still';
   ($rc, $calls) = run(qw(vol delete data docs));
   is $rc, 0, 'vol delete';
-  like $calls, qr{\A(?:btrfs subvolume delete \Q$sd\E/\@GMT-[^\n]+\n)+btrfs subvolume delete \Q$r/mnt/data/docs\E\n\z}, '...its snapshots first, then the volume';
+  like $calls, qr{\Abtrfs subvolume delete \Q$r/mnt/data/docs\E\n(?:btrfs subvolume delete \Q$sd\E/\@GMT-[^\n]+\n)+\z}, '...the volume, then its snapshots';
   ok !-e $sd && !-e $conf, '...and its schedule';
   delete $ENV{EASYNAS_NOW};
   unlink "$r/etc/easynas/snapshots/away/vol";
@@ -897,6 +988,16 @@ SKIP: {
   ($rc, $calls) = run('user', 'add', $free, '', $nas_group);
   is $rc, 0, 'user add, in a NAS group';
   is $calls, "useradd -g users -d /mnt -c  -G $nas_group -- $free\n", '...with -G';
+}
+# Groups go by name: a new account gets nothing a domain user of its name had.
+{
+  my $had = -e "$r/etc/group" ? slurp("$r/etc/group") : undef;
+  put("$d/bin/gpasswd", "#!/bin/sh\necho \"gpasswd \$*\" >> $d/calls\n"); chmod 0755, "$d/bin/gpasswd";
+  put("$r/etc/group", "root:x:0:\nusers:x:100:other,$free\nstaff:x:1005:other\neasynas-admins:x:480:$free,other\n");
+  ($rc, $calls) = run('user', 'add', $free, '', '');
+  is $calls, "gpasswd -d $free users\ngpasswd -d $free easynas-admins\nuseradd -g users -d /mnt -c  -- $free\n", 'user add: a name left in the administrators\' group goes out of it first';
+  defined $had ? put("$r/etc/group", $had) : unlink "$r/etc/group";
+  unlink "$d/bin/gpasswd";
 }
 # A deleted account's number is on access lists still: no new one gets it.
 my $last = "$r/var/lib/easynas/last-ids";
@@ -2079,6 +2180,15 @@ is $rc, 3, 'a user the domain has not: not found';
 is $rc, 5, 'a domain user named like a local account: refused (the local one is found first)';
 ($rc, $err) = feed('', qw(directory add user localguy));
 like $err, qr/a local user is named localguy/, '...saying so';
+# (the domain takes "LocalGuy" for localguy, and answers with that)
+put("$d/getent-passwd", slurp("$d/getent-passwd") . "LocalGuy:*:1011460:1000513::/mnt:/bin/bash\n");
+{ my $g = slurp("$d/bin/getent");
+  put("$d/bin/getent", $g =~ s{^(k=\\?"\$k.*)$}{[ "\$k" = LocalGuy ] && { echo "localguy:*:1011460:1000513::/mnt:/bin/bash"; exit 0; }\n$1}mr); chmod 0755, "$d/bin/getent";
+  unlink "$d/calls";
+  ($rc) = run(qw(directory add user LocalGuy));
+  is $rc, 5, '...also written another way';
+  unlike slurp($accts), qr/1011460/, '...it is not added';
+  put("$d/bin/getent", $g); chmod 0755, "$d/bin/getent"; }
 for my $g (qw(localgrp staff)) {
   ($rc, $calls) = run('directory', 'add', 'group', $g);
   is $rc, 2, "domain groups are not used: add group $g refused";

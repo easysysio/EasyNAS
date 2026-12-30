@@ -193,7 +193,6 @@ save-session=$HOME_DIR/aria2.session
 save-session-interval=30
 dht-file-path=$HOME_DIR/dht.dat
 dht-file-path6=$HOME_DIR/dht6.dat
-continue=true
 max-concurrent-downloads=$(get max_active)
 max-overall-download-limit=$(get down_limit)K
 max-overall-upload-limit=$(get up_limit)K

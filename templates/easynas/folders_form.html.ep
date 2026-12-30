@@ -206,18 +206,28 @@
  </form>
 </details>
 
+% if (@$apps) {
+<p class="text-muted" id="delete-in-use"><%= sprintf($TEXT->{'vol_delete_in_use'}, join(', ', @$apps)) %></p>
+% } else {
 <form method="post" action="/folders" id="folder-delete" data-ask="<%= sprintf($TEXT->{'folders_delete?'}, $f->{name}) %>">
  <input type="hidden" name="action" value="delete"><input type="hidden" name="fs" value="<%= $f->{fs} %>"><input type="hidden" name="vol" value="<%= $f->{name} %>">
  <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> <%= $TEXT->{'folders_delete'} %></button>
 </form>
 % }
+% }
 <script>
 (function () {
+  // What can't be undone, or changes more than it seems, asks first: a form,
+  // or the one button of it.
+  document.addEventListener('submit', function (ev) {
+    var ask = (ev.submitter && ev.submitter.getAttribute('data-ask')) || ev.target.getAttribute('data-ask');
+    if (ask && !confirm(ask)) ev.preventDefault();
+  });
   var form = document.getElementById('folder-form'), people = document.getElementById('people'),
       e = form.elements, smbReady = !e.smb.disabled, nfsReady = !e.nfs.disabled;
   function show() {
     var who = e.who.value, closed = who === 'none';   // one for only administrators isn't shared
-    people.hidden = who !== 'some' && who !== 'read';
+    if (people) people.hidden = who !== 'some' && who !== 'read';
     e.smb.disabled = closed || !smbReady;
     e.nfs.disabled = closed || !nfsReady;
     e.timemachine.disabled = e.smb.disabled || !e.smb.checked;
@@ -225,11 +235,5 @@
   }
   form.addEventListener('change', show);
   show();
-  // What can't be undone, or changes more than it seems, asks first: a form,
-  // or the one button of it.
-  document.addEventListener('submit', function (ev) {
-    var ask = (ev.submitter && ev.submitter.getAttribute('data-ask')) || ev.target.getAttribute('data-ask');
-    if (ask && !confirm(ask)) ev.preventDefault();
-  });
 })();
 </script>

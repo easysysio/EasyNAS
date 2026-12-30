@@ -722,8 +722,64 @@ sub disk_unused {
     }
     my @in = glob("$PREFIX/sys/fs/btrfs/*/devices/$p");
     refuse("$dev is in a mounted btrfs file system") if @in;
+    still_member($dev, $p);
   }
   return $dev;
+}
+
+# What a disk's own btrfs superblock says: (file system uuid, its number in
+# it), or () when it has none.
+sub btrfs_mark {
+  my ($dev) = @_;
+  sysopen(my $fh, "$PREFIX$dev", O_RDONLY) or return ();
+  binmode $fh;
+  sysseek($fh, 65536, 0) && (sysread($fh, my $s, 4096) // 0) == 4096 or return ();
+  return () unless substr($s, 0x40, 8) eq '_BHRfS_M';
+  return (join('-', unpack('H8 H4 H4 H4 H12', substr($s, 0x20, 16))), unpack('Q<', substr($s, 0xc9, 8)));
+}
+
+# A disk that dropped out of a mounted file system (its cable, its power) and
+# came back has a new name: the kernel goes on with the old one, and lists the
+# new one nowhere, though it holds part of the files. Its own mark tells. It
+# is only an old mark when that file system has given its number to another
+# disk, which is there, or has no such number any more.
+sub still_member {
+  my ($dev, $part) = @_;
+  my ($uuid, $id) = btrfs_mark("/dev/$part") or return;
+  return unless -e "$PREFIX/sys/fs/btrfs/$uuid/devinfo/$id";
+  my ($show) = capture(bin('btrfs'), 'filesystem', 'show', $uuid);
+  if (my ($holder) = $show =~ m{^\s*devid\s+$id\s.*\spath\s+(/dev/\S+)\s*$}m) {
+    my ($now, $as) = btrfs_mark($holder);
+    return if $holder ne "/dev/$part" && defined $now && $now eq $uuid && $as == $id;
+  }
+  my ($label) = $show =~ /Label:\s*'([^']*)'/;
+  refuse("$dev still belongs to the file system " . ($label // $uuid) . ", which is mounted; restart the NAS, so that it is used there again");
+}
+
+# btrfs refuses these too, but the new disk is erased before it is asked.
+# What works on the file system now ("balance", "device replace"...): one at a
+# time.
+sub not_working {
+  my ($m, @fine) = @_;
+  my (undef, $uuid) = btrfs_show($m);
+  return unless defined $uuid;
+  my ($now) = lines_of("$PREFIX/sys/fs/btrfs/$uuid/exclusive_operation");
+  chomp($now //= 'none');
+  refuse("the file system is busy: $now") unless grep { $_ eq $now } 'none', @fine;
+}
+# How big the file system takes one of its disks to be, by its name or number;
+# undef when that can't be told. (For one that is gone btrfs says 0 bytes, but
+# still how they are divided.)
+sub member_bytes {
+  my ($m, $old) = @_;
+  my ($out, $rc) = capture(bin('btrfs'), 'device', 'usage', '--raw', $m);
+  return undef if $rc != 0;
+  my ($in, $sum);
+  for (split /\n/, $out) {
+    if (/^(\S.*), ID:\s*(\d+)\s*$/) { $in = $1 eq $old || $2 eq $old; next }
+    $sum = ($sum // 0) + $1 if $in && !/^\s*Device (?:size|slack):/ && /:\s+(\d+)\s*$/;
+  }
+  return $sum;
 }
 
 # Take every signature off a disk that disk_unused let through: off its
@@ -893,10 +949,21 @@ sub fs_cmd {
   if ($op eq 'replace') {
     # The old one by its number in the file system (devid) when it is gone.
     my $old = $a[1] =~ /\A[1-9]\d{0,4}\z/ ? $a[1] : dev_arg($a[1]);
-    background_checked(bin('fs-redundancy'), 'replace', $old, wipe_disk(disk_unused($a[2])), $m);
+    my $new = disk_unused($a[2]);
+    not_working($m);
+    my $need = member_bytes($m, $old);
+    my ($have) = lines_of("$PREFIX/sys/class/block/" . ($new =~ s{^/dev/}{}r) . '/size');
+    refuse("$new is smaller than the disk it replaces") if $need && ($have // '') =~ /^(\d+)$/ && $1 * 512 < $need;
+    # (Not sure that it is big enough: not erased, and btrfs decides.)
+    wipe_disk($new) if $need && ($have // '') =~ /^\d+$/;
+    background_checked(bin('fs-redundancy'), 'replace', $old, $new, $m);
   }
   background_checked(bin('fs-redundancy'), 'restore', $m)                if $op eq 'restore';
-  run_exec(bin('btrfs'), 'device', 'add', '-f', wipe_disk(disk_unused($a[1])), $m) if $op eq 'device-add';
+  if ($op eq 'device-add') {
+    my $new = disk_unused($a[1]);
+    not_working($m, 'balance paused');
+    run_exec(bin('btrfs'), 'device', 'add', '-f', wipe_disk($new), $m);
+  }
   background_checked(bin('fs-redundancy'), 'remove', $a[1] eq 'missing' ? 'missing' : dev_arg($a[1]), $m) if $op eq 'device-remove';
   run_exec(bin('btrfs'), 'device', 'remove', 'cancel', $m)              if $op eq 'remove-cancel';
   refuse("unknown fs action \"$op\"");
@@ -1130,8 +1197,13 @@ sub vol_cmd {
     run_exec(bin('btrfs'), 'qgroup', 'limit', $a[2], $p);
   }
   if ($op eq 'delete') {
-    # Its snapshots first, then its schedule: they are of no use without it,
-    # and would keep its space taken.
+    if (my @app = apps_in($a[0], $a[1])) { refuse("$a[0]/$a[1] is used by " . join(', ', @app)) }
+    if (my @m = mounted_elsewhere("$PREFIX$MNT/$a[0]", $a[1])) {
+      refuse("$a[0]/$a[1] is in use: mounted at " . join(', ', map { s{^\Q$PREFIX\E}{}r } @m));
+    }
+    run(bin('btrfs'), 'subvolume', 'delete', $p);
+    # Then its snapshots and its schedule: they are of no use without it, and
+    # would keep its space taken.
     my $sd = snap_dir($a[0], $a[1], 0);
     if (defined $sd) {
       for my $s (snapshots_in($sd)) { run(bin('btrfs'), 'subvolume', 'delete', "$sd/$s") }
@@ -1140,7 +1212,7 @@ sub vol_cmd {
     }
     my $conf = "$SNAP_CONF/$a[0]/$a[1]";
     unlink $conf if -f $conf && !-l $conf;
-    run_exec(bin('btrfs'), 'subvolume', 'delete', $p);
+    exit 0;
   }
   # owner <fs> <vol> <user> <group> <mode>: who the volume's top directory
   # belongs to. Through a handle on the directory itself, never a link.
@@ -1474,8 +1546,15 @@ sub user_cmd {
     my ($u, $d, $g) = @a;
     refuse("not a user name") unless $u =~ /^$ACCT_RE$/;
     refuse("$u exists") if defined getpwnam($u);
-    run_exec(bin('useradd'), new_id('user'), '-g', $USER_GROUP, '-d', $MNT, '-c', desc_arg($d),
-             (groups_arg($g) ne '' ? ('-G', $g) : ()), '--', $u);
+    # Groups go by name: what a domain user of this name was given, or one that
+    # is gone, isn't for the new account.
+    my @cmd = (bin('useradd'), new_id('user'), '-g', $USER_GROUP, '-d', $MNT, '-c', desc_arg($d),
+               (groups_arg($g) ne '' ? ('-G', $g) : ()), '--', $u);
+    for (lines_of("$PREFIX/etc/group")) {
+      my ($n, undef, undef, $m) = split /:/, s/\s+\z//r, -1;
+      run(bin('gpasswd'), '-d', $u, $n) if grep { $_ eq $u } split /,/, $m // '';
+    }
+    run_exec(@cmd);
   }
   my $u = nas_user($a[0]);
   if ($op eq 'set') {   # set <name> <description> <groups>
@@ -3142,6 +3221,8 @@ EOF
     if (local_named('passwd', $a[1])) { print STDERR "easynas-root: a local user is named $a[1]\n"; exit 5 }
     my ($n, $id) = dir_entry('passwd', $a[1]);
     unless (defined $id) { print STDERR "easynas-root: the domain has no user $a[1]\n"; exit 3 }
+    # The domain takes "Bob" for bob: what is written below is its own spelling.
+    if (local_named('passwd', $n)) { print STDERR "easynas-root: a local user is named $n\n"; exit 5 }
     my $acc = dir_accounts();
     if (exists $acc->{user}{$id}) { print STDERR "easynas-root: $n is added already\n"; exit 4 }
     $acc->{user}{$id} = $n;

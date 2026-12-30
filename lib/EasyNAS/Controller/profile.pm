@@ -98,7 +98,7 @@ sub wrong_password ($self, $user, $web_admin, $current) {
   }
   if ($web_admin ? EasyNAS::Controller::Login::admin_ok($user, $current)
                  : EasyNAS::Controller::Login::nas_user_ok($user, $current)) {
-    EasyNAS::Controller::Login::clear_failures($ip);
+    EasyNAS::Controller::Login::clear_failures($ip, $user);
     return undef;
   }
   EasyNAS::Controller::Login::note_failure($ip, $user);

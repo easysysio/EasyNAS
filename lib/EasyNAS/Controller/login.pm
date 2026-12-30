@@ -20,7 +20,7 @@ my $admin_conf = "/etc/easynas/admin.conf";
 # account, so nobody can lock the administrator out by failing as "admin".
 # Kept in memory: the app is a single process, and a restart forgetting the
 # counts costs a guesser more time than it saves.
-my %throttle;                   # address -> { fails, last, until }
+my %throttle;                   # address -> { fails, last, until, by => { account -> fails } }
 my $FREE_TRIES = 5;
 my $WINDOW     = 15 * 60;
 my $MAX_LOCK   = 15 * 60;
@@ -163,7 +163,7 @@ sub sign_in ($self, $user) {
   delete @{$self->session}{qw(two_user two_at)};
   $self->session(is_auth => 1);
   $self->session(user => $user);
-  clear_failures($self->tx->remote_address // '?');
+  clear_failures($self->tx->remote_address // '?', $user);
   if ($user eq (admin_name() // '')) {
     $self->session(role => 'admin');
     # A new appliance: start with the setup wizard.
@@ -205,6 +205,7 @@ sub note_failure ($ip, $user, $now = time) {
   my $quiet_since = $t ? (($t->{until} // 0) > $t->{last} ? $t->{until} : $t->{last}) : 0;
   $t = $throttle{$ip} = { fails => 0 } if !$t || $now - $quiet_since > $WINDOW;
   $t->{fails}++;
+  $t->{by}{substr($user // '', 0, 64)}++;
   $t->{last} = $now;
   return if $t->{fails} < $FREE_TRIES;
   my $lock = 60 * 2 ** ($t->{fails} - $FREE_TRIES);
@@ -214,7 +215,14 @@ sub note_failure ($ip, $user, $now = time) {
   write_log("login", "WARNING", "$t->{fails} failed sign-ins from $ip (last as \"$who\"); locked out for $lock seconds");
 }
 
-sub clear_failures ($ip) { delete $throttle{$ip}; }
+# $user signed in from $ip: their own wrong passwords no longer count. Those for
+# other accounts do, or anyone with an account here could guess another's
+# password, signing in to their own between the tries. Without $user: all.
+sub clear_failures ($ip, $user = undef) {
+  my $t = $throttle{$ip} or return;
+  $t->{fails} -= delete $t->{by}{substr($user, 0, 64)} // 0 if defined $user;
+  delete $throttle{$ip} if !defined $user || $t->{fails} <= 0;
+}
 
 # The page a NAS user lands on: the first enabled addon that declares
 # <access>user</access> (the file manager), else their profile.

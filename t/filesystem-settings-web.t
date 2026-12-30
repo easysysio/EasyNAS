@@ -120,6 +120,13 @@ $does->({action => 'addhd', disk => ['sde 4T', 'sdf 4T']}, ['fs device-add /mnt/
   $does->({action => 'addhd', disk => 'sde 4T'}, ['fs device-add /mnt/data /dev/sde'], 'with a disk missing: added, not balanced');
   $t->content_like(qr/another disk is missing/);
 }
+{ # a disk of a mounted file system, back under another name
+  no warnings 'redefine';
+  local *EasyNAS::Controller::Filesystem::root_do = sub { return (0, 'easynas-root: /dev/sde still belongs to the file system media, which is mounted; restart the NAS') };
+  for my $a ({action => 'addhd', disk => 'sde 4T'}, {action => 'replacehd', olddisk => '/dev/sdc', disk => 'sde 4T'}) {
+    $t->post_ok('/filesystem', form => {fs => 'data', %$a})->text_like('.alert-danger' => qr/still belongs to the file system media, .*Restart the NAS/, "$a->{action}: refused, and what to do");
+  }
+}
 $does->({action => 'replacehd', olddisk => '/dev/sdc', disk => 'sde 4T'}, ['fs replace /mnt/data /dev/sdc /dev/sde'], 'replace one');
 $does->({action => 'removehd', disk => '/dev/sdc'}, ['fs device-remove /mnt/data /dev/sdc'], 'remove one');
 $does->({action => 'repairhd', disk => '/dev/sdc'}, ['fs scrub start /mnt/data'], 'repair one');

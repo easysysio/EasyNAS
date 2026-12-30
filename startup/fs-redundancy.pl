@@ -68,12 +68,12 @@ sub say_log { print scalar(localtime), " redundancy: @_\n" }
 sub usage   { print STDERR "usage: fs-redundancy.pl replace <device|devid> <new device> <mount point> | restore <mount point> | remove <device|missing> <mount point> | balance start|resume|convert <mount point> [<option>...] | due\n"; exit 2 }
 sub btrfs   { no warnings 'exec'; return system({ "${BIN}btrfs" } 'btrfs', @_) >> 8 }
 sub output {
-  my $pid = open(my $fh, '-|') // return '';
+  my $pid = open(my $fh, '-|') // return wantarray ? ('', 1) : '';
   if (!$pid) { open(STDERR, '>&', \*STDOUT); no warnings 'exec'; exec { "${BIN}btrfs" } 'btrfs', @_; POSIX::_exit(127) }
   local $/;
   my $s = <$fh>;
   close $fh;
-  return $s // '';
+  return wantarray ? ($s // '', $? >> 8 || ($? ? 1 : 0)) : $s // '';
 }
 
 sub uuid_of { my ($mp) = @_; return (output('filesystem', 'show', $mp) =~ /uuid:\s*([0-9a-f-]{36})/)[0] }
@@ -115,9 +115,12 @@ sub convert_rest {
   }
   if (!@args) { say_log("$mp: every part has its copies"); return 1 }
   say_log("$mp: balance @args");
-  my $rc = btrfs('balance', 'start', @args, $mp);
-  say_log("$mp: " . ($rc == 0 ? 'every part has its copies' : "the balance did not finish (btrfs: $rc)"));
-  return $rc == 0;
+  my ($said, $rc) = output('balance', 'start', @args, $mp);
+  $said =~ s/\s+/ /g;
+  # (Paused or stopped by someone, btrfs says 0 too.)
+  my $done = $rc == 0 && $said !~ /(?:paused|cancell?ed) by user/i;
+  say_log("$mp: " . ($done ? 'every part has its copies' : "the balance did not finish (btrfs: $rc): $said"));
+  return $done;
 }
 
 sub all_there {   # no disk of it missing?

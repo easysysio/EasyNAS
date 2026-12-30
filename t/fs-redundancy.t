@@ -76,6 +76,19 @@ like $out, qr/smaller than source/, '...with its reason in the log';
 ok -e $note, '...the note stays';
 unlink "$d/too-small";
 
+# the balance after it is paused or stopped by someone: btrfs says 0 then
+{
+  my $end = slurp("$d/end");
+  for my $how (qw(paused canceled)) {
+    put("$d/df", $both); put($note, ''); put("$d/balance", "echo 'balance $how by user' >&2; exit 0\n");
+    ($rc, $calls, $out) = run(qw(replace 2 /dev/sdd /mnt/data));
+    like $calls, qr/^btrfs balance start -dconvert/m, "the copies are being made, and that is $how";
+    ok -e $note, '...the note stays, for the next start or the button';
+    like $out, qr/the balance did not finish.*$how by user/, '...as its log says';
+  }
+  unlink "$d/balance";
+}
+
 put("$d/end", "Started on 14.Dec 10:00:00, canceled on 14.Dec 10:01:00 at 3.0%, 0 write errs, 0 uncorr. read errs\n");
 (undef, $calls) = run(qw(replace 2 /dev/sdd /mnt/data));
 unlike $calls, qr/balance/, 'stopped: no balance';
