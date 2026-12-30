@@ -166,12 +166,22 @@ $t->post_ok('/lxc' => form => { action => 'delete', name => 'db' })->content_lik
 $t->get_ok('/lxc?action=storagemenu')->status_is(200)->element_exists('select[name="vol"] option[value="pool/data"]')
   ->element_exists_not('input[value="internal"]', 'only volumes on offer');
 @SYS = ();
-$t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->content_like(qr/storage changed/);
+$t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->content_like(qr{The containers are in pool/media\.});
 $t->post_ok('/lxc' => form => { action => 'setstorage', vol => '../etc' })->content_like(qr/Pick a folder/);
 $t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/nope' })->content_like(qr/Pick a folder/);
 $t->post_ok('/lxc' => form => { action => 'setstorage', radio_sel => 'internal' })->content_like(qr/Pick a folder/, 'no going back to the system disk');
 is_deeply $helper->(), [['storage', '/mnt/pool/media']], 'storage targets';
 put_file($fstab, "LABEL=pool /mnt/pool btrfs rw 0 0\n/mnt/pool/data/lxc /var/lib/lxc none bind 0 0 # easynas-lxc-storage\n");
+for my $w ([5, qr/Nothing was moved\. There is not enough free space/], [6, qr/Nothing was moved\. Stop every container first/]) {
+  @RC = ($w->[0] << 8);
+  $t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->element_exists('.alert-danger')->content_like($w->[1], "refused ($w->[0]): says why");
+}
+$helper->();
+{ local $PIPE{'lxc-helper.sh list'} = "off STOPPED 0 -\nweb RUNNING 0 10.0.3.5\nice FROZEN 0 -";
+  $t->get_ok('/lxc?action=storagemenu')->text_is('#lxc-running', 'Stop these containers first: ice, web', 'one that runs: the page says it first')
+    ->element_exists('button[type=submit][disabled]');
+  local $PIPE{'lxc-helper.sh list'} = "off STOPPED 0 -";
+  $t->get_ok('/lxc?action=storagemenu')->element_exists_not('#lxc-running')->element_exists_not('button[type=submit][disabled]', 'all are stopped: they can move'); }
 @RC = (4 << 8);
 $t->post_ok('/lxc' => form => { action => 'setstorage', vol => 'pool/media' })->element_exists('.alert-danger')
   ->content_like(qr{Nothing was moved\. The containers are kept on pool/data, and its file system is not mounted}, 'their file system is not mounted: says so');

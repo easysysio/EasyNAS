@@ -154,8 +154,8 @@ own and can write only in its volume. Problems are logged in
 **MariaDB** keeps its databases on a volume. On its **Storage** tab you choose
 either a file system, where it makes a volume of its own, `mariadb` (from
 EasyNAS 2.1.1), or one of your volumes. It starts once they have one. Choosing
-another place later moves them there; an older copy that is there from before is
-kept beside them, as `mariadb.<date>`. The file system, and a volume you pick,
+another place later moves them there, when they fit; if the move fails, they stay
+where they were. The file system, and a volume you pick,
 must belong to root and not be writable by others, as a new one is; if it isn't,
 the page says how to fix it. From EasyNAS 2.2, a new `mariadb` volume is made
 without copy-on-write, as openSUSE does for its own databases: Btrfs then writes
@@ -238,9 +238,9 @@ packs installed before.
 2. The first time, also pick the **volume** containers are kept on (create
    one on the Volumes page if there is none). Every container goes there, so
    they survive firmware updates, which wipe the system disk; *Change* on the
-   containers page moves them all to another volume (stop them first; an
-   older copy that is there from before is kept beside them, as
-   `lxc.<date>`). The
+   containers page moves them all to another volume. All of them
+   must be stopped, and fit there; if the move fails, they stay where they
+   were. The
    volume must belong to root, with no one else allowed to write: on the
    Volumes page, owner `root`, user *read & write*, group and others *read
    only* or *deny*. Use a volume just for containers; shares on it would be

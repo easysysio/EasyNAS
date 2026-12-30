@@ -138,6 +138,8 @@ sub setstorage($self) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_fs_not_mounted'}, $fs);
  } elsif ($rc==6) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_old_away'}, storage_vol());
+ } elsif ($rc==7) {
+  $result="fail"; $msg=$TEXT{'mariadb_storage_full'};
  } elsif ($rc==5 && defined $vol) {
   $result="fail"; $msg=sprintf($TEXT{'mariadb_vol_not_root'}, "$fs/$vol");
  } else {

@@ -1061,7 +1061,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        21
+Release:        22
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1114,7 +1114,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        17
+Release:        18
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

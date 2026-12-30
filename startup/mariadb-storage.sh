@@ -26,10 +26,11 @@
 # fstab-nofail.pl), and MariaDB, which requires the bind, doesn't: it never
 # runs on the empty directory below.
 #
-# Existing data is always migrated with cp -a (never moved), and the previous
-# copy is never deleted. It is copied into <volume>/mariadb.new, which gets its
-# name when it is complete, before the bind line or the mount change: a copy
-# that fails, or is cut short, leaves the databases where they were. Databases
+# Existing data is moved: MariaDB is stopped, and the data must fit (else exit
+# code 7). It is copied into <volume>/mariadb.new, which gets its name when it
+# is complete, before the bind line or the mount change, and the old data is
+# deleted only when MariaDB runs on the new: a move that fails at any step
+# leaves the databases where they were. Databases
 # that are on the volume from an earlier time are older than those in use now:
 # they are kept beside them, as mariadb.<date>. Without any in use (a NAS that
 # was installed again) they are the ones to go on with.
@@ -56,6 +57,18 @@ SERVICE=mariadb.service
 
 log() { echo "[mariadb-storage] $*"; }
 die() { log "$*"; exit 1; }
+
+# How many bytes fit in a folder: what is free on its filesystem ("limit": not
+# asked, the copies share the space), and no more than its size limit leaves.
+room() {
+    free=$(df -B1 --output=avail "$1" 2>/dev/null | tail -n 1 | tr -dc 0-9)
+    [ "${2:-}" != limit ] || free=9223372036854775807
+    left=$(btrfs qgroup show -reF --raw "$1" 2>/dev/null | awk '$1 ~ /^0\// && $4 ~ /^[0-9]+$/ { print ($4 > $2) ? $4 - $2 : 0; exit }')
+    [ -z "$left" ] || [ "$left" -ge "${free:-0}" ] || free=$left
+    echo "${free:-0}"
+}
+# What a directory takes, and a bit more for what the filesystem adds.
+need() { du -s -B1 "$1" 2>/dev/null | awk '{ printf "%.0f\n", $1 * 1.05 }'; }
 
 # A real directory (never a link) that belongs to whoever runs this (root) and
 # that no one else can write in.
@@ -125,9 +138,22 @@ case "$target" in
   *) log "bad target: $target"; exit 2 ;;
 esac
 
+# What there is to move: the data on the volume it is on now, else in the root
+# datadir, unless it is there already.
+db="$target/mariadb"
+livedir="$DATADIR"
+[ -n "$cur_src" ] && [ -e "$cur_src/mysql" ] && livedir="$cur_src"
+move=0
+if [ -e "$livedir/mysql" ] && [ "$livedir" != "$db" ] && { [ "$livedir" = "$cur_src" ] || [ ! -e "$db/mysql" ]; }; then
+    move=1
+    # (Also on one filesystem: a folder without copy-on-write shares nothing.)
+    needed=$(need "$livedir"); free=$(room "$target")
+    [ "${needed:-0}" -le "$free" ] \
+      || { log "the databases need $needed bytes, and $rest has room for $free: not moved"; exit 7; }
+fi
+
 # The directory in the volume, made and checked before anything is detached:
 # a refusal must leave the old bind line and mount as they were.
-db="$target/mariadb"
 if [ -e "$db" ] || [ -L "$db" ]; then
     [ -d "$db" ] && [ ! -L "$db" ] || die "$db is not a plain directory"
 else
@@ -141,21 +167,24 @@ if [ -L "$DATADIR" ] || { [ -e "$DATADIR" ] && [ ! -d "$DATADIR" ]; }; then
 fi
 mkdir -p "$DATADIR" || die "cannot make $DATADIR"
 
-# The live data: on the volume it is on now, else in the root datadir.
-livedir="$DATADIR"
-[ -n "$cur_src" ] && [ -e "$cur_src/mysql" ] && livedir="$cur_src"
-
 systemctl stop "$SERVICE" 2>/dev/null
+systemctl -q is-active "$SERVICE" && die "MariaDB does not stop: nothing was moved"
 
-# Copy it, unless it is there already.
-if [ -e "$livedir/mysql" ] && [ "$livedir" != "$db" ] && { [ "$livedir" = "$cur_src" ] || [ ! -e "$db/mysql" ]; }; then
-    log "migrating data from $livedir to $db"
-    new="$target/mariadb.new"
+new="$target/mariadb.new"
+aside=""
+# The volume as it was before this move.
+undo() {
+    [ "$move" = 1 ] || return 0
+    rm -rf "$new" "$db"
+    if [ -n "$aside" ]; then mv "$aside" "$db"; else mkdir -m 700 "$db" && chown mysql:mysql "$db"; fi
+}
+if [ "$move" = 1 ]; then
+    log "copying the databases from $livedir to $db"
     rm -rf "$new"
-    if ! { mkdir -m 700 "$new" && cp -a "$livedir/." "$new/"; }; then
+    if ! { mkdir -m 700 "$new" && cp -a "$livedir/." "$new/" && sync -f "$new"; }; then
         rm -rf "$new"
         systemctl start "$SERVICE"
-        die "migration copy failed; the databases stay on $livedir"
+        die "the copy failed; the databases stay on $livedir"
     fi
     if ! rmdir "$db" 2>/dev/null; then
         aside="$db.$(date +%Y%m%d-%H%M%S)"
@@ -166,7 +195,7 @@ if [ -e "$livedir/mysql" ] && [ "$livedir" != "$db" ] && { [ "$livedir" = "$cur_
         fi
         log "older databases on $rest are now $aside"
     fi
-    mv "$new" "$db" || { systemctl start "$SERVICE"; die "cannot name $db"; }
+    mv "$new" "$db" || { undo; systemctl start "$SERVICE"; die "cannot name $db"; }
 fi
 
 # Our fstab line, kept whole so a failed switch can put it back.
@@ -175,7 +204,7 @@ old_line=$(grep -F "$MARKER" "$FSTAB" | head -1)
 # Detach any existing volume binding and our persisted config; added again
 # below for the new one.
 if mountpoint -q "$DATADIR"; then
-    umount "$DATADIR" || { systemctl start "$SERVICE"; die "cannot unmount $DATADIR (in use?)"; }
+    umount "$DATADIR" || { undo; systemctl start "$SERVICE"; die "cannot unmount $DATADIR (in use?)"; }
 fi
 sed -i "\%$MARKER%d" "$FSTAB"
 rm -f "$DROPIN"
@@ -195,10 +224,8 @@ printf '%s %s none bind,x-systemd.requires-mounts-for=%s,nofail,x-systemd.before
 mkdir -p "$(dirname "$DROPIN")"
 printf '[Unit]\nRequiresMountsFor=%s\n' "$DATADIR" > "$DROPIN"
 
-systemctl daemon-reload
-if ! err=$(mount "$DATADIR" 2>&1); then
-    log "bind mount of $db on $DATADIR failed: $err"
-    # Back to how it was: the old line, and the old volume shown again.
+# Back to how it was: the old line, and the old volume shown again.
+back() {
     sed -i "\%$MARKER%d" "$FSTAB"
     rm -f "$DROPIN"
     if [ -n "$old_line" ]; then
@@ -206,12 +233,37 @@ if ! err=$(mount "$DATADIR" 2>&1); then
         printf '[Unit]\nRequiresMountsFor=%s\n' "$DATADIR" > "$DROPIN"
     fi
     systemctl daemon-reload
+    undo
     if [ -n "$old_line" ]; then
         mount "$DATADIR" && systemctl start "$SERVICE"
     fi
+}
+
+systemctl daemon-reload
+if ! err=$(mount "$DATADIR" 2>&1); then
+    log "bind mount of $db on $DATADIR failed: $err"
+    back
     exit 1
 fi
 chown mysql:mysql "$DATADIR"
-systemctl start "$SERVICE" || { log "start failed"; exit 1; }
+if ! systemctl start "$SERVICE"; then
+    log "MariaDB does not start on $db"
+    # The databases it ran on before are there still.
+    if [ "$move" = 1 ] && [ -n "$old_line" ]; then
+        systemctl stop "$SERVICE" 2>/dev/null
+        umount "$DATADIR" && back
+    fi
+    exit 1
+fi
+# It runs on the new ones: the old are not needed any more.
+if [ "$move" = 1 ] && [ "$livedir" = "$cur_src" ]; then
+    if grep -qsF " $cur_src/" /proc/self/mountinfo; then
+        log "something is mounted in $cur_src: the old databases there stay"
+    elif rm -rf "$cur_src"; then
+        log "the databases were moved from $cur_src"
+    else
+        log "the old databases in $cur_src could not be deleted"
+    fi
+fi
 log "storage: $db"
 exit 0

@@ -96,6 +96,7 @@ $FSTAB = '';
 # ---- refused: why
 for my $case ([3, qr{The file system two must belong to root.*chown root:root /mnt/two; chmod 755 /mnt/two}s, 'not root\'s'],
               [4, qr/The file system two is not mounted/, 'not mounted'],
+              [7, qr/Nothing was moved\. There is not enough free space/, 'they do not fit'],
               [1, qr/journalctl -u easynas/, 'anything else']) {
   local $RC = $case->[0];
   reset_calls();

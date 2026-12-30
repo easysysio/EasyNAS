@@ -54,6 +54,7 @@ $TEXT{'mariadb_on_system_disk'} = "The databases are on the system disk, which a
 $TEXT{'mariadb_save'} = "Save";
 $TEXT{'mariadb_storage_confirm'} = "Move the database now? The service will restart.";
 $TEXT{'mariadb_storage_saved'} = "The databases are on %s.";
+$TEXT{'mariadb_storage_full'} = "Nothing was moved. There is not enough free space there for the databases.";
 $TEXT{'mariadb_storage_failed'} = "The databases could not be moved. The reason is in the system log (journalctl -u easynas).";
 $TEXT{'mariadb_bad_vol'} = "Please choose a file system or a folder.";
 $TEXT{'mariadb_old_away'} = "Nothing was moved. The databases are on %s, and its file system is not mounted, so they can't be copied. Mount it on the File System page first.";

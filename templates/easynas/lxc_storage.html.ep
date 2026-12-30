@@ -7,7 +7,10 @@
    <form role="form" method="post" action="/lxc">
    <input type="hidden" name="action" value="setstorage">
    <div class="panel-body">
-    <p class="text-muted"><%= ($TEXT->{'lxc_storage_help'} || "Containers are kept in a folder so they survive firmware updates, which wipe the system disk. Existing containers are copied over; stop them all first.") %></p>
+    <p class="text-muted"><%= ($TEXT->{'lxc_storage_help'} || "Containers are kept in a folder so they survive firmware updates, which wipe the system disk. Choosing another folder moves all containers there: they must be stopped, and fit in it.") %></p>
+% if (@$running) {
+    <div class="alert alert-warning" id="lxc-running"><%= sprintf($TEXT->{'lxc_storage_stop'} || 'Stop these containers first: %s', join(', ', @$running)) %></div>
+% }
     <div class="form-group">
      <label><%= ($TEXT->{'lxc_volume'} || 'Folder') %></label>
      <select class="form-control" name="vol" required>
@@ -21,7 +24,7 @@
 % }
    </div>
    <div class="panel-footer"><center>
-    <button type="submit" class="btn btn-primary" <%= (keys %$volumes) ? '' : 'disabled' %>><%= ($TEXT->{'lxc_save'} || 'Save') %></button>
+    <button type="submit" class="btn btn-primary" <%= (keys %$volumes) && !@$running ? '' : 'disabled' %>><%= $storage_vol ne '' ? ($TEXT->{'lxc_move'} || 'Move them there') : ($TEXT->{'lxc_save'} || 'Save') %></button>
     <a class="btn btn-default" href="/lxc"><%= ($TEXT->{'lxc_cancel'} || 'Cancel') %></a>
    </center></div>
    </form>

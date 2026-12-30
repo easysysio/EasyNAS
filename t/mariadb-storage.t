@@ -25,7 +25,13 @@ for my $tool (qw(systemctl umount mount cp chown mariadb-install-db mysql_instal
 # mountpoint: the data directory when "mounted" is there, a filesystem when
 # "fs-mounted" is. btrfs makes a volume as a directory.
 put("$d/bin/mountpoint", "#!/bin/sh\necho \"mountpoint \$*\" >> $d/calls\ncase \"\$2\" in */mysql) [ -e $d/mounted ] ;; *) [ -e $d/fs-mounted ] ;; esac\n");
-put("$d/bin/btrfs", "#!/bin/sh\necho \"btrfs \$*\" >> $d/calls\n[ -e $d/fail-btrfs ] && exit 1\n[ \"\$1 \$2\" = 'subvolume create' ] && mkdir \"\$3\"\n");
+# What the data takes and what is free (bytes), and the size limit of a folder.
+put("$d/bin/du", "#!/bin/sh\ncat $d/du 2>/dev/null || echo \"1000 x\"\n");
+put("$d/bin/df", "#!/bin/sh\necho Avail; cat $d/df 2>/dev/null || echo 5000\n");
+put("$d/bin/sync", "#!/bin/sh\n[ ! -e $d/fail-sync ]\n");
+put("$d/bin/btrfs", "#!/bin/sh\n[ \"\$1 \$2\" = 'qgroup show' ] && { cat $d/qgroup 2>/dev/null; exit; }\necho \"btrfs \$*\" >> $d/calls\n[ -e $d/fail-btrfs ] && exit 1\n[ \"\$1 \$2\" = 'subvolume create' ] && mkdir \"\$3\"\n");
+# systemctl: MariaDB stops, unless "stays" is there.
+put("$d/bin/systemctl", "#!/bin/sh\n[ \"\$1 \$2\" = '-q is-active' ] && { [ -e $d/stays ]; exit; }\necho \"systemctl \$*\" >> $d/calls\n[ \"\$1\" != start ] || [ ! -e $d/fail-start ] || { rm $d/fail-start; exit 1; }\nexit 0\n");
 chmod 0755, glob("$d/bin/*");
 # The script is written for GNU sed and stat (the appliance's); on a Mac use gsed.
 if ($^O eq 'darwin') {
@@ -99,6 +105,30 @@ unlink "$d/mounted";
   is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
   like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB runs again';
   unlink "$d/fail-umount";
+  put("$d/stays", '');
+  ($rc, $calls) = run($a);
+  is $rc, 1, 'MariaDB does not stop';
+  unlike $calls, qr/^(?:cp|umount|mount) /m, '...nothing copied';
+  unlink "$d/stays";
+  put("$d/df", "1049\n");
+  ($rc, $calls) = run($a);
+  is $rc, 7, 'they do not fit: 7';
+  unlike $calls, qr/^(?:cp|umount|mount|systemctl) /m, '...MariaDB goes on';
+  unlink "$d/df";
+  put("$d/qgroup", "0/300 4000 4000 5000 none\n");
+  is((run($a))[0], 7, '...nor in what the size limit of the folder leaves');
+  unlink "$d/qgroup";
+  for my $w (['sync', 'they are not safely on the disk'], ['mount', 'the new place can\'t be shown'], ['start', 'MariaDB does not start on the new ones']) {
+    put("$d/fail-$w->[0]", '');
+    ($rc, $calls) = run($a);
+    unlink "$d/fail-$w->[0]";
+    is $rc, 1, $w->[1];
+    is slurp("$d/fstab"), $on_b, '...the bind line is as it was';
+    is slurp("$b/mariadb/shop"), "new\n", '...the databases are where they were';
+    is slurp("$a/mariadb/shop"), "old\n", '...the older copy is where it was';
+    is_deeply [glob("$a/mariadb.*")], [], '...and nothing is left beside it';
+    like $calls, qr/^systemctl start mariadb\.service\n\z/m, '...and MariaDB is started again' unless $w->[0] eq 'mount';
+  }
   system('rm', '-rf', "$d/mnt/pool/data/mariadb", glob("$d/mnt/pool/data/mariadb.*"));
   ($rc) = run($a);
   is $rc, 0, 'back to the first volume';
@@ -106,7 +136,9 @@ unlink "$d/mounted";
   my @aside = glob("$a/mariadb.2*");
   is scalar(@aside), 1, '...the older ones beside them';
   is slurp("$aside[0]/shop"), "old\n", '...as they were';
-  is slurp("$b/mariadb/shop"), "new\n", '...and nothing taken from the other volume';
+  ok !-e "$b/mariadb", '...and moved: the old place is empty';
+  ok -d $b, '...the volume itself stays';
+  mkdir $_ for "$b/mariadb", "$b/mariadb/mysql"; put("$b/mariadb/shop", "new\n");
   # a NAS that was installed again: new, empty ones on the system disk
   unlink "$d/mounted";
   put("$d/fstab", "/dev/sda1 /mnt/pool btrfs defaults 0 0\n");
