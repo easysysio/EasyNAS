@@ -1522,7 +1522,7 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        5
+Release:        6
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

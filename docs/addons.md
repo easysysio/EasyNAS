@@ -110,6 +110,9 @@ the browser and in Jellyfin's apps for TVs and phones. On its page:
    administrator account: until you do, anyone on your network can. When it
    asks for your media, your volumes are in `/media`.
 
+You can **Move** it to another file system later, with its library, when it fits
+there; if the move fails, it stays where it was.
+
 It runs in a container, as a user of its own. It has its own accounts, and its
 address is plain HTTP, so use it on your own network. A graphics chip that can
 convert video is passed on to it; turn it on in Jellyfin under *Dashboard →

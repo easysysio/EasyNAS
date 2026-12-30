@@ -14,9 +14,12 @@
 #       Jellyfin is restarted.
 #   jellyfin-helper.sh install <filesystem>
 #       Keep Jellyfin on that filesystem, on a volume made for it: download it
-#       there and turn it on. With Jellyfin already on another one, its library
-#       moves (a library from before that is there is set aside, as
-#       config.<date>). On the one it is on already, it is downloaded again.
+#       there and turn it on. With Jellyfin already on another one, it moves,
+#       when it fits (else exit code 5): the old library and image are deleted
+#       only when it runs on the new one, and a move that fails at any step
+#       leaves it where it was. (A library from before that is there is set
+#       aside, as config.<date>.) On the one it is on already, it is downloaded
+#       again.
 #       Runs in its own unit (easynas-jellyfin-job), since it takes minutes.
 #   jellyfin-helper.sh update
 #       Download the newest image of the same major version, and restart
@@ -52,6 +55,7 @@ CONF=${EASYNAS_JELLYFIN_CONF:-/etc/easynas/jellyfin.conf}
 STATE=${EASYNAS_JELLYFIN_STATE:-/run/easynas-jellyfin}
 LOG=${EASYNAS_JELLYFIN_LOG:-/var/log/easynas/jellyfin.log}
 DRI=${EASYNAS_DRI:-/dev/dri}
+MOUNTINFO=${EASYNAS_MOUNTINFO:-/proc/self/mountinfo}
 
 # A major version's tag: its updates come with "update", and the next major
 # version, which converts the library for good, with an EasyNAS release.
@@ -189,6 +193,84 @@ pull() {   # <volume>: the newest image, and its version in $new_version
     log "Jellyfin ${new_version:-of unknown version} is there"
 }
 
+# How many bytes fit in a folder: what is free on its filesystem, and no more
+# than its size limit leaves.
+room() {
+    free=$(df -B1 --output=avail "$1" 2>/dev/null | tail -n 1 | tr -dc 0-9)
+    left=$(btrfs qgroup show -reF --raw "$1" 2>/dev/null | awk '$1 ~ /^0\// && $4 ~ /^[0-9]+$/ { print ($4 > $2) ? $4 - $2 : 0; exit }')
+    [ -z "$left" ] || [ "$left" -ge "${free:-0}" ] || free=$left
+    echo "${free:-0}"
+}
+# What Jellyfin on the volume $1 takes (the cache doesn't move), and a bit more.
+# (-x: a running container shows its files a second time, as a mount.)
+need() {
+    du -s -x -B1 "$MNT/$1/jellyfin/config" "$MNT/$1/jellyfin/containers" 2>/dev/null | awk '{ n += $1 } END { printf "%.0f\n", n * 1.05 }'
+}
+# Refuses with exit code 5 when Jellyfin on the volume $1 doesn't fit in $2.
+must_fit() {
+    needed=$(need "$1"); free=$(room "$2")
+    [ "${needed:-0}" -le "$free" ] && return
+    log "Jellyfin needs $needed bytes, and $2 has room for $free: not moved"
+    echo "not enough space" >&2
+    exit 5
+}
+
+# Move Jellyfin, which is stopped, from $src (on the volume $old) to the volume
+# $1: the image is downloaded there and the library copied, and the old ones are
+# deleted when it runs there.
+move_home() {
+    to="$MNT/$1/jellyfin"
+    aside=""; copied=0
+    # As it was before.
+    back() {
+        rm -rf "$to/config.new"
+        if [ "$copied" = 1 ]; then
+            rm -rf "$to/config"
+            if [ -n "$aside" ]; then mv "$aside" "$to/config"; else mkdir -m 700 "$to/config"; fi
+        fi
+        pod "$vol_to" image rm --all --force >> "$LOG" 2>&1
+        [ "$was" = 0 ] || systemctl start "$SERVICE"
+        job_failed "$1; Jellyfin stays on $old"
+    }
+    vol_to=$1
+    pull "$1" || back "downloading Jellyfin failed"
+    log "copying the library from $old to $1"
+    rm -rf "$to/config.new"
+    mkdir -m 700 "$to/config.new" && cp -a "$src/config/." "$to/config.new/" \
+      && chown -hR "$(id -u "$ACCOUNT"):$(id -g "$ACCOUNT")" "$to/config.new" && sync -f "$to/config.new" \
+      || back "copying the library to $1 failed"
+    # One that is there from an earlier time is older than this one.
+    if ! rmdir "$to/config" 2>/dev/null; then
+        aside="$to/config.$(date +%Y%m%d-%H%M%S)"
+        mv "$to/config" "$aside" || back "cannot set the older library on $1 aside"
+        log "an older library on $1 is now $aside"
+    fi
+    copied=1
+    mv "$to/config.new" "$to/config" || back "cannot name the library on $1"
+    save "$1" "$new_version" "$(media)"
+    if [ "$on" = 1 ]; then
+        systemctl enable "$SERVICE" >> "$LOG" 2>&1
+        if ! systemctl restart "$SERVICE"; then
+            # (It would be tried again.)
+            systemctl stop "$SERVICE"
+            save "$old" "$old_version" "$(media)"
+            back "Jellyfin did not start on $1 (see: journalctl -u $SERVICE)"
+        fi
+    fi
+    # It is on the new one: the old is not needed any more. Not with Podman,
+    # which now runs the new one from the same runroot; it can leave its storage
+    # mounted on itself. (An older library set aside there stays.)
+    awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -F "$src/containers/" | sort -r | while IFS= read -r m; do umount "$m"; done
+    if awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -qF "$src/"; then
+        log "something is mounted in $src: the old files there stay"
+    elif rm -rf "$src/config" "$src/cache" "$src/containers" "$src/tmp"; then
+        rmdir "$src" 2>/dev/null
+        log "Jellyfin was moved from $old"
+    else
+        log "the old files in $src could not be deleted"
+    fi
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 
@@ -227,8 +309,13 @@ media)
 install)
     [ $# -eq 1 ] && good_fs "$1" || usage
     busy && die "another download is still running"
-    find_home "$1"
     old=$(volume)
+    # (Asked before a volume is made there, and again for that one's limit.)
+    moves=0
+    [ -n "$old" ] && [ "${old%%/*}" != "$1" ] && [ -d "$MNT/$old/jellyfin/config" ] && moves=1
+    if [ "$moves" = 1 ] && mountpoint -q "$MNT/$1"; then must_fit "$old" "$MNT/$1"; fi
+    find_home "$1"
+    [ "$moves" = 0 ] || must_fit "$old" "$MNT/$vol"
     if [ -n "$old" ] && [ "$old" != "$vol" ]; then queue moving job-install "$vol"; else queue downloading job-install "$vol"; fi
     ;;
 
@@ -243,42 +330,29 @@ job-install)
     [ $# -eq 1 ] && good_vol "$1" || usage
     ( home_ok "$1" && make_home "$1" ) || job_failed "cannot use the volume $1"
     old=$(volume)
+    old_version=$(version)
+    was=0; active && was=1
     # A new one is turned on. One that only moves is left as it was: on or off.
     on=1
-    if [ -n "$old" ] && [ -n "$(version)" ] && ! active; then on=0; fi
-    new="$MNT/$1/jellyfin"
+    if [ -n "$old" ] && [ -n "$old_version" ] && [ "$was" = 0 ]; then on=0; fi
+    src=""
     if [ -n "$old" ] && [ "$old" != "$1" ]; then
-        ( home_ok "$old" ) 2>/dev/null && src="$MNT/$old/jellyfin/config" || src=""
-        systemctl stop "$SERVICE"
-        # Copied, never moved: the old volume keeps its copy. One that is there
-        # from an earlier move is older than this one. When the old volume is
-        # gone, the library found on the new one is used.
-        if [ -n "$src" ] && [ -d "$src" ] && [ ! -L "$src" ]; then
-            aside=""
-            if [ -n "$(ls -A "$new/config")" ]; then
-                aside="$new/config.$(date +%Y%m%d-%H%M%S)"
-                mv "$new/config" "$aside" && mkdir -m 700 "$new/config" || job_failed "cannot set the older library on $1 aside"
-                log "an older library on $1 is now $aside"
-            fi
-            log "copying the library from $old to $1"
-            cp -a "$src/." "$new/config/" || {
-                rm -rf "$new/config"
-                [ -z "$aside" ] || mv "$aside" "$new/config"
-                [ "$on" = 0 ] || systemctl start "$SERVICE"
-                job_failed "copying the library to $1 failed; Jellyfin stays on $old"
-            }
-            chown -hR "$(id -u "$ACCOUNT"):$(id -g "$ACCOUNT")" "$new/config"
-        fi
-        # The old volume's image is of no use any more.
-        [ -z "$src" ] || pod "$old" image rm --all --force >> "$LOG" 2>&1
-        set_state downloading
+        ( home_ok "$old" ) 2>/dev/null && src="$MNT/$old/jellyfin"
+        [ -n "$src" ] && [ -d "$src/config" ] && [ ! -L "$src/config" ] || src=""
+        systemctl stop "$SERVICE" || job_failed "Jellyfin does not stop: nothing was moved"
     fi
-    save "$1" "" "$(media)"
-    pull "$1" || job_failed "downloading Jellyfin failed"
-    save "$1" "$new_version" "$(media)"
-    if [ "$on" = 1 ]; then
-        systemctl enable "$SERVICE" >> "$LOG" 2>&1
-        systemctl restart "$SERVICE" || job_failed "Jellyfin did not start (see: journalctl -u $SERVICE)"
+    if [ -n "$src" ]; then
+        move_home "$1"
+    else
+        # Nothing to move. When the old volume is gone, the library found on
+        # the new one is used.
+        save "$1" "" "$(media)"
+        pull "$1" || job_failed "downloading Jellyfin failed"
+        save "$1" "$new_version" "$(media)"
+        if [ "$on" = 1 ]; then
+            systemctl enable "$SERVICE" >> "$LOG" 2>&1
+            systemctl restart "$SERVICE" || job_failed "Jellyfin did not start (see: journalctl -u $SERVICE)"
+        fi
     fi
     tidy "$1"
     rm -f "$STATE/state"
