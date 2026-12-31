@@ -40,6 +40,17 @@
 </div>
 %  }
 % }
+% for my $f (@{stash('nameless') || []}) {
+<div class="alert alert-warning" id="nameless-<%= $f->{uuid} %>">
+ <p><%= $f->{label} =~ /^[A-Za-z0-9_-]{1,64}$/ ? sprintf($TEXT->{'fs_same_name'}, $f->{label}) : $TEXT->{'fs_no_name'} %><br><small><%= join(', ', @{$f->{disks}}) %></small></p>
+ <form method="post" action="/filesystem" class="form-inline" style="display:inline-block">
+  <input type="hidden" name="action" value="changename"><input type="hidden" name="fs" value="<%= $f->{uuid} %>">
+  <input class="form-control input-sm" name="newfs" maxlength="64" required pattern="[A-Za-z0-9_][A-Za-z0-9_\-]*" aria-label="<%= $TEXT->{'fs_name'} %>" placeholder="<%= $TEXT->{'fs_name'} %>">
+  <button type="submit" class="btn btn-primary btn-sm"><%= $TEXT->{'fs_change_name'} %></button>
+ </form>
+ <a data-post class="btn btn-default btn-sm" onclick="return confirm('<%= ($TEXT->{'fs_delete?'}) %>')" href="?action=deletefs&fs=<%= $f->{uuid} %>&uuid=<%= $f->{uuid} %>"><i class="fa fa-trash"></i> <%= $TEXT->{'delete'} %></a>
+</div>
+% }
 
 <div class="row">
                         <div class="col-lg-12">

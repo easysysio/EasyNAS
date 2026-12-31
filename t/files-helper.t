@@ -179,6 +179,25 @@ sub names { my $j = shift; return { map { $_->{name} => $_ } @{ $j->{entries} ||
   ($j) = h(['put', 'pool/vol', 'docs', 0, 5, 1], "$out/c2");
   is($j->{error}, 'isdir', 'an upload never replaces a folder');
 
+  # Two uploads of one name, at the same time.
+  my ($i1, $i2) = ('a' x 16, 'b' x 16);
+  h(['put', 'pool/vol', 'two.txt', 0, 11, 0, $i1], "$out/c1");
+  h(['put', 'pool/vol', 'two.txt', 0, 10, 0, $i2], "$out/c2");
+  ok(!(grep { /easynas-part/ } keys %{ names((h(['list', 'pool/vol']))[0]) }), 'their parts are hidden');
+  ($j) = h(['put', 'pool/vol', 'two.txt', 6, 11, 0, $i1], "$out/c2");
+  ok($j->{done} && slurp("$vol/two.txt") eq 'hello world', 'two uploads of one name: the first is whole');
+  ($j) = h(['put', 'pool/vol', 'two.txt', 5, 10, 0, $i2], "$out/c2");
+  is($j->{error}, 'exists', '...the second does not take its place unasked');
+  is(slurp("$vol/two.txt"), 'hello world', '...it is as it was');
+  h(['put', 'pool/vol', 'two.txt', 0, 5, 1, $i2], "$out/c2");
+  is(slurp("$vol/two.txt"), 'world', '...only when asked');
+  ($j) = h(['put', 'pool/vol', 'two.txt', 0, 5, 1, '../../x'], "$out/c2");
+  is($j->{error}, 'badarg', 'not any id');
+  put_file("$vol/.$i1.easynas-part", 'x'); utime 1, 1, "$vol/.$i1.easynas-part"; put_file("$vol/.$i2.easynas-part", 'x');
+  h(['put', 'pool/vol', 'new.txt', 0, 5, 0, 'c' x 16], "$out/c2");
+  ok(!-e "$vol/.$i1.easynas-part" && -e "$vol/.$i2.easynas-part", 'what an upload left behind a day ago is removed');
+  unlink "$vol/.$i2.easynas-part", "$vol/two.txt", "$vol/new.txt";
+
   # Who can write in the folder too could have put something where the upload
   # keeps its first piece: never followed, never written into.
   symlink("$out/secret.txt", "$vol/.p.bin.easynas-part") or die;

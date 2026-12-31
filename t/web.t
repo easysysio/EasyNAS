@@ -415,6 +415,21 @@ my $L = 'EasyNAS::Controller::Login';
     'log line: name sanitised and truncated';
 }
 
+# Passwords are UTF-8; one set before 2.4.4 as Latin-1 still signs in.
+{
+  no warnings 'redefine';
+  my $stored;
+  local *EasyNAS::Controller::Login::read_admin_credential = sub { ('admin', $stored) };
+  my $ok = sub { EasyNAS::Controller::Login::admin_ok('admin', $_[0]) };
+  $stored = crypt("caf\xc3\xa9", '$6$testsalt$');
+  is $ok->("caf\x{e9}"), 1, 'a password with a letter like e-acute';
+  is $ok->('cafe'), 0, '...and no other';
+  $stored = crypt("caf\xe9", '$6$testsalt$');
+  is $ok->("caf\x{e9}"), 1, '...as it was set before 2.4.4';
+  $stored = crypt("\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d", '$6$testsalt$');
+  is $ok->("\x{5e9}\x{5dc}\x{5d5}\x{5dd}"), 1, 'one in Hebrew';
+}
+
 # End to end through the login page: wrong passwords until locked out, after
 # which even the right one is turned away.
 {
@@ -598,6 +613,14 @@ my $L = 'EasyNAS::Controller::Login';
   is scalar @SYS, 0, 'GET changes nothing';
   $tu->get_ok('/users?action=deleteuser&username=bob');
   is scalar @SYS, 0, '...not even a delete';
+
+  # The web administrator's name is no one else's.
+  for my $n (qw(admin Admin)) {
+    @SYS = (); @pw = ();
+    $tu->post_ok('/users' => form => { action => 'createuser', name => $n, password1 => 'x', password2 => 'x' })
+       ->content_like(qr/web administrator/);
+    is_deeply [@SYS, @pw], [], "no NAS user named $n";
+  }
 
   # Create an administrator
   @SYS = (); @pw = ();

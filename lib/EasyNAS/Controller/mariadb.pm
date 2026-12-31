@@ -221,7 +221,7 @@ sub setrootpw($self) {
  }
  # The root helper writes the statement (ALTER USER ... VIA unix_socket OR
  # mysql_native_password); the password reaches it on stdin.
- if (root_feed("$p1\n",'mysql','root-password')) {
+ if (root_feed(Mojo::Util::encode('UTF-8',$p1)."\n",'mysql','root-password')) {
   write_log($addon->{"name"},"INFO","MariaDB root password changed");
   $result="success"; $msg=$TEXT{'mariadb_pw_changed'};
  } else {

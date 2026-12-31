@@ -71,7 +71,7 @@ sub view ($self) {
         @problems = @$p;
         ($result, $msg) = ('fail', @problems ? $TEXT{'dir_problems'} : said($out));
       } else {
-        my ($done, $jout) = root_feed_do("$pass\n", 'directory', 'join', $form{dc}, $form{realm}, $form{admin});
+        my ($done, $jout) = root_feed_do(Mojo::Util::encode('UTF-8', $pass) . "\n", 'directory', 'join', $form{dc}, $form{realm}, $form{admin});
         if ($done) {
           ($result, $msg) = ('success', sprintf($TEXT{'dir_joined'}, uc $form{realm}));
           write_log("directory", "INFO", "joined the domain " . uc($form{realm}) . " as $form{admin}");
@@ -93,7 +93,7 @@ sub view ($self) {
     } elsif (($self->param('password') // '') eq '' || $self->param('password') =~ /[\r\n\0]/) {
       ($result, $msg) = ('fail', $TEXT{'dir_no_password'});
     } else {
-      ($done, $out) = root_feed_do($self->param('password') . "\n", 'directory', 'leave', $form{admin});
+      ($done, $out) = root_feed_do(Mojo::Util::encode('UTF-8', $self->param('password')) . "\n", 'directory', 'leave', $form{admin});
     }
     if (defined $done) {
       if ($done) {

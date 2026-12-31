@@ -20,7 +20,7 @@ open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
 my $real = do { local $/; <$fh> };
 my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
 my $subs = '';
-for my $n (qw(iso_date fs_check fs_devices fs_note fs_removing fs_info)) { $real =~ /^((?:our (?:\$CHECKS_DIR|\$SYS_BTRFS|\(\$RUN_DIR,)[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
+for my $n (qw(iso_date fs_check fs_devices fs_note fs_removing fs_blocks fs_nameless fs_info)) { $real =~ /^((?:our (?:\$CHECKS_DIR|\$SYS_BTRFS|\(\$RUN_DIR,)[^\n]*\n)?sub $n\b(?:[^\n]*\}$|.*?^\}))/ms or die "no $n"; $subs .= "$1\n" }
 put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
@@ -290,6 +290,28 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   like $says->('.alert-success'), qr{old copy of one of its disks is still connected: /dev/sdc, /dev/sdf\.}, 'an old copy of a disk: which one';
   @say = (1, '');
   unlike $says->('.alert-success'), qr/old copy/, '...only when there is one';
+}
+
+# ---- two of one name, and one without a name
+{
+  my ($a, $b, $c) = map { "$_-2222-3333-4444-555555555555" } qw(aaaaaaa1 aaaaaaa2 aaaaaaa3);
+  mkdir $stub->child('twins'); local $easynas::SYS_BTRFS = $stub->child('twins') . '';
+  local $easynas::Q{'btrfs-show'} = join "\n", map { "Label: $_->[0]  uuid: $_->[1]\n\tTotal devices 1 FS bytes used 1.00GiB\n\tdevid    1 size 5.00GiB used 1.00GiB path $_->[2]\n" }
+    ["'data'", $a, '/dev/sdb'], ["'data'", $b, '/dev/sdc'], ['none', $c, '/dev/sdd'];
+  my %f = easynas::fs_info();
+  is_deeply [keys %f], [], 'two of one name, none mounted: neither goes by it';
+  $t->get_ok('/filesystem')->element_exists("#nameless-$_ input[name=fs][value=$_]", '...the page asks for a name') for $a, $b, $c;
+  $t->text_like("#nameless-$a p", qr/named data too/)->text_like("#nameless-$c p", qr/has no name/)->text_like("#nameless-$b small", qr{/dev/sdc \(5\.00GiB\)});
+  mkdir "$easynas::SYS_BTRFS/$b";
+  %f = easynas::fs_info();
+  is_deeply [map { "$_ $f{$_}[0]" } keys %f], ["data $b"], '...the one that is mounted has the name';
+  $t->get_ok('/filesystem')->element_exists_not("#nameless-$b")->element_exists("#nameless-$a");
+  rmdir "$easynas::SYS_BTRFS/$b";
+  @easynas::DID = ();
+  $t->post_ok('/filesystem' => form => {action => 'mount', fs => $a})->text_like('.alert-danger', qr/needs a name/, '...and is not mounted by its uuid');
+  is_deeply \@easynas::DID, [], '...nothing done';
+  $t->post_ok('/filesystem' => form => {action => 'changename', fs => $a, newfs => 'other'})->element_exists('.alert-success', 'a name for it');
+  is_deeply \@easynas::DID, ["fs label $a other"], '...by its uuid';
 }
 
 done_testing;

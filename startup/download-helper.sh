@@ -261,6 +261,30 @@ console-log-level=warn
     chown "$ACCOUNT" "$HOME_DIR/aria2.session" || die "cannot give the list to $ACCOUNT"
     ;;
 
+renamed)
+    # The file system $1 is called $2 now (easynas-root fs label): the settings,
+    # the unit's folder and the unfinished downloads' .torrent files. It is not
+    # mounted, so nothing runs.
+    [ $# -eq 2 ] || usage
+    good_vol "$1/x" && good_vol "$2/x" || die "not a file system's name"
+    is_on && die "Download Station is on"
+    for f in "$CONF" "$DROPIN/easynas.conf"; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        text=$(sed "s|^volume=$1/|volume=$2/|; s|^BindPaths=$MNT/$1/|BindPaths=$MNT/$2/|" "$f") || die "cannot read $f"
+        put_file "$f" "$text
+" 644 "" || die "cannot write $f"
+    done
+    list="$HOME_DIR/aria2.session"
+    if [ -s "$list" ] && [ ! -L "$list" ]; then
+        setpriv --reuid="$ACCOUNT" --regid="$ACCOUNT" --clear-groups --no-new-privs -- sh -c '
+            umask 002
+            sed "s|^$2/|$3/|; s|^ dir=$2/| dir=$3/|" "$1" > "$1.new" && mv -f "$1.new" "$1"
+        ' sh "$list" "$MNT/$1" "$MNT/$2" 2>> "$LOG" || die "the unfinished downloads were not taken along"
+    fi
+    systemctl daemon-reload
+    log "the file system $1 is called $2 now"
+    ;;
+
 reset)
     [ $# -eq 0 ] || usage
     systemctl disable --now "$SERVICE" 2>/dev/null

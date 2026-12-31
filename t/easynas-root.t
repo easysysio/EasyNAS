@@ -386,6 +386,58 @@ for my $bad ($act, $root_uuid, 'nosuchuuid', '99999999-0000-0000-0000-0000000000
 is $rc, 0, 'rename a file system';
 like $calls, qr{^btrfs filesystem label /dev/sdb new$}m, '...its label';
 ok -d "$r/mnt/new" && !-e "$r/mnt/old", '...and its directory';
+{
+  # Its name where it is written down, and only its.
+  my %conf = (
+    'fstab' => ["LABEL=old /mnt/old btrfs rw 0 0\nLABEL=old2 /mnt/old2 btrfs rw 0 0\n/mnt/old/media/lxc /var/lib/lxc none bind,x-systemd.requires-mounts-for=/mnt/old,nofail 0 0 # easynas-lxc-storage\n",
+                "LABEL=new /mnt/new btrfs rw 0 0\nLABEL=old2 /mnt/old2 btrfs rw 0 0\n/mnt/new/media/lxc /var/lib/lxc none bind,x-systemd.requires-mounts-for=/mnt/new,nofail 0 0 # easynas-lxc-storage\n"],
+    'samba/smb.conf' => ["[old]\n path = /mnt/old/old\n[b]\n path = /mnt/old2/old\n[c]\n path = /srv/mnt/old/x\n", "[old]\n path = /mnt/new/old\n[b]\n path = /mnt/old2/old\n[c]\n path = /srv/mnt/old/x\n"],
+    'exports' => ["/mnt/old/docs *(rw)\n", "/mnt/new/docs *(rw)\n"],
+    'easynas/minidlna' => ["media_dir=V,/mnt/old\n", "media_dir=V,/mnt/new\n"],
+    'easynas/jellyfin.conf' => ["volume=old/jellyfin\nmedia=old/films\nmedia=older/films\n", "volume=new/jellyfin\nmedia=new/films\nmedia=older/films\n"],
+    'easynas/cloudbackup/jobs/job1.conf' => ["volume=old/docs\npath=EasyNAS/nas/old/docs\n", "volume=new/docs\npath=EasyNAS/nas/old/docs\n"],
+    'easynas/antivirus/settings' => ["all=0\nfolders=x/old,old/docs,old2/a,old/b\n", "all=0\nfolders=x/old,new/docs,old2/a,new/b\n"],
+    'easynas/download.conf' => ["volume=old/dl\n", "volume=old/dl\n"],
+  );
+  my %was;
+  for my $f (sort keys %conf) {
+    my $p = "$r/etc";
+    for (split m{/}, $f =~ s{/?[^/]*$}{}r) { $p .= "/$_"; mkdir $p unless -d $p }
+    $was{$f} = slurp("$r/etc/$f"); put("$r/etc/$f", $conf{$f}[0]);
+  }
+  mkdir "$r/etc/easynas/snapshots"; mkdir "$r/etc/easynas/snapshots/$_" for qw(old old2);
+  put("$d/bin/download-helper", "#!/bin/sh\necho \"download-helper \$*\" >> $d/calls\n"); chmod 0755, "$d/bin/download-helper";
+  mkdir "$r/mnt/old"; rmdir "$r/mnt/new";
+  ($rc, $calls) = run(qw(fs label old new));
+  is $rc, 0, 'rename one that shares, schedules and add-ons use';
+  is slurp("$r/etc/$_"), $conf{$_}[1], "...its name in $_" for sort keys %conf;
+  ok -d "$r/etc/easynas/snapshots/new" && -d "$r/etc/easynas/snapshots/old2" && !-e "$r/etc/easynas/snapshots/old", '...and the schedules of its snapshots';
+  like $calls, qr/^download-helper renamed old new$/m, "...Download Station's by its own helper";
+  for my $f (keys %was) { defined $was{$f} ? put("$r/etc/$f", $was{$f}) : unlink "$r/etc/$f" }
+  rmdir "$r/etc/easynas/snapshots/$_" for qw(new old2); rmdir "$r/etc/easynas/snapshots";
+
+  # Two of one name.
+  my ($t1, $t2) = map { "$_-2222-3333-4444-555555555555" } qw(aaaaaaa1 aaaaaaa2);
+  my %one = map { $_->[0] => "Label: 'twin'  uuid: $_->[0]\n\tdevid    1 size 1G used 0 path $_->[1]\n" } [$t1, '/dev/sdb'], [$t2, '/dev/sdf'];
+  put("$d/show/$_", $one{$_}) for $t1, $t2;
+  put("$d/show/twin", $one{$t1} . "\n" . $one{$t2});
+  mkdir "$r/mnt/twin";
+  for my $c ([qw(fs label twin free)], [qw(fs mount twin)], [qw(fs mount-label twin rw)], [qw(fs mkfs twin single /dev/sdb)]) {
+    ($rc, $calls) = run(@$c);
+    is $rc, 2, "refused, two have the name: @$c";
+    unlike $calls, qr/^(?:mount|mkfs|wipefs)|filesystem label/m, '...nothing done';
+  }
+  ($rc, $calls) = run('fs', 'label', $t2, 'free');
+  is $rc, 0, 'one of the two renamed by its uuid';
+  like $calls, qr{^btrfs filesystem label /dev/sdf free$}m, '...that one';
+  ok -d "$r/mnt/twin" && !-e "$r/mnt/free", '...and the directory stays with the name';
+  is((run('fs', 'label', $t2, 'new'))[0], 2, '...not to a name whose directory is there');
+  is((run('fs', 'label', $act, 'free'))[0], 2, '...not one that is mounted');
+  put("$d/show/twin", $one{$t1});
+  ($rc) = run('fs', 'label', $t1, 'free');
+  ok $rc == 0 && -d "$r/mnt/free" && !-e "$r/mnt/twin", 'the only one of its name, by its uuid: as by its name';
+  rmdir "$r/mnt/free"; unlink "$d/show/$_" for $t1, $t2, 'twin';
+}
 ($rc) = run(qw(fs label busy x));
 is $rc, 2, 'rename refused: no file system "busy" by that name';
 ($rc) = run(qw(fs label old ROOT));
@@ -418,7 +470,7 @@ SH
   put("$d/bin/mount", $m);
 }
 ($rc, $calls) = run(qw(fs mount-label data rw,compress=zstd,noatime));
-is $calls, "mount -t btrfs -o rw,compress=zstd,noatime LABEL=data $r/mnt/data\n", 'mount by label, with options';
+is $calls, "btrfs filesystem show data\nmount -t btrfs -o rw,compress=zstd,noatime LABEL=data $r/mnt/data\n", 'mount by label, with options';
 ($rc, $calls) = run(qw(fs remount data ro));
 is $calls, "mount -o remount,ro $r/mnt/data\n", 'remount';
 ($rc, $calls) = run(qw(fs umount data));

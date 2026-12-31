@@ -609,10 +609,12 @@
     function sendFile(it) {
       var file = it.file;
       cur.textContent = (it.sub ? it.sub + '/' : '') + file.name;
+      // This upload's own, so that another one of the same name doesn't mix with it.
+      var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
       function send(offset, overwrite) {
         if (cancelled) return Promise.resolve(false);
         var blob = file.slice(offset, offset + CHUNK);
-        return post('upload', { path: dirOf(it), name: file.name, offset: offset, total: file.size, overwrite: overwrite ? 1 : 0 }, blob)
+        return post('upload', { path: dirOf(it), name: file.name, offset: offset, total: file.size, overwrite: overwrite ? 1 : 0, id: id }, blob)
           .then(function (res) {
             if (res.ok) {
               progress(res.size);
@@ -623,7 +625,8 @@
                          : askOverwrite(cur.textContent, done < items.length - 1);
               return decide.then(function (d) {
                 if (d.all) policy = d.replace;
-                return d.replace ? send(0, true) : 'skipped';
+                // (It came there while this one was sent: all of it is on the NAS already.)
+                return d.replace ? send(offset + blob.size === file.size ? file.size : 0, true) : 'skipped';
               });
             }
             // The server has a different amount than we thought: carry on from there.

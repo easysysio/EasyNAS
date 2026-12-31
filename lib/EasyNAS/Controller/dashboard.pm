@@ -213,6 +213,10 @@ sub health {
     $safe = $may if !defined $safe || $may < $safe;
     $unsafe //= $n if !$may;
   }
+  my %same;
+  for (grep { $_->{label} =~ /^[A-Za-z0-9_-]{1,64}$/ && !$same{$_->{label}}++ } fs_nameless()) {
+    push @wrong, { level => 'warn', url => '/filesystem', title => sprintf($TEXT->{home_fs_same_name}, $_->{label}), text => $TEXT->{home_fs_same_name_text} };
+  }
   my %w;
   my $percent = $total ? int(100 * $used / $total) : 0;
   $w{storage} = !@names ? { big => $TEXT->{home_no_storage} }

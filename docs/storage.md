@@ -47,6 +47,15 @@ nothing uses: not the system's, nor one of a mounted filesystem.
 Existing pools can be mounted/unmounted, renamed, grown by adding devices, and monitored
 (usage, health, degraded-array warnings).
 
+**Renaming** (Unmount it, then **Settings → Name**): from EasyNAS 2.4.4, its shares, snapshot
+schedules, cloud backups and add-ons go on with the new name once it is mounted again. In
+earlier versions they stay on the old name. Only Jellyfin's libraries have to be pointed to the new
+folders, in Jellyfin.
+
+**Two filesystems with one name**, for example after you connect a disk of another NAS: from
+EasyNAS 2.4.4, the page asks for a new name for the one that isn't mounted, or for either when
+neither is. Until then it can only be renamed or deleted.
+
 From EasyNAS 2.4.3, the **Size** column shows about how much fits in files, with the size of
 all the disks together below it: four 10 GB disks in RAID 5 are 30 GB for files and 40 GB of
 disks. The disks can have different sizes. On the **Disks** tab, **Reserved** is the space

@@ -27,7 +27,8 @@
 #   delete <path>...
 #   move   <destdir> <path>...
 #   copy   <destdir> <path>...
-#   put    <dir> <name> <offset> <total> <overwrite>   upload chunk on stdin
+#   put    <dir> <name> <offset> <total> <overwrite> [<id>]   upload chunk on stdin
+#          (<id>: this upload's own, so that two of one name don't mix)
 #
 # Every op but `read` and `zip` prints one line of JSON: {"ok":1,...} or
 # {"ok":0,"error":"<code>","detail":"..."} and exits 0 / 1.
@@ -42,7 +43,7 @@ use filetest 'access';
 use Cwd qw(realpath);
 use Encode ();
 use Errno qw(EACCES EPERM ENOENT EEXIST ENOTEMPTY ENOSPC EDQUOT ENOTDIR EISDIR EROFS);
-use Fcntl qw(:mode O_WRONLY O_CREAT O_EXCL O_RDONLY O_DIRECTORY O_NOFOLLOW F_SETFD);
+use Fcntl qw(:mode O_WRONLY O_CREAT O_EXCL O_RDONLY O_DIRECTORY O_NOFOLLOW O_NONBLOCK F_SETFD);
 use JSON::PP ();
 use Compress::Raw::Zlib ();
 use File::Temp ();
@@ -198,6 +199,41 @@ sub run {
   ($err) = split(/\n/, $err);
   ($err //= '') =~ s{/proc/self/fd/\d+/}{}g;
   return ($? >> 8 || ($? ? 1 : 0), $err);                  # (killed: not done either)
+}
+
+# Has the held folder $dir a list of who may open what is made in it?
+my $GETFACL = '/usr/bin/getfacl';
+sub has_list {
+  my ($dir) = @_;
+  return 0 unless -x $GETFACL;
+  open(my $fh, '-|', $GETFACL, '-d', '-c', '-p', '-n', '--', $dir) or return 0;
+  my $some = grep { /^(?:user|group):\d+:/ } <$fh>;
+  close $fh;
+  return $some ? 1 : 0;
+}
+
+# What was copied into such a folder has the list, but cut down to the rights
+# the file had where it was: with a list, a file's group rights are the most
+# anyone on it gets. So those are given back, as if it had been made here; a
+# program stays one. Others may write there too, and swap things while this
+# runs as root: only what was opened is changed, and no link is followed.
+sub open_list {
+  my ($p) = @_;
+  my @l = lstat($p) or return;
+  return unless S_ISDIR($l[2]) || S_ISREG($l[2]);
+  sysopen(my $h, $p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK) or return;
+  my @s = stat($h);
+  if (S_ISREG($s[2])) {
+    chmod(($s[2] & 0707) | ($s[2] & 0100 ? 0770 : 0660), $h) if $s[3] == 1;
+  }
+  elsif (S_ISDIR($s[2])) {
+    chmod(($s[2] & 02707) | 0770, $h);
+    my $at = '/proc/self/fd/' . fileno($h);
+    opendir(my $dh, $at) or return;
+    my @in = grep { $_ ne '.' && $_ ne '..' } readdir($dh);
+    closedir $dh;
+    open_list("$at/$_") for @in;
+  }
 }
 
 # A file name as text for the UI. Names are bytes on disk; one that is not
@@ -631,13 +667,16 @@ if ($op eq 'move' || $op eq 'copy') {
     # As root the owner always goes along: a program that runs as its owner
     # (set-user-ID) would run as root in a copy that is root's.
     my $own = $> == 0 ? ',ownership' : '';
-    my @as_there = ('--no-preserve=mode', "--preserve=timestamps$own");
+    # (--no-preserve=mode would take the list off again: only without one.)
+    my $list = $far && has_list($into);
+    my @as_there = ($list ? () : '--no-preserve=mode', "--preserve=timestamps$own");
     my ($rc, $err);
     if ($op eq 'move') {
       if (rename($from, $target)) { push @done, $text; next; }
       # Across volumes rename() can't do it: copied, then removed.
       if ($far) {
         ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto', @as_there, '--', $from, $target);
+        open_list($target) if $rc == 0 && $list;
         ($rc, $err) = run('/bin/rm', '-rf', '--one-file-system', '--', $from) if $rc == 0;
       } else {
         ($rc, $err) = run('/bin/mv', '--', $from, $target);
@@ -647,6 +686,7 @@ if ($op eq 'move' || $op eq 'copy') {
       # copy where the filesystem supports it (btrfs), a plain one elsewhere.
       ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto',
                         ($far ? @as_there : "--preserve=mode,timestamps$own"), '--', $from, $target);
+      open_list($target) if $rc == 0 && $list;
     }
     if ($rc != 0) {
       my $code = $err =~ /denied|not permitted/i ? 'denied'
@@ -668,12 +708,13 @@ if ($op eq 'move' || $op eq 'copy') {
 # never appears half-written and an interrupted upload leaves no broken file
 # under the real name.
 if ($op eq 'put') {
-  my ($reldir, $name, $offset, $total, $overwrite) = @ARGV;
+  my ($reldir, $name, $offset, $total, $overwrite, $id) = @ARGV;
   my $dir = hold(target_dir($reldir), $MIN_DEPTH);
   fail('badname') unless good_name($name) && length($name) + length($PART) + 1 <= 255;
   fail('badarg')  unless defined $offset && $offset =~ /^\d+$/ && defined $total && $total =~ /^\d+$/;
   my $final = "$dir/$name";
-  my $part  = "$dir/.$name$PART";
+  fail('badarg')  if defined $id && $id !~ /\A[0-9a-f]{16}\z/;
+  my $part  = "$dir/." . ($id // $name) . $PART;
 
   if ($offset == 0) {
     my @f = lstat($final);
@@ -683,6 +724,10 @@ if ($op eq 'put') {
   set_umask($dir);
   my $fh;
   if ($offset == 0) {
+    # What uploads that were never finished left here: a day old, and one's own.
+    if (opendir(my $dh, $dir)) {
+      for (grep { /\Q$PART\E\z/ } readdir $dh) { my @p = lstat("$dir/$_"); unlink "$dir/$_" if @p && S_ISREG($p[2]) && $p[4] == $> && $p[9] < time - 86400 }
+    }
     # A new file, never one that is there: others may write in the folder too,
     # and a link of theirs by this name would lead anywhere.
     unlink $part;
@@ -722,7 +767,10 @@ if ($op eq 'put') {
   close($fh) or fail(errcode(), $!);
 
   if ($size == $total) {
-    rename($part, $final) or fail(errcode(), $!);
+    # Without asking, never over a file that came there meanwhile. (The part
+    # stays: sent again with nothing more and "overwrite", it takes its place.)
+    if ($overwrite) { rename($part, $final) or fail(errcode(), $!) }
+    else            { link($part, $final) or fail(errcode(), $!); unlink $part }
     out({ ok => 1, size => $size + 0, done => 1 });
   } else {
     out({ ok => 1, size => $size + 0, done => 0 });

@@ -480,7 +480,8 @@ UsePAM yes
 # on the Users page while the NAS is in a domain.
 PAMServiceName easynas-sshd
 X11Forwarding yes
-Subsystem	sftp	/usr/lib/ssh/sftp-server
+# (sshd's own: the program for it has moved between openSUSE's versions.)
+Subsystem	sftp	internal-sftp
 AcceptEnv LANG LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES
 AcceptEnv LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT
 AcceptEnv LC_IDENTIFICATION LC_ALL
@@ -1115,7 +1116,7 @@ fi
 #### mariadb ####
 %package        srv-mariadb
 Version:        %{version}
-Release:        19
+Release:        20
 Summary:        MariaDB addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1227,7 +1228,7 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1392,7 +1393,7 @@ fi
 ##### SSH ####
 %package        fs-ssh
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        SSH addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1621,7 +1622,7 @@ fi
 # startup/cloudbackup-helper.sh (in the core, which sudoers names).
 %package        stg-cloudbackup
 Version:        %{version}
-Release:        9
+Release:        10
 Summary:        Cloud Backup addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}

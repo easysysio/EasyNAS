@@ -279,6 +279,8 @@ sub add_job($self) {
   return failed('cloud_password_rules') if length($pw) < 8 || length($pw) > 128 || $pw =~ /[\r\n]/;
   return failed('cloud_password_mismatch') if $pw ne ($self->param('password2') // '');
  }
+ # (Not encoded: the same password must go on giving the same key as before
+ # 2.4.4, or what is in the cloud could not be read again.)
  my ($rc, $out, $err) = helper($enc ? "$pw\n" : undef, 'job-add', $a, $v, $enc, @s);
  return failed('cloud_job_exists') if $rc == 5;
  return failed('cloud_job_add_failed', $err) if $rc != 0;

@@ -60,6 +60,25 @@ helper(qw(vol access data projects), "user:$me:rw");
 is acl("$v/new.txt"), "group::--- mask::rw- other::--- user:$uid:rwx user::rw-", 'a new file: whoever may write in the folder may write in it, whatever the umask';
 is acl("$v/newdir", '-d'), acl($v, '-d'), '...a new folder passes the list on';
 
+# The File Manager: what is copied or moved in from another folder gets the list
+# too, as if it had been made here.
+{
+  my $p = "$d/root/mnt/data/plain";
+  mkdir $p; mkdir "$p/box"; put("$p/$_", 'x') for qw(letter.txt run.sh box/in.txt);
+  chmod 0600, "$p/letter.txt", "$p/box/in.txt"; chmod 0755, "$p/run.sh"; chmod 0700, "$p/box";
+  symlink("$d/outside", "$p/box/link");
+  my $files = sub { open(my $h, '-|', $^X, "$FindBin::Bin/../lib/EasyNAS/files-helper.pl", "$d/root/mnt", @_) or die; local $/; my $o = <$h>; close $h; return $o };
+  like $files->('copy', 'data/projects', 'data/plain/letter.txt'), qr/"ok":1/, 'a private file copied into it';
+  is acl("$v/letter.txt"), acl("$v/new.txt"), '...is open to who is listed';
+  is sprintf('%o', (stat "$p/letter.txt")[2] & 07777), '600', '...the one it was copied from is as it was';
+  like $files->('move', 'data/projects', 'data/plain/run.sh', 'data/plain/box'), qr/"ok":1/, 'a program and a folder moved into it';
+  is acl("$v/run.sh"), "group::--- mask::rwx other::--- user:$uid:rwx user::rwx", '...a program stays one';
+  is acl("$v/box"), acl("$v/newdir"), '...the folder';
+  is acl("$v/box", '-d'), acl($v, '-d'), '...which passes it on';
+  is acl("$v/box/in.txt"), acl("$v/new.txt"), '...and what is in it';
+  is sprintf('%o', (stat "$d/outside")[2] & 07777), '600', '...not what a link in it points to';
+}
+
 # The Volumes page's owner and permissions take its place.
 my $group = getgrgid((split ' ', $()[0]);
 ($rc) = helper(qw(vol owner data projects), $me, $group, '750');

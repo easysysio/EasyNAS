@@ -563,6 +563,13 @@ job-run)
     [[ "$J_BW" = 0 ]] || extra+=(--bwlimit "$((J_BW * 125000))B")
     [[ "$(provider_of "$J_ACCT")" != drive ]] || extra+=(--drive-stop-on-upload-limit)
     log "backup $job: $J_VOL to $J_ACCT"
+    # rclone puts the old copy of a changed file in versions/ before it sends the
+    # new one. Cut short in between, "current" lacks the file: so what is under
+    # way is noted in the cloud too (another NAS may do the restore), until a
+    # backup is complete, and a restore of the latest takes those from versions/.
+    if ! out=$(printf '%s\n' "$stamp" | timeout 120 "${RC[@]}" rcat "${DST}unfinished/$stamp" 2>&1); then
+        drop_snap; fail "the account does not answer: $(printf %s "$out" | tail -n 1 | clean)"
+    fi
     "${RC[@]}" sync "$src" "${DST}current" --backup-dir "${DST}versions/$stamp" \
         --exclude "/.easynas/**" --skip-links --stats 1m --stats-one-line --stats-log-level NOTICE \
         --log-level NOTICE --log-file "$joblog" ${extra[@]+"${extra[@]}"} &
@@ -574,6 +581,7 @@ job-run)
         err=$(last_error "$joblog")
         fail "${err:-rclone ended with $rc}"
     fi
+    timeout 120 "${RC[@]}" purge "${DST}unfinished" >> "$joblog" 2>&1 || log "backup $job: its note in the cloud that it was under way is still there"
     # Versions older than the days kept, by the date in their name (a file's
     # own date is when it was last changed, not when it was replaced).
     if [[ "$J_KEEP" != 0 ]]; then
@@ -651,10 +659,29 @@ job-restore)
         exit 1
     }
     trap stopped TERM INT
+    # The latest, when the last backups were cut short: the files they had put
+    # away and not sent again, from the newest of them that has one.
+    late=()
+    if [[ "$2" = current ]]; then
+        if out=$(timeout 120 "${RC[@]}" lsf "${DST}unfinished" 2>&1); then
+            while IFS= read -r s; do good_stamp "$s" && late+=("$s"); done < <(printf '%s\n' "$out" | sort -r)
+        elif ! printf %s "$out" | grep -qi 'directory not found'; then
+            give; fail "the account does not answer: $(printf %s "$out" | tail -n 1 | clean)"
+        fi
+    fi
     "${RC[@]}" copy "$from" "$MNT/$to" --stats 1m --stats-one-line --stats-log-level NOTICE \
         --log-level NOTICE --log-file "$rlog" &
     pid=$!
     wait "$pid"; rc=$?; pid=""
+    for s in ${late[@]+"${late[@]}"}; do
+        [[ $rc -eq 0 ]] || break
+        "${RC[@]}" copy "${DST}versions/$s" "$MNT/$to" --ignore-existing --stats 1m --stats-one-line --stats-log-level NOTICE \
+            --log-level NOTICE --log-file "$rlog" &
+        pid=$!
+        wait "$pid"; rc=$?; pid=""
+        # (Cut short before it had put anything away: no such version.)
+        [[ $rc -ne 3 ]] || rc=0
+    done
     give
     if [[ $rc -ne 0 ]]; then
         err=$(last_error "$rlog")

@@ -2,6 +2,7 @@ package EasyNAS::Controller::Users;
 use lib '/easynas/lib/EasyNAS/Controller';
 use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
+use Mojo::Util qw(encode);
 
 
 # The outcome of the last action, also read by the setup wizard (wizard.pm),
@@ -109,6 +110,10 @@ sub view ($self) {
 # Names as useradd and the sign-in page accept them.
 sub good_name { my ($n)=@_; return (defined $n && $n =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/) ? 1 : 0; }
 
+# The name of the web administrator, who is no account of the NAS: one of that
+# name could never sign in, as the web administrator would be meant.
+sub web_admin { my ($n)=@_; return lc $n eq lc(EasyNAS::Controller::Login::admin_name() // 'admin') ? 1 : 0; }
+
 # The supplementary groups to give an account: the ticked ones that exist,
 # plus the admin group when "Administrator" is ticked. As one -G list.
 sub group_list($self) {
@@ -148,7 +153,7 @@ sub clean_desc { my ($d)=@_; $d //= ""; $d =~ s/[:\x00-\x1f\x7f]//g; return subs
 sub set_passwords {
  my ($name,$password)=@_;
  return 'users_failed_to_change_password' if !defined $password || $password =~ /[\x00\r\n]/;
- my ($ok,$st)=root_feed("$password\n",'user','password',$name);
+ my ($ok,$st)=root_feed(encode('UTF-8',$password)."\n",'user','password',$name);
  # (3: only Samba's was not set) Whoever signed in with the old one is out.
  EasyNAS::Controller::Login::end_sessions(EasyNAS::Controller::Twofactor::account($name)) if $ok || $st == 3;
  return '' if $ok;
@@ -166,7 +171,7 @@ sub set_admin_password {
  my ($password)=@_;
  my @c=('.','/',0..9,'A'..'Z','a'..'z');
  my $salt='$6$'.join('',map { $c[int rand @c] } 1..16).'$';
- my $hash=crypt($password,$salt);
+ my $hash=crypt(encode('UTF-8',$password),$salt);
  return 'users_failed_to_change_password' if !defined $hash || $hash !~ /^\$6\$/;
  # easynas makes its files in /etc/easynas (conf-perms.sh): write a 0600 temp file next to
  # admin.conf and rename it over, so a failed write never leaves it half-done.
@@ -208,6 +213,12 @@ sub adddomainuser($self) {
     {
      $result="fail";
      $msg=$TEXT{'users_bad_domain_name'};
+     return;
+    }
+ if (web_admin($name))
+    {
+     $result="fail";
+     $msg=$TEXT{'users_name_admin'};
      return;
     }
  if ($admin && !ensure_admin_group())
@@ -272,6 +283,12 @@ sub createuser($self) {
      $msg=$TEXT{'users_bad_name'} || "A user name starts with a letter and has only letters, digits, '.', '_' and '-'.";
      return;
     }
+ if (web_admin($name))
+    {
+     $result="fail";
+     $msg=$TEXT{'users_name_admin'};
+     return;
+    }
  if (!$password1)
     {
      $result="fail";
@@ -327,7 +344,10 @@ sub deleteuser($self) {
     }
 
     # Not the account signed in: that would lock its administrator out.
-    if ($username eq ($self->session('user') // ''))
+    # (One named like the web administrator, from before that was refused, is
+    # another account than the one signed in by that name.)
+    my $is_other=web_admin($username) && !$self->session('nas_admin');
+    if ($username eq ($self->session('user') // '') && !$is_other)
     {
      write_log("users","WARNING","user $username: not deleted, it is the one signed in");
      $result="fail";
@@ -337,7 +357,7 @@ sub deleteuser($self) {
 
     # Its two-factor sign-in and its sessions go with it: they are kept by the account's
     # number, which a later account can get. Looked up while there is one.
-    my $two=EasyNAS::Controller::Twofactor::account($username);
+    my $two=web_admin($username) ? undef : EasyNAS::Controller::Twofactor::account($username);
 
     # A domain user: off EasyNAS only (the domain keeps it).
     if (kind_of($users{$username}) ne 'local')

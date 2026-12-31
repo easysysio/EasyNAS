@@ -36,6 +36,7 @@ while (<$spec>) {
   push @pat, $dir ? qr{^$re$} : qr{^$re(?:/.*)?$};
 }
 close $spec;
+is system('grep', '-qE', '^Subsystem\ssftp\sinternal-sftp$', "$root/easynas.spec"), 0, "SFTP is sshd's own: no program to look for";
 ok @pat > 50, 'read the %files entries';
 
 my @missing;

@@ -4,6 +4,7 @@ use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
 use Digest::SHA qw(sha256_hex);
 use JSON::PP ();
+use Mojo::Util qw(encode);
 
 my $msg;
 my $result;
@@ -313,10 +314,22 @@ sub nas_user_ok ($user, $pass) {
   return 0 if $pass =~ /[\x00\r\n]/;
   # The root helper checks it against /etc/shadow (the hash never comes here):
   # the password on stdin, never on a command line.
-  open(my $h, '|-', '/usr/bin/sudo', '-n', '/easynas/startup/easynas-root', 'auth', $user) or return 0;
-  print $h "$pass\n";
-  close($h);
-  return $? == 0 ? 1 : 0;
+  for my $p (pass_bytes($pass)) {
+    open(my $h, '|-', '/usr/bin/sudo', '-n', '/easynas/startup/easynas-root', 'auth', $user) or return 0;
+    print $h "$p\n";
+    close($h);
+    return 1 if $? == 0;
+  }
+  return 0;
+}
+
+# A password as the bytes that are checked: UTF-8, as everything else on the NAS
+# writes it. Before 2.4.4 one with letters like \x{e9}, but none beyond Latin-1, was
+# set as Latin-1: that still signs in here, until it is changed.
+sub pass_bytes ($pass) {
+  my @p = (encode('UTF-8', $pass));
+  push @p, encode('ISO-8859-1', $pass) if $pass =~ /[^\x00-\x7f]/ && $pass !~ /[^\x00-\xff]/;
+  return @p;
 }
 
 # 1 when $user/$pass are the web administrator's (admin.conf). crypt() with
@@ -326,8 +339,11 @@ sub admin_ok ($user, $pass) {
   my ($auth_user, $stored) = read_admin_credential();
   return 0 unless defined $stored && $stored ne '' && defined $user && defined $pass;
   return 0 unless $user eq $auth_user;
-  my $hash = crypt($pass, $stored);
-  return (defined $hash && ct_eq($hash, $stored)) ? 1 : 0;
+  for my $p (pass_bytes($pass)) {
+    my $hash = crypt($p, $stored);
+    return 1 if defined $hash && ct_eq($hash, $stored);
+  }
+  return 0;
 }
 
 # The web administrator's account name ("admin"), or undef before first boot.

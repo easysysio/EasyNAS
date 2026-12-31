@@ -625,7 +625,8 @@ my %BIN = (btrfs => '/usr/sbin/btrfs', 'mkfs.btrfs' => '/usr/sbin/mkfs.btrfs', w
            mount => '/usr/bin/mount', umount => '/usr/bin/umount', smartctl => '/usr/sbin/smartctl',
            du => '/usr/bin/du', 'systemd-run' => '/usr/bin/systemd-run',
            firstboot => '/easynas/startup/firstboot.sh', 'fs-check' => '/easynas/startup/fs-check.pl',
-           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
+           'fs-redundancy' => '/easynas/startup/fs-redundancy.pl',
+           'download-helper' => '/easynas/startup/download-helper.sh', cloudbackup => '/easynas/startup/cloudbackup-helper.sh',
            download => '/easynas/startup/download-helper.sh', antivirus => '/easynas/startup/antivirus-helper.pl',
            curl => '/usr/bin/curl', openssl => '/usr/bin/openssl',
            getfacl => '/usr/bin/getfacl', setfacl => '/usr/bin/setfacl', find => '/usr/bin/find', chown => '/usr/bin/chown', sh => '/bin/sh');
@@ -833,16 +834,37 @@ sub wipe_disk {
 
 # `btrfs filesystem show <what>`: (label, uuid, member devices), or () when
 # there is no such file system.
-sub btrfs_show {
+# Two can have one name (a disk of another NAS): then the one that is mounted
+# is meant, and with neither mounted nothing is done by that name.
+sub btrfs_all {
   my ($what) = @_;
   open(my $fh, '-|', bin('btrfs'), 'filesystem', 'show', $what) or return ();
   my $s = slurp_fh($fh);
   close $fh;
   return () if $? != 0;
-  my ($label) = $s =~ /Label:\s*'([^']*)'/;
-  my ($uuid)  = $s =~ /uuid:\s*([0-9a-fA-F-]{36})/;
-  return () unless defined $uuid;
-  return ($label // '', lc $uuid, $s =~ m{\bpath\s+(/dev/\S+)}g);
+  my @all;
+  for my $one (split /^(?=Label:)/m, $s) {
+    my ($uuid) = $one =~ /uuid:\s*([0-9a-fA-F-]{36})/ or next;
+    my ($label) = $one =~ /Label:\s*'([^']*)'/;
+    push @all, [$label // '', lc $uuid, $one =~ m{\bpath\s+(/dev/\S+)}g];
+  }
+  return @all;
+}
+sub btrfs_show {
+  my ($what) = @_;
+  my @all = btrfs_all($what);
+  if (@all > 1) {
+    @all = grep { active($_->[1]) } @all;
+    refuse("more than one file system is named $what: rename one") unless @all == 1;
+  }
+  return @all ? @{ $all[0] } : ();
+}
+# The system's own, by its label: but not one of another NAS's system disk,
+# next to the one this NAS runs from.
+sub not_this_system {
+  my ($label, $uuid) = @_;
+  return if ($label eq 'ROOT' || $label eq 'BOOT') && grep { $_->[1] ne $uuid && active($_->[1]) } btrfs_all($label);
+  not_system($label);
 }
 sub active { my ($uuid) = @_; return -e "$PREFIX/sys/fs/btrfs/$uuid" }
 
@@ -853,10 +875,35 @@ sub active { my ($uuid) = @_; return -e "$PREFIX/sys/fs/btrfs/$uuid" }
 sub after_mount {
   my $is = sub { no warnings 'exec'; return system({ $SYSTEMCTL } $SYSTEMCTL, $_[0], '--quiet', $_[1]) == 0 };
   my @start = grep { $is->('is-enabled', $_) && !$is->('is-active', $_) }
-              qw(mariadb.service lxc.service easynas-jellyfin.service nfs-server.service);
+              qw(mariadb.service lxc.service easynas-jellyfin.service nfs-server.service easynas-minidlna.service);
   { no warnings 'exec';
     system { $SYSTEMCTL } $SYSTEMCTL, '--no-block', 'start', @start if @start;
     system { $SYSTEMCTL } $SYSTEMCTL, '--no-block', 'reload', 'easynas-tgtd.service' if $is->('is-active', 'easynas-tgtd.service'); }
+}
+
+# What names the file system $old in EasyNAS's settings: [file, its text with
+# $new instead]. (Looked at before anything is changed: a file that can't be
+# written stops it here. Download Station's: download-helper.sh.)
+sub naming_fs {
+  my ($old, $new) = @_;
+  my @f = map { "$PREFIX/etc/$_" } qw(fstab cron.d/easynas.cron samba/smb.conf exports easynas/rsyncd/rsyncd.conf easynas/minidlna
+                                      easynas/tftp easynas/tgt/targets.conf easynas/jellyfin.conf easynas/antivirus/settings);
+  my $jobs = "$PREFIX/etc/easynas/cloudbackup/jobs";
+  if (opendir(my $d, $jobs)) { push @f, map { "$jobs/$_" } sort grep { /^\w+\.conf$/ } readdir $d }
+  my @w;
+  for my $f (@f) {
+    next unless -f $f && !-l $f;
+    my $was = read_config($f);
+    my $t = $was;
+    $t =~ s{^LABEL=\Q$old\E(?=\s+\Q$MNT/$old\E\s)}{LABEL=$new}mg if $f =~ m{/fstab$};
+    $t =~ s{(?<![\w./-])\Q$MNT/$old\E(?=[/\s,"']|\z)}{$MNT/$new}g;
+    $t =~ s{^((?:volume|media)=)\Q$old\E(?=/)}{$1$new}mg if $f =~ /\.conf$/;
+    $t =~ s{^(folders=)(.*)$}{$1 . join(',', map { s{^\Q$old\E(?=/)}{$new}r } split(/,/, $2))}me if $f =~ m{/settings$};
+    next if $t eq $was;
+    safe_dirs($f);
+    push @w, [$f, $t];
+  }
+  return @w;
 }
 
 sub fs_cmd {
@@ -905,7 +952,11 @@ sub fs_cmd {
       after_mount();
       exit 0;
     }
-    run_exec(bin('mount'), '-t', 'btrfs', '-o', opts_arg($a[1]), "LABEL=$fs", $d) if $op eq 'mount-label';
+    if ($op eq 'mount-label') {
+      my $opts = opts_arg($a[1]);
+      btrfs_show($fs);                        # (refuses when two have the name)
+      run_exec(bin('mount'), '-t', 'btrfs', '-o', $opts, "LABEL=$fs", $d);
+    }
     if ($op eq 'mount-degraded') {
       # Without a disk that is missing. Noted, so that once the disk is back or
       # replaced, what was written meanwhile gets its second copy.
@@ -934,27 +985,50 @@ sub fs_cmd {
     my $uuid = uuid_arg($a[0]);
     my ($label, $u, @devs) = btrfs_show($uuid);
     refuse("no file system $uuid") unless defined $u && $u eq $uuid;
-    not_system($label);
     refuse("$uuid is mounted") if active($uuid);
+    not_this_system($label, $uuid);
     disk_unused($_) for @devs;
     run(bin('wipefs'), '-f', '-o', '0x10040', $_) for @devs;
     unlink "$PREFIX/etc/easynas/checks/$uuid.$_" for qw(every last degraded);
     exit 0;
   }
   if ($op eq 'label') {
-    # Rename a file system: its btrfs label, and its /mnt directory.
-    my ($old, $new) = (not_system(fs_arg($a[0])), not_system(fs_arg($a[1])));
-    my ($label, $uuid, @devs) = btrfs_show($old);
-    refuse("no file system $old") unless defined $uuid && $label eq $old && @devs;
+    # Rename a file system: its btrfs label, its /mnt directory, and its name
+    # wherever it is written down. By its uuid, one that has no name of its own
+    # (another has it too, or it has none): only its label.
+    my ($old, $new) = (fs_arg($a[0]), not_system(fs_arg($a[1])));
+    my $by_uuid = $old =~ /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    my ($label, $uuid, @devs) = btrfs_show($by_uuid ? lc $old : not_system($old));
+    refuse("no file system $old") unless defined $uuid && ($by_uuid ? $uuid eq lc $old : $label eq $old) && @devs;
     refuse("$old is mounted") if active($uuid);
-    my ($l2) = btrfs_show($new);
-    refuse("there is a file system $new already") if defined $l2 && $l2 eq $new;
+    if ($by_uuid) {
+      not_this_system($label, $uuid);
+      my @same = $label =~ /^$NAME_RE$/ ? btrfs_all($label) : ();
+      ($by_uuid, $old) = (0, $label) if @same == 1 && $same[0][1] eq $uuid;
+    }
+    refuse("there is a file system $new already") if grep { $_->[0] eq $new } btrfs_all($new);
     my ($from, $to) = ("$PREFIX$MNT/$old", "$PREFIX$MNT/$new");
-    my @st = lstat($from);
+    my @st = $by_uuid ? () : lstat($from);
     refuse("$from is not a directory") if @st && !S_ISDIR($st[2]);
-    refuse("$to is there already") if @st && lstat($to);
+    refuse("$to is there already") if ($by_uuid || @st) && lstat($to);
+    my @named = $by_uuid ? () : naming_fs($old, $new);
     run(bin('btrfs'), 'filesystem', 'label', $devs[0], $new);
+    exit 0 if $by_uuid;
     if (@st) { rename($from, $to) or do { print STDERR "easynas-root: $from: $!\n"; exit 1 } }
+    replace_file(@$_) for @named;
+    # The schedules of its volumes' snapshots.
+    my $snaps = "$PREFIX/etc/easynas/snapshots";
+    if (-d "$snaps/$old" && !-l "$snaps/$old" && !lstat("$snaps/$new")) {
+      rename("$snaps/$old", "$snaps/$new") or print STDERR "easynas-root: $snaps/$old: $!\n";
+    }
+    { no warnings 'exec';
+      # (DLNA looks for its folder when it starts: after_mount does that.)
+      system { $SYSTEMCTL } $SYSTEMCTL, 'stop', 'easynas-minidlna.service' if grep { $_->[0] =~ m{/minidlna$} } @named;
+      system { $SYSTEMCTL } $SYSTEMCTL, 'daemon-reload' if @named;
+      my $dl = bin('download-helper');
+      if (grep { /^volume=\Q$old\E\// } lines_of("$PREFIX/etc/easynas/download.conf")) {
+        system { $dl } $dl, 'renamed', $old, $new;
+      } }
     exit 0;
   }
   run_exec(bin('btrfs'), 'device', 'stats', '-z', dev_arg($a[0])) if $op eq 'stats-reset';
@@ -1603,6 +1677,7 @@ sub user_cmd {
     my ($u, $d, $g) = @a;
     refuse("not a user name") unless $u =~ /^$ACCT_RE$/;
     refuse("$u exists") if defined getpwnam($u);
+    refuse("$u is the web administrator's name") if lc $u eq 'admin';
     # Groups go by name: what a domain user of this name was given, or one that
     # is gone, isn't for the new account.
     my @cmd = (bin('useradd'), new_id('user'), '-g', $USER_GROUP, '-d', $MNT, '-c', desc_arg($d),

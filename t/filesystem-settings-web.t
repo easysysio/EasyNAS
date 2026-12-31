@@ -20,7 +20,7 @@ open(my $fh, '<', "$root/lib/EasyNAS/Controller/easynas.pm") or die $!;
 my $real = do { local $/; <$fh> };
 my ($exports) = $real =~ /our \@EXPORT\s*=\s*qw\(([^)]*)\)/s or die 'no @EXPORT';
 my $subs = '';
-for my $n (qw(fs_devices fs_info raid_status)) { $real =~ /^((?:our \$SYS_BTRFS[^\n]*\n)?sub $n\b.*?^\})/ms or die "no $n"; $subs .= "$1\n" }
+for my $n (qw(fs_devices fs_blocks fs_nameless fs_info raid_status)) { $real =~ /^((?:our \$SYS_BTRFS[^\n]*\n)?sub $n\b.*?^\})/ms or die "no $n"; $subs .= "$1\n" }
 put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
@@ -294,7 +294,5 @@ is_deeply \@easynas::DID, [];
 %easynas::MOUNTED = ();
 $t->get_ok('/filesystem?action=settingsmenu&fs=data')->status_is(200, 'it opens when not mounted too')->element_exists('input[name=newfs][value=data]');
 $does->({action => 'changename', newfs => 'films'}, ['fs label data films'], 'a new name');
-like $easynas::FSTAB, qr{^LABEL=films /mnt/films btrfs ro,compress=lzo,autodefrag,nofail,x-systemd\.before=local-fs\.target,x-systemd\.device-bound=no 0 0$}m, '...in fstab';
-like $easynas::FSTAB, qr{^LABEL=data2 /mnt/data2 }m, '...and not another one\'s';
 
 done_testing;

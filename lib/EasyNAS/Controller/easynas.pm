@@ -32,7 +32,7 @@ our @EXPORT_OK = qw();
 our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count app_updates mounted mount_table
                      get_group_default get_conf_webui get_conf_hosts  get_addons_update_dir 
 		     get_lang_text get_service_status get_menu asset_url get_addons get_addon_info 
-		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
+		     write_log easynas_info addons_info fs_info fs_nameless vol_info users_info groups_info
                      disk_info disk_busy health_info fs_check fs_devices fs_note fs_restoring fs_removing smart_state disk_of device_errors networks_info cpu_info memory_info
                      write_share_marker remove_share_marker rediscover_shares samba_shadow_lines samba_previous_versions
                      fs_quotas size_text folder_access users_can_read
@@ -412,7 +412,7 @@ sub setup_needed
 {
  return 0 if -e $wizard_done;
  my %fs = fs_info();
- return (grep { $_ ne 'ROOT' && $_ ne 'BOOT' } keys %fs) ? 0 : 1;
+ return (grep { $_ ne 'ROOT' && $_ ne 'BOOT' } keys %fs, map { $_->{label} } fs_nameless()) ? 0 : 1;
 }
 
 # Mark the wizard finished (or dismissed): sign-in goes to the dashboard.
@@ -1827,6 +1827,33 @@ sub fs_removing
 
 
 ############ fs_info ###########
+# What `btrfs filesystem show` lists, one entry for each file system: its
+# label, uuid and lines, and whether it goes by its label here (named). Not
+# when another one has the same label, unless this is the one that is mounted,
+# nor without a label that can be a name.
+sub fs_blocks
+{
+ my (@all,%uuids,%taken);
+ foreach (root_query('btrfs-show')) {
+  if (/^\s*Label:\s*(?:'(.*)'|none)\s+uuid:\s*(\S+)/) {
+   my ($label,$uuid)=($1 // "",$2);
+   push @all, { label => $label, uuid => $uuid, lines => [], named => 0 };
+   $uuids{$label}{lc $uuid}=1;
+  }
+  push @{$all[-1]{lines}}, $_ if @all;
+ }
+ foreach my $f (@all) {
+  next unless ($f->{label} =~ /^[A-Za-z0-9_-]{1,64}$/);
+  my $alone=(keys %{$uuids{$f->{label}}} == 1);
+  $f->{named}=1 if ($alone || (-e "$SYS_BTRFS/".lc($f->{uuid}) && !$taken{$f->{label}}++));
+ }
+ return @all;
+}
+
+# Those that need a name before they can be used: another one has it too, or
+# they have none.
+sub fs_nameless { return grep { !$_->{named} } fs_blocks(); }
+
 sub fs_info
 {
  my $fs;
@@ -1845,7 +1872,7 @@ sub fs_info
  my %filesystems;
  my %members;     # the devices of each, for their disks' SMART
  my $dir;
- my @filesystem_list = root_query('btrfs-show');
+ my @filesystem_list = map { @{$_->{lines}} } grep { $_->{named} } fs_blocks();
  my @usage;
  foreach (@filesystem_list)
     {
@@ -2092,7 +2119,11 @@ sub rediscover_shares
   # The markers are in the volume, which its users can write: the helper
   # adds only what a share section of EasyNAS's own may hold. It reads them
   # too: a volume only its owner may open is closed to the web interface.
-  $content=share_marker($path,"smb");
+  # They name the volume by the file system's name when it was shared: it may
+  # have another one now.
+  my ($in)=$v =~ m{([^/]+)$};
+  my $now=sub { $_[0] =~ s{(?<![\w./-])\Q$mount_dir\E/[^/\s]+/\Q$in\E(?=[/\s,"']|$)}{$path}gmr };
+  $content=$now->(share_marker($path,"smb"));
   if ($content ne "")
   {
    ($name)=$content =~ /^#### ([A-Za-z0-9._-]+) ####/;
@@ -2106,7 +2137,7 @@ sub rediscover_shares
   }
 
   ### NFS: the marker is the /etc/exports line
-  $content=share_marker($path,"nfs");
+  $content=$now->(share_marker($path,"nfs"));
   if ($content ne "")
   {
    ($content)=split(/\n/,$content);

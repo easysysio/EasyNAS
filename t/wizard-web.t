@@ -71,6 +71,7 @@ my @SHARES;
 {
   no warnings 'redefine';
   *EasyNAS::Controller::Users::set_passwords = sub { $PW{$_[0]} = 1; return '' };
+  *EasyNAS::Controller::Login::admin_name    = sub { 'admin' };
   *EasyNAS::Controller::Samba::apply_share   = sub { my ($c) = @_; push @SHARES, [$c->param('name'), $c->param('vol'), $c->param('readonly'), $c->param('guest')] };
 }
 

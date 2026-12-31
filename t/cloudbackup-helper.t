@@ -107,6 +107,7 @@ case "\$cmd" in
     for u; do :; done
     case "\$u" in
       *versions) ;;
+      *unfinished) [ -e $d/unfinished ] || { echo "directory not found" >&2; exit 3; }; cat $d/unfinished; exit 0 ;;
       *) case "\$u" in *current) f=$d/current ;; *) f=$d/earlier ;; esac
          [ ! -e $d/fail-lsf ] || { echo "couldn't connect" >&2; exit 1; }
          [ -e "\$f" ] || { echo "directory not found" >&2; exit 3; }
@@ -114,7 +115,8 @@ case "\$cmd" in
     esac
     if [ -e $d/no-versions ]; then echo "directory not found" >&2; exit 3; fi
     cat $d/versions 2>/dev/null ;;
-  copy) to=\$5; touch "\$to/restored.txt" ;;
+  rcat) [ ! -e $d/fail-rcat ] || { echo 'quota exceeded' >&2; exit 1; }; cat >/dev/null ;;
+  copy) [ "\$4" = "\${4%/versions/2020-02-0*}" ] || touch $d/late; to=\$5; touch "\$to/restored.txt" ;;
 esac
 exit 0
 SH
@@ -282,6 +284,7 @@ like $c, qr{rclone --config \Q$C\E/accounts/drive1\.conf sync \Q$d/mnt/pool/.eas
 like $c, qr{btrfs subvolume delete \Q$d/mnt/pool/.easynas-cloudbackup/job1\E}, '...and the snapshot went';
 like $c, qr{rclone .* purge drive1:EasyNAS/nas-1/pool/docs/versions/2020-01-01_000000\n}, 'a version older than the days kept went';
 unlike $c, qr{purge .*versions/(?!2020)}, '...and only that one';
+like $c, qr{rcat drive1:EasyNAS/nas-1/pool/docs/unfinished/(\d{4}-\d\d-\d\d_\d{6})\n(?:.*\n)*?.*sync .*--backup-dir drive1:EasyNAS/nas-1/pool/docs/versions/\1 (?:.*\n)*?.*purge drive1:EasyNAS/nas-1/pool/docs/unfinished\n}, 'noted in the cloud that it is under way, until it is complete';
 ok !-e "$d/mnt/pool/.easynas-cloudbackup/job1", 'no snapshot is left';
 is mode("$d/mnt/pool/.easynas-cloudbackup"), '700', '...and where they are made is root\'s alone';
 ($rc, $out) = run('status');
@@ -293,7 +296,7 @@ $c = calls();
 like $c, qr{crypt crypt drive1:EasyNAS/nas-1/pool/photos OBSCURED-21}, 'encrypted: rclone gets the password from its environment';
 like $c, qr{sync \Q$d/mnt/pool/.easynas-cloudbackup/job2\E easynas_crypt:current --backup-dir easynas_crypt:versions/}, '...and writes through it';
 unlike $c, qr{bwlimit}, '...with no limit set, none';
-unlike $c, qr{purge}, '...versions kept for ever: none removed';
+unlike $c, qr{purge .*versions}, '...versions kept for ever: none removed';
 
 # an empty folder, and a copy with files in it
 put("$d/current", "a.txt\n");
@@ -317,7 +320,12 @@ put("$d/fail-sync", '');
 is $rc, 1, 'a backup that fails';
 ($rc, $out) = run('status');
 like $out, qr{^run=job1\tfailed\t\d+\t\d+\t\ta\.txt: Failed to copy: quota exceeded$}m, '...says why';
+unlike calls(), qr{purge .*unfinished}, '...and stays noted as not complete';
 unlink "$d/fail-sync";
+put("$d/fail-rcat", '');
+is((run('job-run', 'job1'))[0], 1, 'it can\'t be noted: not backed up');
+unlike calls(), qr{ sync }, '...nothing changes in the cloud';
+unlink "$d/fail-rcat";
 put("$d/fail-snapshot", '');
 ($rc) = run('job-run', 'job1');
 is $rc, 0, 'no snapshot: the volume as it is';
@@ -404,6 +412,11 @@ is mode("$d/mnt/$to"), '750', '...and its rights';
 ok -e "$d/mnt/$to/restored.txt", '...with what came back';
 ($rc, $out) = run('status');
 like $out, qr{^restore=job1\tok\t\d+\t\d+\t\Q$to\E\t$}m, 'the page sees it done';
+put("$d/unfinished", "2020-02-01_000000\n2020-02-03_000000\nx\n"); calls();
+($rc, undef, $err) = run('job-restore', 'job1', 'current', "$to-2");
+is $rc, 0, 'the latest, with two backups cut short' or diag $err;
+like calls(), qr{copy \S+/current \S+ (?:.*\n)+?.*copy \S+/versions/2020-02-03_000000 \S+ --ignore-existing.*\n(?:.*\n)*?.*copy \S+/versions/2020-02-01_000000 \S+ --ignore-existing}, '...then what they had put away, the newest first';
+unlink "$d/unfinished";
 is((run('job-restore', 'job1', 'current', $to))[0], 1, 'not into a volume that is there');
 is((run('job-restore', 'job1', 'current', 'open/x'))[0], 1, 'not on another file system');
 ok !-e "$d/mnt/open/x", '...nothing made there';

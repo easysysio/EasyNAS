@@ -21,6 +21,9 @@ my %META = (raid5=>'raid1', raid6=>'raid1c3');
 # Every action interpolates the fs name (and often the uuid) into sudo shell
 # commands, mountpoint paths and sed patterns -- restrict them to safe shapes
 # before anything runs. On failure these set the standard fail message.
+# How a file system without a name of its own is called here (fs_nameless).
+my $UUID_RE = qr/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 sub valid_fs {
  my $fs=shift;
  return 1 if (defined $fs && $fs =~ /^[A-Za-z0-9_-]{1,64}$/);
@@ -213,6 +216,10 @@ sub view($self) {
     my $action=$self->param('action'); 
     $msg="";
     $result="";
+    # One without a name of its own: only a name, or deleting it.
+    if (defined $action && ($self->param('fs') // '') =~ $UUID_RE && $action !~ /^(?:changename|deletefs)$/) {
+     ($result,$msg,$action)=("fail",$TEXT{'fs_name_first'},undef);
+    }
     $self->stash(addon => $addon,
                 TEXT =>\%TEXT);
 
@@ -469,6 +476,7 @@ sub view($self) {
    $self->stash(filesystems =>\%fs);
    $self->stash(fs_ops => \%fs_ops);
    $self->stash(room => { map { $_ => room_for($fs{$_}) } keys %fs });
+   $self->stash(nameless => [map { { uuid => $_->{uuid}, label => $_->{label}, disks => [map { "$_->{dev} ($_->{size})" } grep { !$_->{missing} } fs_devices(@{$_->{lines}})] } } fs_nameless()]);
    $self->stash(notes => { map { $_ => fs_note($fs{$_}[0]) } keys %fs });
    $self->stash(checks => { map { $_ => fs_check($fs{$_}[0]) } keys %fs });
    $self->stash(result => $result);
@@ -536,8 +544,10 @@ sub deletefs($self) {
     }
     # The helper wipes the btrfs signature off every member device.
     return unless fs_do("deletefs: wipe $uuid",$TEXT{'fs_failed_formating_disk'},'fs','wipe',$uuid);
-    fstab_remove($fs,"/etc/fstab");
-    root_do('fs','rmdir',$fs);
+    if ($fs !~ $UUID_RE) {
+     fstab_remove($fs,"/etc/fstab");
+     root_do('fs','rmdir',$fs);
+    }
     fstab_remove($fs,$conf_cron);
      $result="success";
      $msg=$TEXT{'fs_deleted'};
@@ -1178,8 +1188,12 @@ sub changename($self) {
   my %fs_info=fs_info();
   my $path=$fs_info{$fs}[7];
   my $uuid=$fs_info{$fs}[0];
+  # One without a name of its own comes by its uuid.
+  if ($fs =~ $UUID_RE) {
+   my ($f)=grep { lc $_->{uuid} eq lc $fs } fs_nameless();
+   ($uuid,$path)=(lc $fs,(map { $_->{dev} } grep { $_->{dev} ne "" } fs_devices(@{$f->{lines}}))[0]) if $f;
+  }
   my $mounted=mounted($fs);
-  my $mount_dir=get_mount_dir();
 
   # The new label becomes a mountpoint path, a shell argument and a sed
   # pattern for fstab -- restrict it to characters safe in all three.
@@ -1231,23 +1245,10 @@ sub changename($self) {
 
   # Capture stderr (stdout is discarded): on failure the real btrfs error
   # lands in the easynas log instead of vanishing behind a generic message.
-  # The helper relabels it and renames its /mnt directory.
+  # The helper relabels it, renames its /mnt directory, and changes the name
+  # where it is written down: fstab, shares, schedules, add-ons.
   return unless fs_do("relabel $fs to $newfs",$TEXT{'fs_failed_changing_label'},'fs','label',$fs,$newfs);
 
-  # Its fstab line: the new mountpoint, and the new label to mount by.
-  my $fstab=root_read("/etc/fstab");
-  if (defined $fstab) {
-   my $new=join('', map {
-     my $l=$_;
-     if ($l =~ / \Q$mount_dir\/$fs\E /) {
-      $l =~ s/ \Q$mount_dir\/$fs\E / $mount_dir\/$newfs /;
-      $l =~ s/^LABEL=\Q$fs\E /LABEL=$newfs /;
-     }
-     $l } split /^/, $fstab);
-   if ($new ne $fstab && !root_write("/etc/fstab",$new)) {
-    write_log("filesystem","ERROR","changename: /etc/fstab not updated for $newfs");
-   }
-  }
    $msg=$TEXT{'fs_name_changed'};
    $result="success";
    return;

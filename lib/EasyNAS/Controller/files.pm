@@ -196,6 +196,8 @@ sub upload ($self, $runas) {
     unless $offset =~ /^\d+$/ && $total =~ /^\d+$/;
   my $path = $self->param('path') // '';
   my $name = $self->param('name') // '';
+  my $id   = $self->param('id') // '';
+  return $self->render(json => { ok => 0, error => 'badarg' }, status => 400) unless $id =~ /\A(?:[0-9a-f]{16})?\z/;
 
   # Mojolicious keeps a large body in a temp file and a small one in memory;
   # either way, put it in a file of our own that lives until the helper is done.
@@ -204,7 +206,7 @@ sub upload ($self, $runas) {
 
   my $last = ($offset + $tmp->stat->size) >= $total;
   return run_op($self, $runas,
-                ['put', $path, $name, $offset, $total, ($self->param('overwrite') ? 1 : 0)],
+                ['put', $path, $name, $offset, $total, ($self->param('overwrite') ? 1 : 0), ($id ne '' ? $id : ())],
                 stdin => "$tmp", keep => $tmp,
                 ($last ? (log => "uploaded $path/$name") : ()));
 }

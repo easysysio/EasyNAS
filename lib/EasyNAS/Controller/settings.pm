@@ -3,6 +3,7 @@ use lib '/easynas/lib/EasyNAS/Controller';
 use Mojo::Base 'Mojolicious::Controller', -signatures;
 use Mojo::DOM;
 use easynas;
+use Mojo::Util ();
 
 
 my $msg;
@@ -371,6 +372,7 @@ sub setmail($self) {
   if $c{port} ne '' && !($c{port} =~ /\A\d{1,5}\z/ && $c{port} >= 1 && $c{port} <= 65535);
  return $bad->($TEXT{'settings_mail_bad_user'} || 'The user name and password are one line each, of at most 254 characters.')
   if grep { length($_) > 254 || /[\x00-\x1f\x7f]/ } @c{qw(user password)};
+ $c{password}=Mojo::Util::encode('UTF-8',$c{password});     # as mail servers expect it
  my $old=notify_settings();
  $c{password}=$old->{password} // '' if $c{password} eq '' && $c{user} ne '';
  $c{password}='' if $c{user} eq '';
