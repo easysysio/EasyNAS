@@ -226,7 +226,7 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
     like $remove->($raid, '1.00GiB', $disk, @gb), qr/Nothing was changed\. $raid needs at least $min disks, and only $left would be left/, "$raid of " . @gb . ' disks: refused';
     is_deeply \@easynas::DID, [], '...before it starts';
   }
-  like $remove->('RAID5', '16.00GiB', '/dev/sdb', 10, 10, 10, 5), qr/Nothing was changed\. The files take 16 GB, and the other disks have room for only 15 GB/, 'no room for the files: refused';
+  like $remove->('RAID5', '16.00GiB', '/dev/sdb', 10, 10, 10, 5), qr/Nothing was changed\. The files take 16 GB, and the other disks have room for 15 GB/, 'no room for the files: refused';
   is_deeply \@easynas::DID, [], '...before it starts';
   $remove->('RAID5', '16.00GiB', '/dev/sde', 10, 10, 10, 5);
   is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sde'], 'enough disks and room: started';
@@ -234,6 +234,25 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sdb'], '...RAID 1 as well';
   $remove->('JBOD', '1.00GiB', '/dev/sdb', 10, 10);
   is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sdb'], '...and without RAID, to one disk';
+  like $remove->('RAID5', '14.50GiB', '/dev/sdb', 10, 10, 10, 5), qr/The files take 14\.5 GB, .*room for 15 GB\. About 1 GB has to stay free/, 'nearly full: refused too';
+  $remove->('RAID5', '13.50GiB', '/dev/sdb', 10, 10, 10, 5);
+  is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sdb'], '...with a block free: started';
+
+  # another RAID level: the same
+  my $level = sub {
+    my ($raid, $new, $files, @gb) = @_;
+    $remove->($raid, $files, '/dev/sdb', @gb); @easynas::DID = ();
+    $t->post_ok('/filesystem' => form => {action => 'changeraid', fs => 'data', raid => $new, force => 'on'});
+    return $t->tx->res->dom->at('.alert')->all_text;
+  };
+  like $level->('RAID5', 'raid1', '12.49GiB', 10, 10, 5), qr/Nothing was changed\. The files take 12\.5 GB, and with RAID1 these disks have room for 12\.5 GB/, 'RAID 5 to 1, no room: refused';
+  is_deeply \@easynas::DID, [], '...before it starts';
+  $level->('RAID5', 'raid1', '9.00GiB', 10, 10, 5);
+  is_deeply \@easynas::DID, ['fs convert /mnt/data raid1'], '...with room: started';
+  $level->('RAID1', 'single', '9.00GiB', 10, 10);
+  is_deeply \@easynas::DID, ['fs convert /mnt/data single'], '...and to no RAID';
+  $level->('RAID1', 'raid1', '9.90GiB', 10, 10);
+  is_deeply \@easynas::DID, [], 'the same level: nothing to do';
   $easynas::RAID = 'RAID1';
   @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($show) x 2;
 }
