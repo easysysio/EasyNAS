@@ -130,16 +130,17 @@ BindPaths=$MNT/$vol
 " 644 ""
 }
 
-# aria2's list has the directory of each unfinished download in it, and the path
-# of each .torrent file it was given (it keeps a copy where it downloads to,
-# named by its hash). The unit sees only one volume, so with another one they
-# would all fail: point them to the volume $1. As the account, whose list it is,
-# with the groups of both volumes.
+# aria2's list has the path of each .torrent file it was given (it keeps a copy
+# where it downloads to, named by its hash), and the directory of a download only
+# when it isn't the one in its settings. The unit sees only one volume, so with
+# another one it would drop those without a word: point them to the volume $1.
+# As the account, whose list it is, with the groups of both volumes. A .torrent
+# that can't be copied leaves the list as it was.
 redirect() {
     list="$HOME_DIR/aria2.session"
     [ -s "$list" ] && [ ! -L "$list" ] || return 0
     to="$MNT/$1"
-    grep '^ dir=' "$list" | grep -qvxF " dir=$to" || return 0
+    sed -n "s|^ dir=||p; s|^\\($MNT/.*\\)/[0-9a-f]\\{40\\}\\.torrent\$|\\1|p" "$list" | grep -qvxF "$to" || return 0
     group=$(stat -c %g "$to") || return 1
     was=$(get volume)
     groups=$group
@@ -148,8 +149,10 @@ redirect() {
         umask 002
         torrent="\\([0-9a-f]\\{40\\}\\.torrent\\)"
         sed -n "s|^\\($3/.*/[0-9a-f]\\{40\\}\\.torrent\\)\$|\\1|p" "$1" | while IFS= read -r f; do
-            [ -e "$2/${f##*/}" ] || cp -- "$f" "$2/" || echo "no $f to take along" >&2
-        done
+            if [ -e "$2/${f##*/}" ]; then continue; fi
+            if [ ! -e "$f" ]; then echo "no $f to take along" >&2; continue; fi
+            cp -- "$f" "$2/" || { rm -f -- "$2/${f##*/}"; exit 1; }
+        done || exit 1
         sed "s|^ dir=.*| dir=$2|; s|^$3/.*/$torrent\$|$2/\\1|" "$1" > "$1.new" && mv -f "$1.new" "$1"
     ' sh "$list" "$to" "$MNT" 2>> "$LOG" || return 1
     log "the unfinished downloads start again in $1"
@@ -249,6 +252,7 @@ check-certificate=true
 max-download-result=500
 disk-cache=16M
 summary-interval=0
+show-console-readout=false
 console-log-level=warn
 " 400 "$ACCOUNT" || die "cannot write $ARIA"
     mkdir -p "$HOME_DIR" || die "cannot make $HOME_DIR"

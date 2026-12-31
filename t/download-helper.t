@@ -123,6 +123,25 @@ is $out, "volume=pool/dl\nmax_active=5\ndown_limit=0\nup_limit=250\nseed_ratio=2
   is slurp("$d/mnt/pool/films/$hash.torrent"), 'd8:announce', '...with the .torrent file';
   ok -e "$d/mnt/pool/dl/$hash.torrent", '...what is in the old one stays';
   like calls(), qr/^setpriv --reuid=easynas-download --regid=$gid --groups=$gid,$gid$/m, '...done as the account, not as root';
+  # As aria2 writes it when they all go to the folder in its settings: no dir=.
+  unlink "$d/mnt/pool/films/$hash.torrent";
+  my $plain = "https://example.org/a.iso\t\n gid=1\n$d/mnt/pool/dl/$hash.torrent\n gid=2\n";
+  put($conf, $was); put($session, $plain); calls();
+  put("$d/bin/cp", "#!/bin/sh\necho 'cp: No space left on device' >&2; exit 1\n"); chmod 0755, "$d/bin/cp";
+  ($rc) = run('set', 'volume=pool/films');
+  unlink "$d/bin/cp";
+  is $rc, 1, 'the .torrent file cannot be copied: refused';
+  is slurp($session), $plain, '...the list is as it was';
+  is slurp($conf), $was, '...and nothing is saved';
+  ($rc) = run('set', 'volume=pool/films');
+  is $rc, 0, 'a list with no directories in it';
+  is slurp($session), $plain =~ s{\Q$d\E/mnt/pool/dl}{$d/mnt/pool/films}r, '...the torrent goes along too';
+  is slurp("$d/mnt/pool/films/$hash.torrent"), 'd8:announce', '...with its .torrent file';
+  like slurp("$d/log"), qr{unfinished downloads start again in pool/films\n[^\n]*settings: volume\n\z}, '...in its log';
+  put($session, "https://example.org/a.iso\t\n gid=1\n"); calls();
+  ($rc) = run('set', 'volume=pool/dl');
+  unlike calls(), qr/setpriv/, 'only links: nothing to change in the list';
+  put($conf, $was);
   unlink $session; symlink $conf, $session;
   ($rc) = run('set', 'volume=pool/dl');
   unlike calls(), qr/setpriv/, 'a list that is a link: not touched';
