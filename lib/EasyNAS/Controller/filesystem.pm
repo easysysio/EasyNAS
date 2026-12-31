@@ -756,6 +756,31 @@ sub repairhd($self) {
 }
 
 
+####### deny_if_too_few #######
+# Before a disk is removed: are the others enough for the RAID level, and do
+# the files fit on them? btrfs itself goes down to 2 disks with RAID 5, and
+# finds out only on the way, in the background, that the room is too small.
+sub deny_if_too_few {
+ my ($fs,$disk)=@_;
+ my @show=root_query('btrfs-show',$fs);
+ my @left=grep { !$_->{missing} && $_->{dev} ne $disk } fs_devices(@show);
+ return 0 unless (@left);                   # the only one: btrfs refuses that
+ my $raid=raid_status($fs) // '';
+ my $min=$RAID_MIN{lc $raid} // 1;
+ if (@left < $min) {
+  $result="fail";
+  $msg=sprintf($TEXT{'fs_remove_too_few'} || "Nothing was changed. %s needs at least %d disks, and only %d would be left.",$raid,$min,scalar(@left));
+  return 1;
+ }
+ my ($files)=map { /FS bytes used\s+(\S+)/ ? to_bytes($1) : () } @show;
+ my $room=room($raid,map { to_bytes($_->{size}) } @left);
+ return 0 unless ($files && $room && $files > $room);
+ $result="fail";
+ $msg=sprintf($TEXT{'fs_remove_no_room'} || "Nothing was changed. The files take %s, and the other disks have room for only %s.",in_words($files),in_words($room));
+ return 1;
+}
+
+
 ####### removehd #######
 # Remove a device from the pool. btrfs migrates its data onto the remaining
 # devices first, so this is long-running -- run detached
@@ -768,6 +793,7 @@ sub removehd($self) {
  return unless require_mounted($fs);
  return if deny_if_op($fs);
  return if ($disk ne "missing" && deny_if_missing($fs));
+ return if deny_if_too_few($fs,$disk);
  my $mount=fs_mount($fs);
  return unless fs_do("remove $disk from $fs",$TEXT{'fs_remove_failed'},'fs','device-remove',$mount,$disk);
  $result="success";
