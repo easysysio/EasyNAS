@@ -15,6 +15,7 @@ Safer changes to your disks, and add-ons that really move when you pick another 
 
 ## Fixed
 
+- **Updates:** add-ons no longer fail to update when EasyNAS happens to be checking for updates at the same time. They wait for it.
 - **Disks:** a disk that dropped out of a file system and came back is no longer offered as a free one.
 - **Disk health:** a failed self-test is now noticed.
 - **Cloud Backup:** an empty folder never replaces a backup that has files in it.

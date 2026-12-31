@@ -38,6 +38,19 @@ mkdir -p -m 0755 "$DIR"
 
 valid_pkg() { case "$1" in easynas|easynas-[a-z0-9-]*) return 0 ;; *) return 1 ;; esac; }
 
+# zypper ends with 7 while another one holds its lock: the check for updates
+# (check_update.pl, which a change of the update channel starts too), or one at
+# the console. Run the command again until it is free, 10 minutes at most.
+when_free() {
+    tries=0
+    while :; do
+        "$@"; status=$?
+        [ "$status" -eq 7 ] && [ "$tries" -lt 120 ] || return "$status"
+        tries=$((tries + 1))
+        sleep 5
+    done
+}
+
 ##### enqueue mode #####
 if [ "${1:-}" = "enqueue" ]; then
     op="${2:-}"; pkg="${3:-}"
@@ -88,13 +101,13 @@ while :; do
     echo updating > "$DIR/update.status"
 
     if [ "$op" = "install" ]; then
-        zypper -n --gpg-auto-import-keys install "$pkg" >>"$LOG" 2>&1
+        when_free zypper -n --gpg-auto-import-keys install "$pkg" >>"$LOG" 2>&1
     else
         # phpMyAdmin is the distro's package: updating the add-on alone
         # would leave it, and what serves it, as they are.
         extra=
         [ "$pkg" = easynas-srv-phpmyadmin ] && extra="phpMyAdmin nginx php8-fpm"
-        zypper -n --gpg-auto-import-keys update "$pkg" $extra >>"$LOG" 2>&1
+        when_free zypper -n --gpg-auto-import-keys update "$pkg" $extra >>"$LOG" 2>&1
     fi
     rc=$?
     # Installed all the same: a reboot or zypper restart is advised (102, 103),
@@ -110,8 +123,8 @@ while :; do
     # Reflect the new state: refresh this addon's info and the pending-update
     # list so the grid and the sidebar badge are correct on the next reload.
     # (By the root helper: when zypper fails they stay as they were.)
-    "$ROOT" zypper info "$pkg" 2>/dev/null
-    "$ROOT" zypper update-list 2>/dev/null
+    when_free "$ROOT" zypper info "$pkg" 2>/dev/null
+    when_free "$ROOT" zypper update-list 2>/dev/null
     printf '%s\t%s\n' "$pkg" "$result" >> "$DONE"
     finished=$((finished + 1))
   done
