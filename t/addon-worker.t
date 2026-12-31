@@ -24,10 +24,12 @@ case "\$*" in
     for p in "\$@"; do case "\$p" in easynas*) break;; esac; done
     { echo "== \$p \${LC_ALL}"; cat $d/run/addonq.cur; echo "queue:"; cat $d/run/addonq; echo "done:"; cat $d/run/addonq.done 2>/dev/null; } >> $d/seen
     echo "output of \$p"
+    [ -s $d/locked ] && { sed 1d $d/locked > $d/locked.new; mv $d/locked.new $d/locked; exit 7; }
     exit \$(cat $d/rc.\$p 2>/dev/null || echo 0) ;;
 esac
 SH
-put("$d/bin/root-helper", "#!/bin/sh\necho \"\$*\" >> $d/lists\n");
+put("$d/bin/root-helper", "#!/bin/sh\necho \"\$*\" >> $d/lists\n[ -e $d/busy ] && { rm $d/busy; exit 7; }\nexit 0\n");
+put("$d/bin/sleep", "#!/bin/sh\necho \"\$*\" >> $d/slept\n");
 put("$d/bin/flock", "#!/bin/sh\nexit 0\n");
 put("$d/bin/systemctl", <<"SH");
 #!/bin/sh
@@ -93,5 +95,26 @@ run();
 like slurp("$d/seen"), qr/== easynas-c .*== easynas-late /s, 'queued during the restart: still installed';
 is slurp("$d/ctl"), "restart easynas.service updating\n" x 2, '...and the web interface restarted for it';
 ok !-e "$d/run/update.status", '...then it is over';
+
+# ---- another zypper holds the lock: wait for it
+unlink "$d/seen", "$d/ctl", "$d/lists"; put("$d/update.log", '');
+put("$d/locked", "x\n" x 3);
+put("$d/busy", '');
+run(qw(enqueue update easynas));
+run(qw(enqueue update easynas-c));
+run();
+is_deeply [slurp("$d/seen") =~ /^== (\S+)/mg], [('easynas') x 4, 'easynas-c'], 'locked: the same one again until it is free, then the next';
+is slurp("$d/slept"), "5\n" x 4, '...with a pause before each';
+unlike slurp("$d/update.log"), qr/failed/, '...and it is no failure';
+is slurp("$d/lists"), join('', map { "$_\n" } 'zypper info easynas', 'zypper info easynas', 'zypper update-list', 'zypper info easynas-c', 'zypper update-list'),
+  '...the lists wait for it too';
+is slurp("$d/ctl"), "restart easynas.service updating\n", '...one restart';
+
+unlink "$d/seen", "$d/ctl", "$d/slept"; put("$d/update.log", '');
+put("$d/locked", "x\n" x 121);
+run(qw(enqueue update easynas-c));
+run();
+is scalar(() = slurp("$d/slept") =~ /^5$/mg), 120, 'locked for more than 10 minutes: it gives up';
+like slurp("$d/update.log"), qr/easynas-c: zypper ended with 7 \(failed\)/, '...and that is a failure';
 
 done_testing;
