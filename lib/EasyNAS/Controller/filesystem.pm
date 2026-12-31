@@ -591,7 +591,8 @@ sub changeraid($self) {
  }
 
  # Enforce the device-count minimum for the target profile.
- my @devs   = grep { /devid/ } root_query('btrfs-show',$fs);
+ my @show   = root_query('btrfs-show',$fs);
+ my @devs   = grep { /devid/ } @show;
  my $number = scalar(@devs);
  my %req = ( raid0  => [2,'raid_0_require_two'],   raid1  => [2,'raid_1_require_two'],
             raid10 => [4,'raid_10_require_four'], raid5  => [3,'raid_5_require_three'],
@@ -599,6 +600,14 @@ sub changeraid($self) {
  if (exists $req{$raid} && $number < $req{$raid}[0]) {
    $result="fail";
    $msg=$TEXT{$req{$raid}[1]};
+   return;
+ }
+
+ # And the room: btrfs finds out only on the way that the files don't fit.
+ my $name = $raid eq "single" ? "JBOD" : uc $raid;
+ if (!$meta_only and my ($files,$room)=too_full($name,\@show,fs_devices(@show))) {
+   $result="fail";
+   $msg=sprintf($TEXT{'raid_no_room'} || "Nothing was changed. The files take %s, and with %s these disks have room for %s.",in_words($files),$name,in_words($room));
    return;
  }
 
@@ -772,12 +781,22 @@ sub deny_if_too_few {
   $msg=sprintf($TEXT{'fs_remove_too_few'} || "Nothing was changed. %s needs at least %d disks, and only %d would be left.",$raid,$min,scalar(@left));
   return 1;
  }
- my ($files)=map { /FS bytes used\s+(\S+)/ ? to_bytes($1) : () } @show;
- my $room=room($raid,map { to_bytes($_->{size}) } @left);
- return 0 unless ($files && $room && $files > $room);
+ my ($files,$room)=too_full($raid,\@show,@left) or return 0;
  $result="fail";
- $msg=sprintf($TEXT{'fs_remove_no_room'} || "Nothing was changed. The files take %s, and the other disks have room for only %s.",in_words($files),in_words($room));
+ $msg=sprintf($TEXT{'fs_remove_no_room'} || "Nothing was changed. The files take %s, and the other disks have room for %s.",in_words($files),in_words($room));
  return 1;
+}
+
+# Do the files of a file system (btrfs filesystem show) not fit on these of its
+# disks, at this level? Then: the bytes they take, and the room. btrfs needs
+# some of it free to move them: a block, which is 1 GB or a tenth of it.
+sub too_full {
+ my ($raid,$show,@disks)=@_;
+ my ($files)=map { /FS bytes used\s+(\S+)/ ? to_bytes($1) : () } @$show;
+ my $room=room($raid,map { to_bytes($_->{size}) } @disks);
+ return () unless ($files && $room);
+ my $free=$room/10 < 1024**3 ? $room/10 : 1024**3;
+ return $files + $free > $room ? ($files,$room) : ();
 }
 
 
