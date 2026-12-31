@@ -131,7 +131,8 @@ the old copies it corrected; they don't mean the disk is failing.
 
 If you connect a disk again after you replaced it, it has an old copy of what the new disk
 has. *From EasyNAS 2.4.4,* **Mount** uses the new one and tells you which disk is the old one:
-disconnect it, or click **Format** on it on the **Disks** page. In earlier versions **Mount**
+disconnect it, or click **Format** on it on the **Disks** page. When the NAS starts with it, the
+filesystem is mounted too, and a notice on the bell names the disk. In earlier versions **Mount**
 can fail then ("Failed Mounting Filesystem"): shut down, disconnect the old disk, and start
 again.
 

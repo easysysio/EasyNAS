@@ -217,5 +217,19 @@ $o = $balance->("exit 0\n", 'convert', '/mnt/data', '-dconvert=raid1,soft');
 like $o->{notices}, qr/\|The RAID conversion of data finished\|\|$/, 'one that ends: a message';
 unlink "$d/balance";
 
+# ---- at the start: a disk that was replaced is connected again
+{
+  put("$d/bin/easynas-root", "#!/bin/sh\necho \"easynas-root \$*\" >> $d/calls\ncase \$3 in films) echo 'old copy: /dev/sdc' ;; bad) echo 'mount: no' >&2; exit 1 ;; esac\n");
+  chmod 0755, "$d/bin/easynas-root"; unlink "$d/notices", $note;
+  put("$d/root/etc/fstab", "LABEL=ROOT / btrfs ro 0 0\n# LABEL=no /mnt/no btrfs rw 0 0\nLABEL=bad /mnt/bad btrfs rw,nofail 0 0\nLABEL=films /mnt/films btrfs rw,nofail 0 0\n"
+    . "LABEL=off /mnt/off btrfs noauto,rw 0 0\nLABEL=fine /mnt/fine btrfs defaults,nofail 0 0\n/mnt/films/x /var/lib/lxc none bind 0 0\n");
+  ($rc, $calls, $out) = run('due');
+  is $calls, join('', map { "easynas-root fs mount-start $_\n" } qw(bad films fine)), 'at the start: each that is mounted at the start is looked at';
+  like slurp("$d/notices"), qr{^add\|alert\|fs\.oldcopy\.films\|An old copy of a disk of films is connected\|/dev/sdc: [^|]*\|$}, '...one alert, for the one with an old copy';
+  like $out, qr/bad: mount: no/, '...one that fails: why, in the log';
+  is $rc, 0, '...and it goes on';
+  unlink "$d/root/etc/fstab", "$d/bin/easynas-root";
+}
+
 for my $bad ([], ['balance', 'start'], ['balance', 'stop', '/mnt/data'], ['balance', 'convert', '/mnt/data'], ['remove', 'missing'], ['due', 'x'], ['replace', 2, '/dev/sdd'], ['restore'], ['format', '/mnt/data']) { is +(run(@$bad))[0], 2, "usage: @$bad" }
 done_testing;

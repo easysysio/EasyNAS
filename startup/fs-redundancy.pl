@@ -29,7 +29,9 @@
 #       the end, unless it was paused or stopped. (One that goes on by itself
 #       after a restart has none.)
 #   fs-redundancy.pl due
-#       At each start (easynas-restore.service): restore, one after another,
+#       At each start (easynas-restore.service): first mount what an old copy
+#       of one of its disks (one that was replaced, and is connected again)
+#       kept from being mounted, with a notice. Then restore, one after another,
 #       the mounted file systems whose missing disk is back, as "restore" does,
 #       and wait for it. One with a disk missing still waits for the button.
 #
@@ -61,6 +63,7 @@ my $DIR    = "$PREFIX/etc/easynas/checks";
 my $WAIT   = $ENV{EASYNAS_WAIT} // 5;
 my $GRACE  = $ENV{EASYNAS_GRACE} // 3;    # seconds for btrfs to refuse a removal
 my $CHECK  = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}fs-check" : '/easynas/startup/fs-check.pl';
+my $ROOT   = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}easynas-root" : '/easynas/startup/easynas-root';
 my $NOTIFY = defined $ENV{EASYNAS_BIN_DIR} ? "${BIN}notify" : '/easynas/startup/notify.pl';
 
 $| = 1;
@@ -259,6 +262,24 @@ sub balance {
 }
 sub notify { no warnings 'exec'; system({ $NOTIFY } $NOTIFY, 'add', @_) == 0 or say_log("the notice was not posted: $_[2]") }
 
+# The system mounts by name, and an old copy of a disk has that name too: it may
+# have taken that one, which btrfs refuses.
+sub mount_past_old_copies {
+  open(my $fh, '<', "$PREFIX/etc/fstab") or return;
+  my @names = map { m{^LABEL=([A-Za-z0-9_][A-Za-z0-9_-]*)\s+/mnt/\1\s+btrfs\s+(\S+)} && $2 !~ /(?:^|,)noauto(?:,|$)/ ? $1 : () } <$fh>;
+  close $fh;
+  for my $name (@names) {
+    my $pid = open(my $o, '-|') // next;
+    if (!$pid) { open(STDERR, '>&', \*STDOUT); { no warnings 'exec'; exec { $ROOT } $ROOT, 'fs', 'mount-start', $name; } POSIX::_exit(127) }
+    my $said = do { local $/; <$o> } // '';
+    close $o;
+    say_log("$name: $_") for split /\n/, $said;
+    my @old = $said =~ m{^old copy: (/dev/\w+)$}mg or next;
+    notify('alert', "fs.oldcopy.$name", "An old copy of a disk of $name is connected",
+           join(', ', @old) . ": this disk was replaced once. $name is mounted without it. Disconnect it, or click Format on it on the Disks page.");
+  }
+}
+
 if ($cmd eq 'remove' && @a == 2) {
   my ($dev, $mp) = @a;
   say_log("$mp: remove $dev");
@@ -293,6 +314,7 @@ elsif ($cmd eq 'restore' && @a == 1) {
 }
 elsif ($cmd eq 'due' && !@a) {
   my $ok = 1;
+  mount_past_old_copies();
   for my $note (sort glob("$DIR/*.degraded")) {
     my ($uuid) = $note =~ m{/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.degraded$} or next;
     my $mp = mount_of($uuid);
