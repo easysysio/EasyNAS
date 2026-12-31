@@ -29,6 +29,9 @@
 % } elsif ($jelly->{state} eq 'failed') {
     <div class="alert alert-danger" id="jellyfin-failed"><i class="fa fa-exclamation-triangle"></i>
      <%= $TEXT->{'jellyfin_job_failed'} %> /var/log/easynas/jellyfin.log</div>
+% } elsif ($jelly->{state} eq 'full') {
+    <div class="alert alert-danger" id="jellyfin-failed"><i class="fa fa-exclamation-triangle"></i>
+     <%= $TEXT->{'jellyfin_job_full'} %></div>
 % }
 % if (!$busy && $jelly->{volume} eq "") {
 %# ===== First time: which filesystem, what to play =====

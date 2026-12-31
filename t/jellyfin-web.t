@@ -102,7 +102,9 @@ $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/being downloaded/)->elem
   ->element_exists('[data-refresh="5"]', 'the page looks again by itself');
 $STATUS =~ s/downloading/moving/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-busy', qr/moving/);
-$STATUS =~ s/moving/failed/;
+$STATUS =~ s/moving/full/;
+$t->get_ok('/jellyfin')->text_like('#jellyfin-failed', qr/ran out of space, so nothing was changed/, 'out of space: said on the page')->element_exists_not('#jellyfin-busy');
+$STATUS =~ s/full/failed/;
 $t->get_ok('/jellyfin')->text_like('#jellyfin-failed', qr{/var/log/easynas/jellyfin\.log})
   ->element_exists('#jellyfin-retry input[name=fs][value="pool/apps"]', 'again, where it was')->element_exists_not('a[href*="jellyfinon"]', 'not there: no switch');
 

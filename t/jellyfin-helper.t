@@ -46,7 +46,7 @@ put("$d/bin/podman", <<"SH");
 echo "podman \$*" >> $d/calls
 echo "TMPDIR=\$TMPDIR" >> $d/calls
 case "\$*" in
-  *" pull "*) [ ! -e $d/fail-pull ] || exit 125; [ ! -e $d/newer ] || echo new > $d/image ;;
+  *" pull "*) [ ! -e $d/fail-pull ] || { cat $d/fail-pull >&2; exit 125; }; [ ! -e $d/newer ] || echo new > $d/image ;;
   *image.version*) echo 12.4 ;;
   *"{{.Id}}"*) cat $d/image ;;
 esac
@@ -69,6 +69,7 @@ $ENV{EASYNAS_JELLYFIN_STATE} = "$d/run";
 $ENV{EASYNAS_JELLYFIN_LOG}   = "$d/log";
 $ENV{EASYNAS_DRI}            = "$d/dri";
 $ENV{EASYNAS_MOUNTINFO}      = "$d/mountinfo";
+$ENV{EASYNAS_SPARE}          = 100;
 my $conf = "$d/etc/jellyfin.conf";
 
 sub run {
@@ -279,8 +280,10 @@ like slurp("$d/run/state"), qr/^downloading$/, '...a download, not a move';
 is $rc, 0, 'another volume';
 like $calls, qr{job-install pool/apps2$}m, '...moves there';
 like slurp("$d/run/state"), qr/^moving$/, '...and says so';
-put("$d/df", "1049\n");
-is((run('install', 'pool/apps2'))[0], 5, '...when it fits');
+put("$d/df", "1569\n");
+is((run('install', 'pool/apps2'))[0], 5, '...when its library, the image twice and some more fit');
+put("$d/df", "1570\n");
+is((run('install', 'pool/apps2'))[0], 0, '...just');
 unlink "$d/df";
 for my $w (['pool/shared', 3, 'others can write in'], ['pool/none', 1, 'that is not there'], ['pool/link', 3, 'that is a link'], ['away/x', 1, 'whose filesystem is not mounted']) {
   ($rc, $calls) = run('install', $w->[0]);
@@ -313,7 +316,7 @@ put("$d/active", 'active');
 is $rc, 1, '...nor by the job itself';
 unlike $calls, qr/podman|systemctl (?:stop|start)/, '...which leaves it alone';
 unlink "$d/active", "$d/run/state"; system('rm', '-rf', "$d/mnt/pool/apps2/jellyfin");
-put("$d/df", "1049\n");
+put("$d/df", "1569\n");
 ($rc, $calls) = run('install', 'pool2');
 is $rc, 5, 'another filesystem, where it does not fit: 5';
 unlike $calls, qr/btrfs|systemd-run|systemctl stop/, '...nothing made or run';
@@ -339,6 +342,26 @@ for my $w (['pull', 'the download fails'], ['chown', 'the copy fails'], ['sync',
   is_deeply [glob("$there/config.*")], [], '...with nothing left beside it';
   unlike $calls, qr/^systemctl (?:enable|start easynas-jellyfin\.service\n(?!systemctl stop))/m, '...and it is off, as before';
   like status(), qr/^state=failed$/m, '...and is said';
+  is_deeply [glob("$there/*")], ["$there/config"], '...the image there is gone again';
+}
+{
+  system('rm', '-rf', $there);
+  for my $said ('Error: writing blob: write /mnt/x/2: no space left on device', 'cp: error writing: Disk quota exceeded') {
+    put("$d/fail-pull", "$said\n");
+    ($rc) = run('job-install', 'pool/apps2');
+    is $rc, 1, 'moving: out of space';
+    like status(), qr/^state=full$/m, '...which is said';
+    like slurp("$d/log"), qr/\Q$said\E/, '...and is in the log';
+    ok !-e $there, '...and nothing stays there';
+  }
+  unlink "$d/fail-pull";
+  put("$d/bin/cp", "#!/bin/sh\necho 'cp: error writing: No space left on device' >&2; exit 1\n"); chmod 0755, "$d/bin/cp";
+  ($rc) = run('job-install', 'pool/apps2');
+  unlink "$d/bin/cp";
+  like status(), qr/^state=full$/m, '...while the library is copied';
+  is slurp($conf), $was, '...it stays where it was';
+  ok !-e $there, '...and nothing stays there';
+  mkdir $_ for $there, "$there/config"; chmod 0755, $there; put("$there/config/library.db", "from before\n");
 }
 {
   my $chown = slurp("$d/bin/chown");

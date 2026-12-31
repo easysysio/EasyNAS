@@ -8,7 +8,7 @@
 #
 #   jellyfin-helper.sh status
 #       volume=, version=, media= (one line each) and state=: idle,
-#       downloading, moving or failed.
+#       downloading, moving, failed, or full (it failed for lack of space).
 #   jellyfin-helper.sh media [<filesystem>/<volume>]...
 #       The volumes Jellyfin may read, in place of the ones before. A running
 #       Jellyfin is restarted.
@@ -55,6 +55,7 @@ CONF=${EASYNAS_JELLYFIN_CONF:-/etc/easynas/jellyfin.conf}
 STATE=${EASYNAS_JELLYFIN_STATE:-/run/easynas-jellyfin}
 LOG=${EASYNAS_JELLYFIN_LOG:-/var/log/easynas/jellyfin.log}
 DRI=${EASYNAS_DRI:-/dev/dri}
+SPARE=${EASYNAS_SPARE:-1073741824}
 MOUNTINFO=${EASYNAS_MOUNTINFO:-/proc/self/mountinfo}
 
 # A major version's tag: its updates come with "update", and the next major
@@ -196,11 +197,19 @@ queue() {   # <state shown meanwhile> <command> [<argument>]
     case "$0" in /*) self="$0" ;; *) self="$(pwd)/$0" ;; esac
     systemd-run --collect --quiet "--unit=$JOB" "$self" "$@" || { set_state failed; die "could not start the download"; }
 }
-job_failed() { set_state failed; die "$*"; }
+failure=failed
+job_failed() { set_state "$failure"; die "$*"; }
+# What a command said, for the log; the page says it when the space ran out.
+said() {
+    [ -z "$1" ] || echo "$1" >> "$LOG"
+    case "$1" in *"o space left on device"*|*"isk quota exceeded"*) failure=full ;; esac
+}
 
 pull() {   # <volume>: the newest image, and its version in $new_version
     log "downloading $IMAGE to $1"
-    pod "$1" pull --quiet "$IMAGE" >> "$LOG" 2>&1 || return 1
+    out=$(pod "$1" pull --quiet "$IMAGE" 2>&1); rc=$?
+    said "$out"
+    [ "$rc" = 0 ] || return 1
     new_version=$(pod "$1" image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "$IMAGE" 2>/dev/null)
     log "Jellyfin ${new_version:-of unknown version} is there"
 }
@@ -213,10 +222,14 @@ room() {
     [ -z "$left" ] || [ "$left" -ge "${free:-0}" ] || free=$left
     echo "${free:-0}"
 }
-# What Jellyfin on the volume $1 takes (the cache doesn't move), and a bit more.
+# What moving Jellyfin from the volume $1 takes: its library (the cache doesn't
+# move), and the image twice, since it is downloaded packed and then unpacked
+# beside that. And 1 GB to spare: a btrfs that is nearly full can't use all that
+# it says is free.
 # (-x: a running container shows its files a second time, as a mount.)
 need() {
-    du -s -x -B1 "$MNT/$1/jellyfin/config" "$MNT/$1/jellyfin/containers" 2>/dev/null | awk '{ n += $1 } END { printf "%.0f\n", n * 1.05 }'
+    du -s -x -B1 "$MNT/$1/jellyfin/config" "$MNT/$1/jellyfin/containers" 2>/dev/null \
+        | awk -v spare="$SPARE" '{ n += $1 } $2 ~ /containers$/ { n += $1 } END { printf "%.0f\n", n * 1.05 + spare }'
 }
 # Refuses with exit code 5 when Jellyfin on the volume $1 doesn't fit in $2.
 must_fit() {
@@ -226,6 +239,12 @@ must_fit() {
     echo "not enough space" >&2
     exit 5
 }
+
+# Podman can leave its storage in $1 mounted on itself.
+unmount_store() {
+    awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -F "$1/containers/" | sort -r | while IFS= read -r m; do umount "$m"; done
+}
+mounted_in() { awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -qF "$1/"; }
 
 # Move Jellyfin, which is off, from $src (on the volume $old) to the volume
 # $1: the image is downloaded there and the library copied, and the old ones are
@@ -241,15 +260,24 @@ move_home() {
             if [ -n "$aside" ]; then mv "$aside" "$to/config"; else mkdir -m 700 "$to/config"; fi
         fi
         # (Not while the old one runs from the same runroot.)
-        is_on || pod "$vol_to" image rm --all --force >> "$LOG" 2>&1
+        if ! is_on; then
+            pod "$vol_to" image rm --all --force >> "$LOG" 2>&1
+            unmount_store "$to"
+            # Nothing of it stays there, but for an older library.
+            if ! mounted_in "$to"; then
+                rm -rf "$to/containers" "$to/tmp"
+                rmdir "$to/config" "$to/cache" "$to" 2>/dev/null
+            fi
+        fi
         job_failed "$1; Jellyfin stays on $old"
     }
     vol_to=$1
     pull "$1" || back "downloading Jellyfin failed"
     log "copying the library from $old to $1"
     rm -rf "$to/config.new"
-    mkdir -m 700 "$to/config.new" && cp -a "$src/config/." "$to/config.new/" \
-      && chown -hR "$(id -u "$ACCOUNT"):$(id -g "$ACCOUNT")" "$to/config.new" && sync -f "$to/config.new" \
+    out=$(mkdir -m 700 "$to/config.new" 2>&1 && cp -a "$src/config/." "$to/config.new/" 2>&1); rc=$?
+    said "$out"
+    [ "$rc" = 0 ] && chown -hR "$(id -u "$ACCOUNT"):$(id -g "$ACCOUNT")" "$to/config.new" && sync -f "$to/config.new" \
       || back "copying the library to $1 failed"
     # (Turned on meanwhile, it has written to the old place.)
     is_on && back "Jellyfin was turned on meanwhile"
@@ -276,10 +304,10 @@ move_home() {
         systemctl enable "$SERVICE" >> "$LOG" 2>&1
     fi
     # It ran on the new one: the old is not needed any more. Not with Podman,
-    # which can run the new one from the same runroot; it can leave its storage
-    # mounted on itself. (An older library set aside there stays.)
-    awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -F "$src/containers/" | sort -r | while IFS= read -r m; do umount "$m"; done
-    if awk '{ print $5 }' "$MOUNTINFO" 2>/dev/null | grep -qF "$src/"; then
+    # which can run the new one from the same runroot. (An older library set
+    # aside there stays.)
+    unmount_store "$src"
+    if mounted_in "$src"; then
         log "something is mounted in $src: the old files there stay"
     elif rm -rf "$src/config" "$src/cache" "$src/containers" "$src/tmp"; then
         rmdir "$src" 2>/dev/null
@@ -300,7 +328,7 @@ status)
     case "$s" in
         # A job that was cut short leaves its state behind.
         downloading|moving) busy || s=failed ;;
-        failed) ;;
+        failed|full) ;;
         *) s=idle ;;
     esac
     echo "volume=$(volume)"

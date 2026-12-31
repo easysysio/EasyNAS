@@ -111,8 +111,8 @@ the browser and in Jellyfin's apps for TVs and phones. On its page:
    asks for your media, your volumes are in `/media`.
 
 You can **Move** it to another file system, or to one of your folders, later, with
-its library. It must be
-off for that, and fit there; if the move fails, it stays where it was.
+its library. It must be off for that, and fit there: the program is downloaded again,
+which takes a few GB more for a while. If the move fails, it stays where it was.
 
 It runs in a container, as a user of its own. It has its own accounts, and its
 address is plain HTTP, so use it on your own network. A graphics chip that can
