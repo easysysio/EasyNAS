@@ -128,7 +128,10 @@ $does->({action => 'addhd', disk => ['sde 4T', 'sdf 4T']}, ['fs device-add /mnt/
   }
 }
 $does->({action => 'replacehd', olddisk => '/dev/sdc', disk => 'sde 4T'}, ['fs replace /mnt/data /dev/sdc /dev/sde'], 'replace one');
-$does->({action => 'removehd', disk => '/dev/sdc'}, ['fs device-remove /mnt/data /dev/sdc'], 'remove one');
+{
+  local $easynas::Q{'btrfs-show data'} = $show . "\tdevid    3 size 4.00TiB used 1.00GiB path /dev/sdd\n";
+  $does->({action => 'removehd', disk => '/dev/sdc'}, ['fs device-remove /mnt/data /dev/sdc'], 'remove one');
+}
 $does->({action => 'repairhd', disk => '/dev/sdc'}, ['fs scrub start /mnt/data'], 'repair one');
 $does->({action => 'Balance'}, ['fs balance start /mnt/data'], 'balance');
 $t->element_exists_not('#balance-now', '...only after a disk was added');

@@ -25,17 +25,17 @@ put_file($stub->child('easynas.pm'), <<"EOF2" . $subs . <<'EOF3');
 package easynas;
 use Exporter 'import';
 our \@EXPORT = qw($exports);
-our (%Q, \@DID, %MOUNTED, \$OK);
+our (%Q, \@DID, %MOUNTED, \$OK, \$RAID);
 my \$mount_dir = '/mnt';
 sub get_addon_info { return { name => \$_[0], program => \$_[0], description => \$_[0] } }
 sub get_lang_text  { our %TEXT; do "$root/lang/en-en/lang_english_easynas.pl" if !%TEXT; return %TEXT }
 EOF2
-$OK = 1;
+$OK = 1; $RAID = 'RAID1';
 sub get_mount_dir { '/mnt' }
 sub mount_table { (['/dev/sdb', '/mnt/data', 'btrfs', 'rw,relatime,compress=zstd:3,autodefrag']) }
 sub health_info { () }
 sub mounted { $MOUNTED{$_[0]} ? 'Mounted' : 'UnMounted' }
-sub raid_status { 'RAID1' }
+sub raid_status { $RAID }
 sub get_compress_status { 'none' }
 sub parse_bytes { my ($n) = ($_[0] // '') =~ /([\d.]+)/; return $n // 0 }
 sub root_query { my $q = $Q{join ' ', @_} // ''; return wantarray ? split(/^/, $q) : $q }
@@ -206,8 +206,35 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   $t->post_ok('/filesystem' => form => {action => 'stopop', fs => 'data'});
   is_deeply \@easynas::DID, ['fs remove-cancel /mnt/data'], 'stopped';
   $easynas::OK = 0; $op->('none'); unlink $sys->child("run/easynas-remove-$u");
+  my $three = $show . "\tdevid    3 size 4.00TiB used 1.00GiB path /dev/sdd\n";
+  @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($three) x 2;
   $t->post_ok('/filesystem' => form => {action => 'removehd', fs => 'data', disk => '/dev/sdc'})->text_like('.alert-danger' => qr/Could not remove the disk/, 'refused: says why');
   $easynas::OK = 1;
+
+  # too few disks for the level, or too little room: said before it starts
+  my $remove = sub {
+    my ($raid, $files, $disk, @gb) = @_;
+    $easynas::RAID = $raid; @easynas::DID = ();
+    my $n = 0;
+    my $s = "Label: 'data'  uuid: $u\n\tTotal devices " . @gb . " FS bytes used $files\n" . join '', map { $n++; "\tdevid    $n size $_.00GiB used 1.00GiB path /dev/sd" . chr(97 + $n) . "\n" } @gb;
+    @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($s) x 2;
+    $t->post_ok('/filesystem' => form => {action => 'removehd', fs => 'data', disk => $disk});
+    return ($t->tx->res->dom->at('.alert') // die 'no message')->all_text;
+  };
+  for (['RAID5', '/dev/sdd', 3, 2, (10) x 3], ['RAID6', '/dev/sdb', 4, 3, (10) x 4], ['RAID10', '/dev/sdb', 4, 3, (10) x 4], ['RAID1', '/dev/sdb', 2, 1, 10, 10]) {
+    my ($raid, $disk, $min, $left, @gb) = @$_;
+    like $remove->($raid, '1.00GiB', $disk, @gb), qr/Nothing was changed\. $raid needs at least $min disks, and only $left would be left/, "$raid of " . @gb . ' disks: refused';
+    is_deeply \@easynas::DID, [], '...before it starts';
+  }
+  like $remove->('RAID5', '16.00GiB', '/dev/sdb', 10, 10, 10, 5), qr/Nothing was changed\. The files take 16 GB, and the other disks have room for only 15 GB/, 'no room for the files: refused';
+  is_deeply \@easynas::DID, [], '...before it starts';
+  $remove->('RAID5', '16.00GiB', '/dev/sde', 10, 10, 10, 5);
+  is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sde'], 'enough disks and room: started';
+  $remove->('RAID1', '1.00GiB', '/dev/sdb', 10, 10, 10);
+  is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sdb'], '...RAID 1 as well';
+  $remove->('JBOD', '1.00GiB', '/dev/sdb', 10, 10);
+  is_deeply \@easynas::DID, ['fs device-remove /mnt/data /dev/sdb'], '...and without RAID, to one disk';
+  $easynas::RAID = 'RAID1';
   @easynas::Q{'btrfs-show', 'btrfs-show data'} = ($show) x 2;
 }
 

@@ -151,12 +151,14 @@ disk that was in a RAID before may be refused: click **Format** on it first, on 
 
 ### Remove a disk
 
-Click the filesystem, open **Disks**, and click the trash can next to the disk. Its data is
+Click the filesystem, open **Disks**, and click the **×** next to the disk. Its data is
 moved to the other disks first, which can take hours. You can use your files meanwhile.
 Don't unplug the disk before it has finished.
 
 The other disks need room for that data, and there must be enough of them left for the RAID
-level. No balance is needed afterwards: moving the data spreads it over them.
+level: at least 3 for RAID 5, and 4 for RAID 6 or RAID 10. With fewer, replace the disk
+instead, or change the RAID level first. *From EasyNAS 2.4.3,* the page checks both before it
+starts. No balance is needed afterwards: moving the data spreads it over them.
 
 *From EasyNAS 2.3.4:* the File System page shows how far it is, and the filesystem's settings
 are locked until it is done. A notice on the bell says when the disk is out, or why it could
