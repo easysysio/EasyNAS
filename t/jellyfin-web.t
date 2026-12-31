@@ -154,10 +154,12 @@ is_deeply $asked->(), [[qw(media pool/films)], ['media'], [qw(install tank)], ['
 $RC = 1;
 $t->post_ok('/jellyfin' => form => {action => 'update'})->element_exists('.alert-danger', 'an update that could not start is said');
 $RC = 0;
-@easynas::CTL = ();
+@easynas::CTL = (); @DID = ();
 $t->post_ok('/jellyfin' => form => {action => 'jellyfinoff'});
+is_deeply $asked->(), [], 'off: nothing asked of the helper';
 $t->post_ok('/jellyfin' => form => {action => 'jellyfinon'});
 is_deeply \@easynas::CTL, [map { "$_ easynas-jellyfin.service" } qw(stop disable start enable)], 'off and on';
+is_deeply $asked->(), [['clear']], 'on: an old failure is not said any more';
 
 # Every text the page and the controller use is there, in every language.
 my %used;

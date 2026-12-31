@@ -395,6 +395,18 @@ my @aside = glob "$home/config.*";
 is slurp("$aside[0]/library.db"), "the library\n", '...the older one is set aside';
 unlike $calls, qr/systemctl enable/, '...and it stays off';
 
+# ---- that the last one failed is said until it is used again
+for my $w (['failed', ''], ['full', ''], ['moving', 'moving'], ['downloading', 'downloading']) {
+  put("$d/run/state", "$w->[0]\n");
+  ($rc, $calls) = run('clear');
+  is $rc . (slurp("$d/run/state") // '') =~ s/\n//r, "0$w->[1]", "clear: $w->[0]" . ($w->[1] ? ' stays' : ' is forgotten');
+}
+put("$d/run/state", "failed\n"); put("$d/df", "10\n");
+($rc) = run('install', 'pool/apps2');
+is $rc, 5, 'a move that is refused';
+like status(), qr/^state=idle$/m, '...the one before it is not said any more';
+unlink "$d/df", "$d/run/state";
+
 # ---- a link where its directory goes
 symlink '/etc', "$d/mnt/pool/films/jellyfin";
 ($rc, $calls) = run('job-install', 'pool/films');

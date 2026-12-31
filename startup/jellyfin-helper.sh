@@ -9,6 +9,8 @@
 #   jellyfin-helper.sh status
 #       volume=, version=, media= (one line each) and state=: idle,
 #       downloading, moving, failed, or full (it failed for lack of space).
+#   jellyfin-helper.sh clear
+#       Forget that the last download or move failed: Jellyfin is used again.
 #   jellyfin-helper.sh media [<filesystem>/<volume>]...
 #       The volumes Jellyfin may read, in place of the ones before. A running
 #       Jellyfin is restarted.
@@ -68,7 +70,7 @@ JOB=easynas-jellyfin-job.service
 
 log() { echo "$(date '+%F %T') [jellyfin] $*" >> "$LOG"; }
 die() { log "$*"; echo "$*" >&2; exit 1; }
-usage() { echo "usage: jellyfin-helper.sh status|media|install|update ..." >&2; exit 2; }
+usage() { echo "usage: jellyfin-helper.sh status|clear|media|install|update ..." >&2; exit 2; }
 
 good_vol() {
     case "$1" in *'
@@ -189,6 +191,8 @@ make_home() {
         [ "$(stat -c '%u:%g' "$home/$d")" = "$uid:$gid" ] || chown -hR "$uid:$gid" "$home/$d" || die "cannot set up $home/$d"
     done
 }
+
+clear_failed() { case "$(head -n 1 "$STATE/state" 2>/dev/null)" in failed|full) rm -f "$STATE/state" ;; esac; }
 
 # Queue a job in its own unit, so the page returns at once.
 queue() {   # <state shown meanwhile> <command> [<argument>]
@@ -337,6 +341,11 @@ status)
     echo "state=$s"
     ;;
 
+clear)
+    [ $# -eq 0 ] || usage
+    clear_failed
+    ;;
+
 media)
     list=""
     for m in "$@"; do
@@ -356,6 +365,8 @@ install)
     [ $# -eq 1 ] || usage
     good_fs "$1" || good_vol "$1" || usage
     busy && die "another download is still running"
+    # What this one says counts from here.
+    clear_failed
     old=$(volume)
     # Does it move? Not onto the volume it is on, or its own on the filesystem
     # it is on.

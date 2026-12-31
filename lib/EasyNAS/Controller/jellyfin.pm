@@ -68,6 +68,7 @@ sub view ($self) {
  if ($action eq "jellyfinon") {
   if (service_ctl('start',$service)) {
    service_ctl('enable',$service);
+   helper('clear');
    write_log($addon->{"name"},"INFO","Jellyfin started");
   } else {
    $result="fail"; $msg=$TEXT{'jellyfin_start_failed'};
