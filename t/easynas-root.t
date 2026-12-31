@@ -368,7 +368,7 @@ is $rc, 2, 'rename refused: no file system "busy" by that name';
 is $rc, 2, 'rename refused: to ROOT';
 
 ($rc, $calls) = run(qw(fs mount data));
-like $calls, qr{^mount \Q$r\E/mnt/data\n}, 'mount: by its fstab line';
+like $calls, qr{^mount \Q$r\E/mnt/data\n}m, 'mount: by its fstab line';
 unlike $calls, qr/ start /, '...nothing to start: it all runs';
 {
   # The NAS started without it: what is on it is started now.
@@ -383,14 +383,14 @@ esac
 SH
   ($rc, $calls) = run(qw(fs mount data));
   is $rc, 0, 'mounted later';
-  is join('', grep { !/^is-/ } split /^/, $calls), "mount $r/mnt/data\n--no-block start mariadb.service nfs-server.service\n",
+  is join('', grep { !/^is-|^btrfs filesystem show/ } split /^/, $calls), "mount $r/mnt/data\n--no-block start mariadb.service nfs-server.service\n",
     '...starts what is switched on and does not run';
   put("$d/systemctl", $was);
   my $m = slurp("$d/bin/mount");
   put("$d/bin/mount", "#!/bin/sh\nexit 32\n");
   ($rc, $calls) = run(qw(fs mount data));
   is $rc, 1, 'a mount that fails';
-  is $calls, '', '...starts nothing';
+  unlike $calls, qr/ start /, '...starts nothing';
   put("$d/bin/mount", $m);
 }
 ($rc, $calls) = run(qw(fs mount-label data rw,compress=zstd,noatime));
@@ -546,6 +546,39 @@ is((run(qw(disk wipe /dev/sdf)))[0], 0, 'it was taken out of the file system: li
 mark('sdf', $old, 2);
 is((run(qw(disk wipe /dev/sdf)))[0], 0, 'its file system is not mounted: likewise');
 unlink "$r/dev/sdf"; put("$d/show/$act", $busy);
+{ # A disk that was replaced is connected again: an old copy of the new one.
+  my $two = '77777777-2222-3333-4444-555555555555';
+  my $fstab = -e "$r/etc/fstab" ? slurp("$r/etc/fstab") : undef;
+  mkdir "$r/mnt/two";
+  put("$d/show/two", "Label: 'two'  uuid: $two\n\tTotal devices 2 FS bytes used 1G\n\tdevid    1 size 1G used 0 path /dev/sdb\n\tdevid    2 size 1G used 0 path /dev/sde\n");
+  put("$r/etc/fstab", "#LABEL=two /mnt/two btrfs ro 0 0\nLABEL=two /mnt/two btrfs rw,noatime,compress=zstd,nofail,x-systemd.before=local-fs.target 0 0\n");
+  mark('sdb', $two, 1); mark('sde', $two, 2);
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount \Q$r\E/mnt/two$}m, 'no old copy: by its fstab line';
+  mark('sdf', $two, 2);
+  ($rc, my $said) = out_of(qw(fs mount two));
+  is $rc, 0, 'an old copy of a disk is connected: mounted';
+  is_deeply [$said =~ /^old copy: (.*)$/mg], ['/dev/sdf'], '...and which disk it is on is said';
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount -t btrfs -o rw,noatime,compress=zstd /dev/sdb \Q$r\E/mnt/two$}m, '...through a disk in use, with its options';
+  unlike $calls, qr/wipefs/, '...nothing is erased';
+  put("$r/etc/fstab", '');
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount -t btrfs -o defaults /dev/sdb }m, '...without a line for it: the usual options';
+  make_path("$r/sys/class/block/sdf/holders/dm-0");
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount \Q$r\E/mnt/two$}m, 'a disk under another device is no old copy';
+  rmdir "$r/sys/class/block/sdf/holders/dm-0"; rmdir "$r/sys/class/block/sdf/holders";
+  mark('sdf', $two, 3);
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount \Q$r\E/mnt/two$}m, 'nor one whose number no other disk has';
+  mark('sdf', $old, 2);
+  ($rc, $calls) = run(qw(fs mount two));
+  like $calls, qr{^mount \Q$r\E/mnt/two$}m, 'nor one of another file system';
+  unlink map { "$r/dev/$_" } qw(sdb sde sdf);
+  unlink "$d/show/two"; rmdir "$r/mnt/two";
+  defined $fstab ? put("$r/etc/fstab", $fstab) : unlink "$r/etc/fstab";
+}
 ($rc, $calls) = run(qw(fs stats-reset /dev/sdc));
 is $calls, "btrfs device stats -z /dev/sdc\n", 'reset a disk\'s error counters';
 ($rc, $calls) = run(qw(fs quota /mnt/data on));

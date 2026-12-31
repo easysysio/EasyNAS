@@ -109,9 +109,11 @@ sub deny_if_missing {
 ####### fs_do #######
 # A change through the root helper; on failure log what it said and set the
 # page's fail message. 1 when done.
+our $said;     # what the helper said
 sub fs_do {
  my ($what,$fail,@args)=@_;
  my ($ok,$out)=root_do(@args);
+ $said=$out;
  return 1 if $ok;
  $out =~ s/\s+/ /g;
  write_log("filesystem","ERROR","$what failed: $out");
@@ -1025,6 +1027,7 @@ sub mount($self)
 {
  my $fs = $self->param("fs");
  my $rc;
+ my @old;
  my $mount_dir=get_mount_dir();
 
  return unless valid_fs($fs);
@@ -1050,13 +1053,20 @@ sub mount($self)
                       'fs','mount-degraded',$fs,$opts);
  }
  else {
-  return unless fs_do("mount $mount_dir/$fs",$TEXT{'fs_failed_mounting'},'fs','mount',$fs);
+  if (!fs_do("mount $mount_dir/$fs",$TEXT{'fs_failed_mounting'},'fs','mount',$fs)) {
+   # Why, as mount says it.
+   my ($why)=$said =~ m{^mount: (?:/\S+: )?(.+?)\.?\s*$}m;
+   $msg.=": $why" if defined $why;
+   return;
+  }
+  @old=$said =~ m{^old copy: (/dev/\w+)$}mg;
  }
  # Re-apply any NFS/Samba shares recorded inside the volumes of this pool
  # (their in-volume markers survive a reinstall; see rediscover_shares).
  rediscover_shares();
  $result="success";
  $msg=$TEXT{'fs_mounted'};
+ $msg.=". ".sprintf($TEXT{'fs_old_copy'},join(", ",@old)) if @old;
 }
 
 

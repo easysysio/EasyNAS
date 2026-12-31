@@ -648,6 +648,7 @@ sub profile_arg { my ($p) = @_; refuse("not a RAID profile") unless defined $p &
 # parity's write hole would hit what holds the whole file system together.
 my %META = (raid5 => 'raid1', raid6 => 'raid1c3');
 sub meta_of { my ($p) = @_; return $META{$p} // $p }
+my $MOUNT_OPT = qr/defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd)/;
 # Mount options: only those the filesystem page sets. $off: those that turn
 # one off too, for a remount (which keeps every option it does not name).
 sub opts_arg {
@@ -655,7 +656,7 @@ sub opts_arg {
   refuse("bad mount options") unless defined $o && $o ne '' && length($o) <= 200;
   for (split /,/, $o, -1) {
     refuse("mount option \"$_\" is not one EasyNAS sets")
-      unless /^(?:defaults|rw|ro|ssd|discard|noatime|autodefrag|compress=(?:lzo|zlib|zstd))$/
+      unless /^(?:$MOUNT_OPT)$/
           || ($off && /^(?:nossd|nodiscard|relatime|noautodefrag|compress=no)$/);
   }
   return $o;
@@ -754,6 +755,28 @@ sub still_member {
   }
   my ($label) = $show =~ /Label:\s*'([^']*)'/;
   refuse("$dev still belongs to the file system " . ($label // $uuid) . ", which is mounted; restart the NAS, so that it is used there again");
+}
+
+# The disks with an old copy of one of @devs, the disks of the file system
+# $uuid: one that was replaced, or was away while a copy of it was used, and is
+# connected again. btrfs goes by the newest, and its list (@devs) has only that.
+sub old_copies {
+  my ($uuid, @devs) = @_;
+  my %there;
+  for (@devs) { my ($u, $id) = btrfs_mark($_); $there{$id} = 1 if defined $u && $u eq $uuid }
+  my $sys = "$PREFIX/sys/class/block";
+  opendir(my $dh, $sys) or return ();
+  my @names = sort grep { /^(?:[shv]d|xvd|nvme|mmcblk)/ } readdir $dh;
+  closedir $dh;
+  my @old;
+  for my $n (@names) {
+    # (Not a disk under another device, such as multipath's.)
+    my @under = glob("$sys/$n/holders/*");
+    next if @under || grep { $_ eq "/dev/$n" } @devs;
+    my ($u, $id) = btrfs_mark("/dev/$n");
+    push @old, "/dev/$n" if defined $u && $u eq $uuid && $there{$id};
+  }
+  return @old;
 }
 
 # btrfs refuses these too, but the new disk is erased before it is asked.
@@ -855,7 +878,20 @@ sub fs_cmd {
     my @st = lstat($d);
     refuse("$d is not a directory") unless @st && S_ISDIR($st[2]);
     run_exec(bin('umount'), $d)                                         if $op eq 'umount';
-    if ($op eq 'mount') { run(bin('mount'), $d); after_mount(); exit 0 }          # by its fstab line
+    if ($op eq 'mount') {
+      my ($label, $uuid, @devs) = btrfs_show($fs);
+      my @old = defined $uuid && $label eq $fs && !active($uuid) ? old_copies($uuid, @devs) : ();
+      if (@old) {
+        # By its name, mount could take the old copy, which btrfs refuses.
+        my ($o) = map { (split ' ')[3] } grep { ((split ' ')[1] // '') eq "$MNT/$fs" } grep { !/^\s*#/ } lines_of("$PREFIX/etc/fstab");
+        my $opts = join(',', grep { /^(?:$MOUNT_OPT)$/ } split(/,/, $o // '')) || 'defaults';
+        run(bin('mount'), '-t', 'btrfs', '-o', $opts, $devs[0], $d);
+        print "old copy: $_\n" for @old;
+      }
+      else { run(bin('mount'), $d) }          # by its fstab line
+      after_mount();
+      exit 0;
+    }
     run_exec(bin('mount'), '-t', 'btrfs', '-o', opts_arg($a[1]), "LABEL=$fs", $d) if $op eq 'mount-label';
     if ($op eq 'mount-degraded') {
       # Without a disk that is missing. Noted, so that once the disk is back or

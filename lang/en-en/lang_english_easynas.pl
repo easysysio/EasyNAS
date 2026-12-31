@@ -783,6 +783,7 @@ $TEXT{'fs_failed_formating_disk'} = "Failed Formating Disks";
 $TEXT{'fs_failed_creating_dir'} = "Failed Creating Directory";
 $TEXT{'fs_failed_mounting'} = "Failed Mounting Filesystem";
 $TEXT{'fs_mounted'} = "File System Mounted";
+$TEXT{'fs_old_copy'} = "An old copy of one of its disks is still connected: %s. It is not used. Disconnect that disk, or click Format on it on the Disks page: while it is there, the file system may not mount by itself when the NAS starts.";
 $TEXT{'fs_size'} = "Size";
 $TEXT{'fs_of_disks'} = "%s of disks";
 $TEXT{'fs_room'} = "All its disks together. Room for files: about %s.";

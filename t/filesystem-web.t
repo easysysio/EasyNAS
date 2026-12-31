@@ -275,4 +275,21 @@ is_deeply [@easynas::DID[0, 1]], ['fs umount data', "fs wipe $u"], 'nothing in t
   $t->get_ok('/filesystem')->text_like('.fs-room' => qr/\A\s*8\.00TiB\s*\z/, 'a disk is missing: only the size btrfs gives')->element_exists_not('.fs-room small');
 }
 
+# ---- mounting
+{
+  no warnings 'redefine';
+  my @say;
+  local *EasyNAS::Controller::Filesystem::root_do = sub { return $_[1] eq 'mount' ? @say : (1, '') };
+  local $easynas::MOUNTED{data} = 0;
+  my $says = sub { $t->post_ok('/filesystem' => form => {action => 'mount', fs => 'data'}); my $b = $t->tx->res->dom->at($_[0]); return $b ? $b->all_text : '' };
+  @say = (0, "mount: /mnt/data: fsconfig() failed: File exists.\n       dmesg(1) may have more information after failed mount system call.\neasynas-root: /usr/bin/mount failed (32)");
+  like $says->('.alert-danger'), qr/Failed Mounting Filesystem: fsconfig\(\) failed: File exists\s*$/, 'a mount that fails: why';
+  @say = (0, 'no');
+  like $says->('.alert-danger'), qr/Failed Mounting Filesystem\s*$/, '...when mount said it';
+  @say = (1, "old copy: /dev/sdc\nold copy: /dev/sdf");
+  like $says->('.alert-success'), qr{old copy of one of its disks is still connected: /dev/sdc, /dev/sdf\.}, 'an old copy of a disk: which one';
+  @say = (1, '');
+  unlike $says->('.alert-success'), qr/old copy/, '...only when there is one';
+}
+
 done_testing;

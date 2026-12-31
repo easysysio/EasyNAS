@@ -129,6 +129,12 @@ copies by itself, in the background. If the disk comes back while the NAS runs, 
 is *Copies missing*: click **Restore the second copies**. The check that does it reports
 the old copies it corrected; they don't mean the disk is failing.
 
+If you connect a disk again after you replaced it, it has an old copy of what the new disk
+has. *From EasyNAS 2.4.4,* **Mount** uses the new one and tells you which disk is the old one:
+disconnect it, or click **Format** on it on the **Disks** page. In earlier versions **Mount**
+can fail then ("Failed Mounting Filesystem"): shut down, disconnect the old disk, and start
+again.
+
 With JBOD (single) or RAID 0 there are no second copies. The NAS still starts, but the
 filesystem can't be used without the disk: restore it from a backup.
 
