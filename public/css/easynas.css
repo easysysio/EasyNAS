@@ -110,6 +110,8 @@ hr { border-color: var(--line); }
 .group .app > a[aria-current] { color: var(--acc); }
 .group .badge { top: -4px; right: 12px; }
 .dock .badge { position: absolute; top: 4px; right: 14px; }
+.pages .badge { position: relative; }   /* keeps its hidden text in it */
+.home-apps .badge { position: absolute; top: -6px; right: 12px; }
 .badge { background-color: var(--ok); color: #fff; }
 
 /* ---- Home (templates/easynas/dashboard.html.ep) */

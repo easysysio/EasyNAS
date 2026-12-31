@@ -29,7 +29,7 @@ use Number::Bytes::Human qw(format_bytes parse_bytes);
 use Mojo::JSON ();
 our @ISA = qw(Exporter);
 our @EXPORT_OK = qw();
-our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count mounted mount_table
+our @EXPORT    = qw( get_mount_dir get_conf_cron get_addons_file get_update_file get_update_count app_updates mounted mount_table
                      get_group_default get_conf_webui get_conf_hosts  get_addons_update_dir 
 		     get_lang_text get_service_status get_menu asset_url get_addons get_addon_info 
 		     write_log easynas_info addons_info fs_info vol_info users_info groups_info
@@ -649,6 +649,23 @@ sub get_update_count
  close $fh;
  my $c=()=($xml =~ /<update /g); # count matches in list context
  return $c;
+}
+
+############# app_updates ################
+# The apps that have an update of their own, not an EasyNAS package:
+# (program => newer version). Their helpers write <program>.update, which is
+# empty when there is none.
+sub app_updates
+{
+ my %new;
+ foreach my $file (glob("$conf_dir/*.update")) {
+  my ($app)=$file =~ m{/([a-z][a-z0-9_]*)\.update\z} or next;
+  open(my $fh,'<',$file) or next;
+  my ($version)=(<$fh> // "") =~ /\A([0-9][0-9A-Za-z.-]{0,30})\s*\z/;
+  close $fh;
+  $new{$app}=$version if defined $version;
+ }
+ return %new;
 }
 
 ############# get_conf_hosts ################

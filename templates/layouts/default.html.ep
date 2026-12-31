@@ -16,6 +16,8 @@
  my $update = $username ? update_progress() : { state => "" };
  # Pending EasyNAS package updates, for the badge on the Add-ons' group.
  my $addon_updates = $username ? get_update_count() : 0;
+ # The apps with an update of their own: a tag on their icon.
+ my %app_updates = $username ? app_updates() : ();
  # An administrator agrees once to the notice (no backup, no warranty)
  # before using the NAS: until then, a box over every page.
  my $notice = ($username && ($self->session('role') // 'admin') eq 'admin') ? notice_needed() : 0;
@@ -177,6 +179,8 @@
                 <a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><i class="fa <%= $p->{icon} %> fa-fw" aria-hidden="true"></i> <%= $tab_name->($p) %>\
 % if ($p->{program} eq 'addons' && $addon_updates > 0) {
  <span class="badge"><%= $addon_updates %></span>\
+% } elsif ($app_updates{$p->{program}}) {
+ <span class="badge" title="<%= ($TEXT->{'update_there'} || 'Update available') %>"><i class="fa fa-arrow-up" aria-hidden="true"></i><span class="sr-only"><%= ($TEXT->{'update_there'} || 'Update available') %></span></span>\
 % }
 </a>
 % }
@@ -189,17 +193,19 @@
         <nav class="dock" id="dock" aria-label="<%= ($TEXT->{'menu_main'} || 'Main menu') %>">
             <a href="/"<%== $home ? ' aria-current="page"' : '' %>><i class="fa fa-house" aria-hidden="true"></i><span><%= ($TEXT->{'menu_home'} || 'Home') %></span></a>
 % for my $g (@menu) {
-%   my $news = $addon_updates > 0 && grep { $_->{program} eq 'addons' } @{ $g->{pages} };
+%   my $news = grep({ $app_updates{$_->{program}} } @{ $g->{pages} }) + ((grep { $_->{program} eq 'addons' } @{ $g->{pages} }) ? $addon_updates : 0);
             <button type="button" id="dock-<%= $g->{id} %>" aria-expanded="false" aria-controls="group-<%= $g->{id} %>"<%== $group && $group->{id} eq $g->{id} ? ' aria-current="true"' : '' %>><i class="fa <%= $g->{icon} %>" aria-hidden="true"></i><span><%= $TEXT->{"menu_$g->{id}"} // $g->{id} %></span>\
 %   if ($news) {
-<b class="badge"><%= $addon_updates %></b>\
+<b class="badge"><%= $news %></b>\
 %   }
 </button>
             <div class="group" id="group-<%= $g->{id} %>" role="group" aria-labelledby="dock-<%= $g->{id} %>" hidden>
 %   for my $p (@{ $g->{pages} }) {
                 <div class="app"><a href="/<%= $p->{program} %>"<%== $p->{program} eq $program ? ' aria-current="page"' : '' %>><span class="app-icon app-<%= $g->{id} %> app-<%= $p->{program} %>" aria-hidden="true"><i class="fa <%= $p->{icon} %>"></i></span><%= $tab_name->($p) %>\
-%     if ($news && $p->{program} eq 'addons') {
+%     if ($addon_updates && $p->{program} eq 'addons') {
 <b class="badge"><%= $addon_updates %></b>\
+%     } elsif ($app_updates{$p->{program}}) {
+<b class="badge" title="<%= ($TEXT->{'update_there'} || 'Update available') %>"><i class="fa fa-arrow-up" aria-hidden="true"></i><span class="sr-only"><%= ($TEXT->{'update_there'} || 'Update available') %></span></b>\
 %     }
 </a></div>
 %   }

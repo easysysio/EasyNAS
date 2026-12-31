@@ -58,6 +58,9 @@ put("$d/bin/df", "#!/bin/sh\necho Avail; cat $d/df 2>/dev/null || echo 5000\n");
 put("$d/bin/sync", "#!/bin/sh\n[ ! -e $d/fail-sync ]\n");
 put("$d/bin/umount", "#!/bin/sh\necho \"umount \$*\" >> $d/calls\n[ -e $d/fail-umount ] || : > $d/mountinfo\n");
 put("$d/mountinfo", '');
+# The registry's description of the newest image.
+put("$d/bin/skopeo", "#!/bin/sh\necho \"skopeo \$*\" >> $d/calls\n[ ! -e $d/fail-skopeo ] && cat $d/there\n");
+put("$d/bin/timeout", "#!/bin/sh\nshift\nexec \"\$@\"\n");
 put("$d/bin/id", "#!/bin/sh\ncase \"\$*\" in '-u easynas-jellyfin') echo $uid ;; '-g easynas-jellyfin') echo $gid ;; *) PATH=/usr/bin:/bin exec id \"\$@\" ;; esac\n");
 chmod 0755, glob("$d/bin/*");
 put("$d/image", "old\n");
@@ -84,7 +87,7 @@ sub status { my (undef, undef, $o) = run('status'); return $o }
 my ($rc, $calls, $out);
 
 # ---- nothing yet
-is status(), "volume=\nversion=\nstate=idle\n", 'status: nothing set up';
+is status(), "volume=\nversion=\nupdate=unknown\nstate=idle\n", 'status: nothing set up';
 ($rc) = run('run');    is $rc, 1, 'run: refused without a volume';
 ($rc) = run('update'); is $rc, 1, 'update: refused without a volume';
 ($rc, $calls) = run('stop');   is "$rc$calls", '0', 'stop: nothing to do';
@@ -171,7 +174,7 @@ like $calls, qr{^$pod pull --quiet docker\.io/jellyfin/jellyfin:12$}m, 'the imag
 like $calls, qr{^TMPDIR=\Q$home\E/tmp$}m, '...and is unpacked there';
 unlike $calls, qr{^TMPDIR=$}m, '...always';
 like $calls, qr/^systemctl enable easynas-jellyfin\.service\nsystemctl restart easynas-jellyfin\.service$/m, 'and Jellyfin is turned on';
-is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nmedia=pool/music\nmedia=pool/shared\nstate=idle\n", 'status: all of it';
+is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nmedia=pool/music\nmedia=pool/shared\nupdate=none\nstate=idle\n", 'status: all of it';
 
 # ---- what the container is given
 chmod 0750, "$d/mnt/pool/music";
@@ -263,8 +266,61 @@ put("$d/fail-pull", '');
 ($rc, $calls) = run('job-update');
 is $rc, 1, 'a download that fails';
 unlike $calls, qr/restart|prune/, '...changes nothing';
-is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nstate=failed\n", '...and is said';
+is status(), "volume=pool/apps\nversion=12.4\nmedia=pool/films\nupdate=none\nstate=failed\n", '...and is said';
 unlink "$d/fail-pull";
+
+# ---- is there a newer one? Asked without downloading.
+use Digest::SHA qw(sha256_hex);
+sub newer { return status() =~ /^update=(.*)$/m ? $1 : undef }
+my $there = '{"config":{"Labels":{"org.opencontainers.image.title":"Jellyfin","org.opencontainers.image.version":"12.5"}}}';
+my $tag = "$d/etc/jellyfin.update";
+run('job-update');
+is newer(), 'none', 'just updated: none';
+unlink $tag;
+is newer(), 'unknown', 'never asked: not known';
+put("$d/there", $there);
+unlink "$d/newer";
+put("$d/image", sha256_hex($there) . "\n");
+($rc, $calls) = run('check');
+is $rc, 0, 'check';
+like $calls, qr{^skopeo inspect --no-creds --config --raw docker://docker\.io/jellyfin/jellyfin:12$}m, '...asks the registry';
+unlike $calls, qr/ pull |systemd-run|systemctl .*start/, '...downloads and restarts nothing';
+is newer(), 'none', 'the same image: none';
+ok -e $tag && !-s $tag, '...an empty file, which means no tag on the icon';
+put("$d/image", "old\n");
+is((run('check'))[0], 0, 'another image');
+is newer(), '12.5', '...its version';
+is slurp($tag), "12.5\n", '...for the icon too';
+is +(stat $tag)[2] & 0777, 0644, '...which the web interface can read';
+put("$d/fail-skopeo", '');
+is((run('check'))[0], 1, 'no answer from the registry');
+is newer(), '12.5', '...what was known stays';
+unlink "$d/fail-skopeo";
+put("$d/there", '');
+is((run('check'))[0], 1, 'an empty answer');
+is newer(), '12.5', '...is no answer';
+put("$d/there", '{"config":{}}');
+run('check');
+is newer(), '12', 'no version in it: the major one';
+put("$d/there", '{"org.opencontainers.image.version":"12.5<b>"}');
+run('check');
+is newer(), '12', 'only a version is taken from it';
+put($tag, "<b>12.5\n");
+is newer(), 'unknown', '...and from the file';
+put($tag, "12.5\n");
+put("$d/job", '');
+($rc, $calls) = run('check');
+ok $rc == 1 && $calls !~ /skopeo/, 'not during a download';
+unlink "$d/job";
+is_deeply [glob "$d/run/check.*"], [], 'nothing is left behind';
+run('media', 'pool/films');
+is newer(), '12.5', 'other settings do not change it';
+put("$d/fail-pull", '');
+run('job-update');
+is newer(), '12.5', 'an update that fails: still there';
+unlink "$d/fail-pull";
+run('job-update');
+is newer(), 'none', 'updated: gone';
 
 # ---- again on the same filesystem, then another one
 rmdir "$d/mnt/pool/jellyfin";
@@ -382,7 +438,7 @@ like $calls, qr{^umount \Q$home\E/containers/overlay$}m, 'what Podman left mount
 is_deeply [glob("$home/*")], ["$home/config.20260101-000000"], '...and nothing stays behind, but for an older library set aside';
 rmdir "$home/config.20260101-000000";
 like $calls, qr/^systemctl start easynas-jellyfin\.service\nsystemctl stop easynas-jellyfin\.service$/m, 'seen to start there, and off again';
-is status(), "volume=pool/apps2\nversion=12.4\nmedia=pool/films\nstate=idle\n", 'and it is kept there now';
+is status(), "volume=pool/apps2\nversion=12.4\nmedia=pool/films\nupdate=none\nstate=idle\n", 'and it is kept there now';
 put("$d/mnt/pool/apps2/jellyfin/config/library.db", "more films\n");
 unlink "$d/active";
 mkdir $_ for $home, "$home/config"; chmod 0755, $home; put("$home/config/library.db", "the library\n");

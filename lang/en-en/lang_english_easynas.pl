@@ -689,6 +689,7 @@ $TEXT{'install_addon?'} = "Install Addon ?";
 $TEXT{'update_addon?'} = "Update Addon ?";
 $TEXT{'delete_addon?'} = "Delete Addon ?";
 $TEXT{'update_all'} = "Update All";
+$TEXT{'update_there'} = "Update available";
 $TEXT{'firmware_refreshed'} = "Repositories refreshed";
 $TEXT{'firmware_not_refreshed'} = "Error Refreshing Repositories";
 

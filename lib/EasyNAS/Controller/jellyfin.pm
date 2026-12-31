@@ -26,12 +26,13 @@ sub helper {
 }
 
 ##### status #####
-# (volume => "fs/vol" or "", version => , media => [...], state => )
+# (volume => "fs/vol" or "", version => , media => [...], state => ,
+#  update => the newer version there is, "none" or "unknown")
 sub status {
- my %s=(volume=>"", version=>"", media=>[], state=>"idle");
+ my %s=(volume=>"", version=>"", media=>[], state=>"idle", update=>"unknown");
  foreach (`/usr/bin/sudo /easynas/startup/jellyfin-helper.sh status 2>/dev/null`) {
   chomp;
-  my ($k,$v)=/^(volume|version|media|state)=(.*)$/ or next;
+  my ($k,$v)=/^(volume|version|media|state|update)=(.*)$/ or next;
   if ($k eq "media") { push @{$s{media}}, $v; } else { $s{$k}=$v; }
  }
  return %s;
@@ -87,6 +88,9 @@ sub view ($self) {
   my $rc=helper('update');
   if ($rc==0) { write_log($addon->{"name"},"INFO","Jellyfin update started"); }
   else { $result="fail"; $msg=$TEXT{$rc==3 ? 'jellyfin_bad_owner' : 'jellyfin_update_failed'}; }
+ }
+ elsif ($action eq "check") {
+  if (helper('check') != 0) { $result="fail"; $msg=$TEXT{'jellyfin_check_failed'}; }
  }
 
   my %s=status();

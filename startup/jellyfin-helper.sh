@@ -7,8 +7,12 @@
 # page (jellyfin.pm) runs this with sudo, so every argument is checked here.
 #
 #   jellyfin-helper.sh status
-#       volume=, version=, media= (one line each) and state=: idle,
-#       downloading, moving, failed, or full (it failed for lack of space).
+#       volume=, version=, media= (one line each), update= (the newer version
+#       there is, none, or unknown) and state=: idle, downloading, moving,
+#       failed, or full (it failed for lack of space).
+#   jellyfin-helper.sh check
+#       Ask the registry whether "update" would bring another image. Nothing is
+#       downloaded. check_update.pl does this every 6 hours.
 #   jellyfin-helper.sh clear
 #       Forget that the last download or move failed: Jellyfin is used again.
 #   jellyfin-helper.sh media [<filesystem>/<volume>]...
@@ -54,6 +58,8 @@ export PATH
 # The paths can be pointed elsewhere for t/jellyfin-helper.t (sudo drops them).
 MNT=${EASYNAS_MNT:-/mnt}
 CONF=${EASYNAS_JELLYFIN_CONF:-/etc/easynas/jellyfin.conf}
+# The newer version there is; empty when there is none (app_updates in easynas.pm).
+NEWER=${CONF%.conf}.update
 STATE=${EASYNAS_JELLYFIN_STATE:-/run/easynas-jellyfin}
 LOG=${EASYNAS_JELLYFIN_LOG:-/var/log/easynas/jellyfin.log}
 DRI=${EASYNAS_DRI:-/dev/dri}
@@ -70,7 +76,7 @@ JOB=easynas-jellyfin-job.service
 
 log() { echo "$(date '+%F %T') [jellyfin] $*" >> "$LOG"; }
 die() { log "$*"; echo "$*" >&2; exit 1; }
-usage() { echo "usage: jellyfin-helper.sh status|clear|media|install|update ..." >&2; exit 2; }
+usage() { echo "usage: jellyfin-helper.sh status|clear|check|media|install|update ..." >&2; exit 2; }
 
 good_vol() {
     case "$1" in *'
@@ -122,6 +128,17 @@ save() {
         [ -z "$2" ] || echo "version=$2"
         [ -z "$3" ] || echo "$3" | sed 's/^/media=/'
     } > "$t" && chmod 644 "$t" && mv -f "$t" "$CONF" || { rm -f "$t"; die "cannot write $CONF"; }
+}
+
+# What "check" found: a version, or nothing when this is the newest.
+set_newer() {
+    t=$(mktemp "$NEWER.XXXXXX") || return 1
+    { [ -z "$1" ] || echo "$1"; } > "$t" && chmod 644 "$t" && mv -f "$t" "$NEWER" || { rm -f "$t"; return 1; }
+}
+newer() {
+    [ -f "$NEWER" ] && [ -n "$(version)" ] || { echo unknown; return; }
+    [ -s "$NEWER" ] || { echo none; return; }
+    head -n 1 "$NEWER" | grep -E '^[0-9][0-9A-Za-z.-]{0,30}$' || echo unknown
 }
 
 set_state() { mkdir -p "$STATE" && echo "$1" > "$STATE/state"; }
@@ -307,6 +324,7 @@ move_home() {
         # Its first download had failed: a new one is turned on.
         systemctl enable "$SERVICE" >> "$LOG" 2>&1
     fi
+    set_newer ""
     # It ran on the new one: the old is not needed any more. Not with Podman,
     # which can run the new one from the same runroot. (An older library set
     # aside there stays.)
@@ -338,12 +356,36 @@ status)
     echo "volume=$(volume)"
     echo "version=$(version)"
     media | sed 's/^/media=/'
+    echo "update=$(newer)"
     echo "state=$s"
     ;;
 
 clear)
     [ $# -eq 0 ] || usage
     clear_failed
+    ;;
+
+check)
+    [ $# -eq 0 ] || usage
+    vol=$(volume)
+    [ -n "$vol" ] && [ -n "$(version)" ] && [ -d "$MNT/$vol/jellyfin/containers" ] || exit 1
+    home_ok "$vol"
+    busy && exit 1
+    mkdir -p "$STATE" && answer=$(mktemp "$STATE/check.XXXXXX") || exit 1
+    trap 'rm -f "$answer"' EXIT
+    # The image's description. Its checksum is the image's id. (The page waits.)
+    timeout 20 skopeo inspect --no-creds --config --raw "docker://$IMAGE" > "$answer" 2>> "$LOG" && [ -s "$answer" ] \
+      || die "could not ask whether there is a newer Jellyfin"
+    there=$(sha256sum < "$answer" | cut -d' ' -f1)
+    here=$(image_id "$vol")
+    [ -n "$here" ] && ! busy || exit 1
+    if [ "${here#sha256:}" = "$there" ]; then
+        set_newer "" || exit 1
+    else
+        v=$(sed -n 's/.*"org\.opencontainers\.image\.version" *: *"\([0-9][0-9A-Za-z.-]*\)".*/\1/p' "$answer" | head -n 1)
+        # (No version in it: the major one.)
+        set_newer "${v:-${IMAGE##*:}}" || exit 1
+    fi
     ;;
 
 media)
@@ -415,6 +457,7 @@ job-install)
         save "$1" "" "$(media)"
         pull "$1" || job_failed "downloading Jellyfin failed"
         save "$1" "$new_version" "$(media)"
+        set_newer ""
         if [ "$on" = 1 ]; then
             systemctl enable "$SERVICE" >> "$LOG" 2>&1
             systemctl restart "$SERVICE" || job_failed "Jellyfin did not start (see: journalctl -u $SERVICE)"
@@ -430,6 +473,7 @@ job-update)
     before=$(image_id "$vol")
     pull "$vol" || job_failed "downloading Jellyfin failed"
     save "$vol" "$new_version" "$(media)"
+    set_newer ""
     if [ "$(image_id "$vol")" != "$before" ]; then
         systemctl try-restart "$SERVICE" || job_failed "Jellyfin did not start (see: journalctl -u $SERVICE)"
     fi
@@ -474,6 +518,7 @@ stop)
 
 remove)
     # The package is being removed: the image goes, the library stays.
+    rm -f "$NEWER"
     vol=$(volume); [ -n "$vol" ] || exit 0
     ( home_ok "$vol" ) 2>/dev/null || exit 0
     pod "$vol" image rm --all --force >> "$LOG" 2>&1

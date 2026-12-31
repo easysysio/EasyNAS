@@ -145,6 +145,23 @@ $t->text_is('#jellyfin-unreadable b', join(', ', 'away/vol', ($gid ? () : 'pool/
   $t->get_ok('/jellyfin')->text_is('#jellyfin-unreadable b', 'away/vol, pool/music', 'with an access list: the ones for only some people');
 }
 
+# ---- updates
+$t->get_ok('/jellyfin')->element_exists('button#jellyfin-update[disabled]', 'not asked yet: nothing to update')->text_like('#jellyfin-newest', qr/has not looked/);
+{ local $STATUS = $STATUS . "update=none\n";
+  $t->get_ok('/jellyfin')->element_exists('button#jellyfin-update[disabled]', 'the newest: the button is off')->text_like('#jellyfin-newest', qr/You have the newest/)
+    ->element_exists('#jellyfin-check[data-post][href="?action=check"]'); }
+{ local $STATUS = $STATUS . "update=12.5\n";
+  $t->get_ok('/jellyfin')->element_exists('a#jellyfin-update[data-post][href="?action=update"]', 'a newer one: the button is on')->text_is('#jellyfin-newer b', 'Jellyfin 12.5 is available.')
+    ->element_exists_not('#jellyfin-newest'); }
+{ local $STATUS = $STATUS . "update=12.4\n";
+  $t->get_ok('/jellyfin')->element_exists('a#jellyfin-update')->text_like('#jellyfin-newer b', qr/update for this version/, 'the same version, made again'); }
+@DID = ();
+$t->post_ok('/jellyfin' => form => {action => 'check'})->element_exists_not('.alert-danger');
+is_deeply $asked->(), [['check']], 'Check now asks the helper';
+$RC = 1;
+$t->post_ok('/jellyfin' => form => {action => 'check'})->text_like('.alert-danger', qr/could not find out/, '...and says when it could not');
+$RC = 0;
+
 @DID = ();
 $t->post_ok('/jellyfin' => form => {action => 'setmedia', media => ['pool/films']})->element_exists('.alert-success');
 $t->post_ok('/jellyfin' => form => {action => 'setmedia'})->element_exists('.alert-success', 'none at all');

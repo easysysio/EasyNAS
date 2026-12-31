@@ -138,6 +138,18 @@ $t->element_exists_not('#dock .badge', 'no updates: no number');
 $updates = 3;
 $t->get_ok('/addons')->text_is('#dock-system .badge', '3', 'updates waiting: their number on Settings')->text_is('#group-system a[href="/addons"] .badge', '3', '...on Add-ons in it')->text_is('#pages .badge', '3', '...and on the Add-ons tab');
 
+# An app with an update of its own (Jellyfin): a tag on its icon.
+$t->element_exists_not('#dock-multimedia .badge', 'none for the apps');
+put("$conf/jellyfin.update", '');
+$t->get_ok('/')->element_exists_not('#dock-multimedia .badge', 'the newest: no tag');
+put("$conf/jellyfin.update", "12.5\n");
+$t->get_ok('/')->text_is('#dock-multimedia .badge', '1', 'a newer one: a number on its group')->text_is('#group-multimedia a[href="/jellyfin"] .badge .sr-only', 'Update available', '...a tag on its icon')
+  ->text_is('#dock-system .badge', '3', '...and not on Settings');
+is $t->tx->res->dom->find('#group-multimedia .badge')->size, 1, '...on no other app';
+put("$conf/jellyfin.update", "<b>x\n");
+$t->get_ok('/')->element_exists_not('#dock-multimedia .badge', 'only a version counts');
+unlink "$conf/jellyfin.update";
+
 # ---- the account
 $t->element_exists("#account a[href=\"$_\"]", "the account's menu: $_") for qw(/profile /wizard /addons /logout);
 $t->element_exists("#account a[data-target=\"#$_\"]")->element_exists(".modal#$_", "...and the $_ box") for qw(about restart shutdown);

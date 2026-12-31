@@ -55,7 +55,7 @@ Provides:       easynas(user-layout)
 Provides:       easynas(lxc-helper) = 7
 # jellyfin-helper.sh, which the sudoers rule below names. 3: folders shared with
 # every user of the NAS by an access list
-Provides:       easynas(jellyfin-helper) = 6
+Provides:       easynas(jellyfin-helper) = 7
 # cloudbackup-helper.sh (the Cloud Backup add-on's root side), which the sudoers rule names
 Provides:       easynas(cloudbackup-helper) = 1
 # download-helper.sh (the Download Station add-on's root side), which the sudoers rule names
@@ -1522,13 +1522,15 @@ fi
 # (startup/jellyfin-helper.sh), which Podman runs.
 %package        mm-jellyfin
 Version:        %{version}
-Release:        10
+Release:        11
 Summary:        Jellyfin addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
 Requires:       easynas(root-helper) >= 1
-Requires:       easynas(jellyfin-helper) >= 6
+Requires:       easynas(jellyfin-helper) >= 7
 Requires:       podman
+# asks whether there is a newer image, without downloading it
+Requires:       skopeo
 # The kernel has AppArmor on: Podman loads its container profile with it
 Requires:       apparmor-parser
 

@@ -128,8 +128,16 @@
 %  }
 %  if ($jelly->{version} ne "") {
     <hr>
-    <p class="text-muted"><%= $TEXT->{'jellyfin_update_help'} %></p>
-    <a data-post class="btn btn-default" href="?action=update"><i class="fa fa-refresh"></i> <%= $TEXT->{'jellyfin_update'} %></a>
+    <h4><%= $TEXT->{'jellyfin_updates'} %></h4>
+%   my $newer = $jelly->{update} =~ /^[0-9]/ ? $jelly->{update} : '';
+%   if ($newer) {
+    <p id="jellyfin-newer"><b><%= $newer eq $jelly->{version} ? $TEXT->{'jellyfin_newer_same'} : sprintf($TEXT->{'jellyfin_newer'}, $newer) %></b> <%= $TEXT->{'jellyfin_update_help'} %></p>
+    <a data-post class="btn btn-primary" id="jellyfin-update" href="?action=update"><i class="fa fa-download"></i> <%= $TEXT->{'jellyfin_update'} %></a>
+%   } else {
+    <p class="text-muted" id="jellyfin-newest"><%= $TEXT->{$jelly->{update} eq 'none' ? 'jellyfin_newest' : 'jellyfin_not_checked'} %></p>
+    <button type="button" class="btn btn-default" id="jellyfin-update" disabled><i class="fa fa-download"></i> <%= $TEXT->{'jellyfin_update'} %></button>
+%   }
+    <a data-post class="btn btn-default" id="jellyfin-check" href="?action=check"><i class="fa fa-refresh"></i> <%= $TEXT->{'jellyfin_check'} %></a>
 %  }
 % }
    </div>

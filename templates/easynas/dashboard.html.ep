@@ -44,7 +44,11 @@
 
 <nav id="home-apps" class="home-apps" aria-label="<%= $TEXT->{home_apps} %>"<%== (grep { $_->{on} } @$apps) ? '' : ' hidden' %>>
 % for my $a (@$apps) {
-    <div class="app" data-name="<%= $a->{name} %>" data-title="<%= $a->{title} %>"<%== $a->{on} ? '' : ' hidden' %>><a href="/<%= $a->{name} %>"><span class="app-icon app-<%= $a->{kind} %>" aria-hidden="true"><i class="fa <%= $a->{icon} %>"></i></span><%= $a->{title} %></a></div>
+    <div class="app" data-name="<%= $a->{name} %>" data-title="<%= $a->{title} %>"<%== $a->{on} ? '' : ' hidden' %>><a href="/<%= $a->{name} %>"><span class="app-icon app-<%= $a->{kind} %>" aria-hidden="true"><i class="fa <%= $a->{icon} %>"></i></span><%= $a->{title} %>\
+%   if ($a->{update}) {
+<b class="badge" title="<%= $TEXT->{update_there} %>"><i class="fa fa-arrow-up" aria-hidden="true"></i><span class="sr-only"><%= $TEXT->{update_there} %></span></b>\
+%   }
+</a></div>
 % }
 </nav>
 

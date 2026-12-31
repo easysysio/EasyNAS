@@ -118,7 +118,8 @@ It runs in a container, as a user of its own. It has its own accounts, and its
 address is plain HTTP, so use it on your own network. A graphics chip that can
 convert video is passed on to it; turn it on in Jellyfin under *Dashboard →
 Playback*. Updating EasyNAS does not update Jellyfin: its page has a button for
-that. Problems are logged in `/var/log/easynas/jellyfin.log` and in
+that. From EasyNAS 2.4.4, the NAS looks for a newer Jellyfin every 6 hours, and
+its icon gets a tag when there is one. Problems are logged in `/var/log/easynas/jellyfin.log` and in
 `journalctl -u easynas-jellyfin`.
 
 **Download Station** (from EasyNAS 2.3) downloads to a volume on the NAS, with

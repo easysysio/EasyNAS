@@ -78,6 +78,10 @@ foreach (`/usr/bin/zypper --quiet lr -E 2>/dev/null`) {
 # since). docs/registration-design.md
 `$root register refresh`;
 
+####### Jellyfin #######
+# It doesn't come as a package: whether its image has a newer version.
+`/easynas/startup/jellyfin-helper.sh check 2>&1`;
+
 ####### Core (firmware) image update #######
 # Fetch the channel's per-arch core-image manifest (version/date/file/sha256)
 # into addons/easynas.core, for the core-update page to come (docs/core-update-design.md).

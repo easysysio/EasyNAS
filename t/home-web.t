@@ -230,7 +230,12 @@ is $t->tx->res->dom->at('#widget-system')->attr('data-size'), 'wide', '...with t
 $t->element_exists('#widget-people[hidden]', '...the others there to be added again');
 is $sees->('.app[data-name]'), 'jellyfin mariadb', 'the favourites in that order, and no others';
 $t->element_exists_not('#home-apps[hidden]', '...in a line of their own')->element_exists_not('#home-apps a[href="/addons"]', '...with nothing in it but those');
+$t->element_exists_not('#home-apps .badge', 'no app has an update');
+put("$conf/jellyfin.update", "12.5\n");
+$t->get_ok('/')->text_is('#home-apps [data-name=jellyfin] .badge .sr-only', 'Update available', 'an update for an app: a tag on its icon')->element_exists_not('#home-apps [data-name=mariadb] .badge', '...only on that one');
+unlink "$conf/jellyfin.update";
 $user = 'bob';
+$t->get_ok('/');
 is $sees->('.widget'), $STANDARD, 'another administrator: their own';
 $save->({ widgets => [['disks', 'small']], hidden => [split ' ', $STANDARD =~ s/ disks//r], favourites => [] });
 is $sees->('.widget'), 'disks', '...changed';
