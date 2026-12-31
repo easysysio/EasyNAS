@@ -105,6 +105,8 @@
 #   easynas-root user password <name>        (the password on stdin)
 #   easynas-root group add|delete <name>
 #   easynas-root group add-admins
+#   easynas-root rsyncd password <share>     (the password on stdin)
+#   easynas-root rsyncd no-password <share>
 #   easynas-root auth <user>                 (the password on stdin)
 #       NAS accounts only (uid 1000-60000), in "users", the NAS groups and
 #       the administrators' group -- never root, easynas, wheel, shadow ...
@@ -354,6 +356,7 @@ sub exports_line {
 }
 
 # rsyncd.conf: modules as rsyncd.pm writes them.
+my $RSYNC_SECRETS = '/etc/easynas/rsyncd/rsyncd.secrets';
 sub rsyncd_line {
   my ($l) = @_;
   return if $l =~ /^\s*$/ || $l =~ /^\s*#/;
@@ -361,6 +364,12 @@ sub rsyncd_line {
   return if $l =~ /^path = (.*)$/ && mnt_path($1);
   return if $l =~ /^read only = (?:yes|no)$/;
   return if $l =~ /^comment = [A-Za-z0-9_-]{1,64}$/;
+  # A password, and a NAS user's access: never root's or a service's.
+  return if $l =~ /^auth users = [A-Za-z0-9_-]{1,64}$/;
+  return if $l eq "secrets file = $RSYNC_SECRETS";
+  return if $l eq 'gid = *';
+  return if $l =~ /^uid = ([A-Za-z_][A-Za-z0-9_.-]{0,31})$/ && $1 ne 'easynas' && $1 ne 'nobody'
+         && (getpwnam($1))[2] && (getpwnam($1))[2] >= 1000 && (getpwnam($1))[2] <= 60000;
   return "\"$l\"";
 }
 
@@ -1177,6 +1186,14 @@ sub owner_top {
   print STDERR "easynas-root: $p: $!\n";
   return 0;
 }
+# "user:<number>:<may>": a domain user the domain can't name now, who is on the
+# folder's list already and stays there. Never someone new.
+sub access_kept {
+  my ($p, $e) = @_;
+  my ($id, $may) = $e =~ /\Auser:([1-9]\d{6,8}):(rw|ro|no)\z/ or return undef;
+  my $a = $id >= 1000000 ? access_of($p) : undef;
+  return $a && $a->{list} && grep({ $_->[0] eq 'user' && $_->[1] == $id } @{ $a->{e} }) ? ['user', $id + 0, $may] : undef;
+}
 sub access_cmd {
   my ($fs, $vol, @given) = @_;
   my $p = vol_path($fs, $vol);
@@ -1185,7 +1202,7 @@ sub access_cmd {
   access_show($fs, $vol, $p) unless @given;
   not_system($fs);
   refuse("too many entries") if @given > 200;
-  my @e = map { access_entry($_) } @given;
+  my @e = map { access_kept($p, $_) // access_entry($_) } @given;
   my %seen;
   refuse("the same account twice") if grep { $seen{"$_->[0]$_->[1]"}++ } @e;
   refuse("nobody may open it") unless grep { $_->[2] ne 'no' } @e;
@@ -1621,6 +1638,24 @@ sub smb_user {
   my $s = slurp_fh($fh);
   close $fh;
   return $? == 0;
+}
+
+# rsyncd password <share>, the password on stdin; rsyncd no-password <share>:
+# the password a share of the rsync daemon asks for, "<share>:<password>" in a
+# file only root reads (rsync wants the password itself, not a hash).
+sub rsyncd_cmd {
+  my ($op, $name, @more) = @_;
+  refuse("usage: rsyncd password|no-password <share>") unless defined $name && !@more && ($op // '') =~ /\A(?:no-)?password\z/;
+  refuse("not a share name") unless $name =~ /\A[A-Za-z0-9_-]{1,64}\z/;
+  my $line = $op eq 'password' ? "$name:" . password_in() . "\n" : '';
+  my $real = "$PREFIX$RSYNC_SECRETS";
+  my $text = join '', grep { !/^\Q$name\E:/ } split /^/, read_config($real);
+  $text .= "\n" if $text ne '' && $text !~ /\n\z/;
+  umask 0077;
+  if (!lstat($real)) { safe_dirs($real); sysopen(my $fh, $real, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600) or do { print STDERR "easynas-root: $real: $!\n"; exit 1 }; close $fh }
+  chmod 0600, $real unless -l $real;
+  replace_file($real, $text . $line);
+  exit 0;
 }
 
 sub group_cmd {
@@ -2589,7 +2624,7 @@ sub root_password_cmd {
 # databases and containers kept there, and where they are kept), the installed
 # add-ons, the root password, the host name, the NAS ID (nas.id) and that
 # statistics are off (stats.off).
-my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf home.json background twofactor.json);
+my @RESET_FILES = qw(admin.conf wizard.done notice.agreed easynas.lang easynas.conf easynas.cert easynas.key session.secret lxc-images notify.conf home.json background twofactor.json sessions.json);
 
 # The settings files as the add-ons' %post first writes them (easynas.spec).
 my %FACTORY = (
@@ -3496,6 +3531,7 @@ if ($cmd eq 'disk')         { my @a = splice(@ARGV, 0, 2); disk_cmd(@a) }
 if ($cmd eq 'sizes')        { sizes_cmd(splice(@ARGV)) }
 if ($cmd eq 'query')        { query_cmd(splice(@ARGV)) }
 if ($cmd eq 'user')         { user_cmd(splice(@ARGV)) }
+if ($cmd eq 'rsyncd')       { rsyncd_cmd(splice(@ARGV)) }
 if ($cmd eq 'group')        { my @a = splice(@ARGV, 0, 2); group_cmd(@a) }
 if ($cmd eq 'auth')         { my @a = splice(@ARGV, 0, 1); auth_cmd(@a) }
 if ($cmd eq 'net')          { net_cmd(splice(@ARGV)) }
@@ -3514,4 +3550,4 @@ if ($cmd eq 'directory')    { directory_cmd(splice(@ARGV)) }
 if ($cmd eq 'samba')        { samba_cmd(splice(@ARGV)) }
 if ($cmd eq 'register')     { register_cmd(splice(@ARGV)) }
 
-refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|auth|net|wifi|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory|samba|register ...");
+refuse("usage: easynas-root service|file|share-marker|hostname|fs|vol|snap|disk|query|user|group|rsyncd|auth|net|wifi|nfs|mysql|iscsi|zypper|addons|system|files|power|root-password|reset|directory|samba|register ...");

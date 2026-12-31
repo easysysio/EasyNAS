@@ -174,6 +174,26 @@ $easynas::ACL{'data/work'} .= "user 1000011 rw\n";
 $post->(@work, smb => 1, timemachine => 1, nfs => 1);
 is_deeply [$did->('vol access')], [], 'nor when one of them cannot be found now';
 $t->get_ok('/folders?action=foldermenu&fs=data&vol=work')->text_like('#gone', qr/now: 1\./);
+# ... in a domain they are its users: they stay on the list, whatever is changed
+{
+  local $easynas::JOINED = 1;
+  my $was = $easynas::ACL{'data/work'} .= "user 1005 ro\n";
+  $t->get_ok('/folders?action=foldermenu&fs=data&vol=work')->text_like('#away', qr/now: 1\. They keep/)->text_like('#gone', qr/now: 1\./, 'a deleted account is not one of them')
+    ->element_exists('input[name=forget]:not([checked])');
+  $post->(@work, smb => 1, timemachine => 1, nfs => 1);
+  is_deeply [$did->('vol access')], [], 'nothing about people changed: the list is not set again';
+  $post->(@work, 'user:zoe' => 'ro', smb => 1, timemachine => 1, nfs => 1);
+  is_deeply [$did->('vol access')], ['vol access data work group:staff:rw user:alice:rw user:dave:ro user:zoe:ro user:1000011:rw'], 'someone added: they stay, the deleted account goes';
+  $easynas::ACL{'data/work'} = "list\nuser 1000011 rw\n";
+  $post->(action => 'save', fs => 'data', vol => 'work', who => 'some', smb => 1, timemachine => 1, nfs => 1)->element_exists_not('.alert-danger', 'a list of only them can be saved');
+  is_deeply [$did->('vol access')], [], '...as it is';
+  $post->(@work, forget => 1, smb => 1, timemachine => 1, nfs => 1);
+  is_deeply [$did->('vol access')], ['vol access data work group:staff:rw user:alice:rw user:dave:ro'], 'taken off when that is ticked';
+  $easynas::ACL{'data/work'} = $was;
+  $easynas::FAIL{'vol access'} = 1;
+  $post->(@work, 'user:zoe' => 'ro', smb => 1, timemachine => 1, nfs => 1)->text_like('.alert-danger', qr/could not be changed\. Check the list/, 'a failure doesn\'t say that it is closed now');
+  delete $easynas::FAIL{'vol access'};
+}
 
 # ---- who may open it
 $post->(@work, 'user:zoe' => 'no', smb => 1, timemachine => 1, nfs => 1)->text_like('.alert-success', qr/a few minutes/);

@@ -99,6 +99,7 @@ require "$root/lib/EasyNAS/Controller/profile.pm";
 require "$root/lib/EasyNAS/Controller/twofactor.pm";
 { no warnings 'once';
   $EasyNAS::Controller::Twofactor::FILE = "$stub/twofactor.json";
+  $EasyNAS::Controller::Login::MARKS = "$stub/sessions.json";
   $EasyNAS::Controller::Twofactor::QRENCODE = "$stub/no-qrencode"; }
 
 app->renderer->paths(["$stub", "$root/templates"]);
@@ -950,7 +951,7 @@ my $L = 'EasyNAS::Controller::Login';
   $change->($ta, current => 'old', password1 => 'a', password2 => 'a')->content_like(qr/not right/,
      'the admin is checked against admin.conf, not the NAS accounts');
   $change->($ta, current => 'adminpw', password1 => 'a2', password2 => 'a2')
-     ->content_like(qr/Your password has been changed\.\s*</);
+     ->content_like(qr/Your password has been changed\. Anywhere/);
   is_deeply \@admin_set, [['a2']], 'admin.conf rewritten';
   is scalar @set, 0, '...and no system account touched';
 
@@ -961,6 +962,75 @@ my $L = 'EasyNAS::Controller::Login';
   $change->($tn, current => 'old', password1 => 'b', password2 => 'b');
   is_deeply \@set, [['alice', 'b']], 'a NAS administrator changes their system password';
   is scalar @admin_set, 0, '...not the admin one';
+}
+
+# ===================== a new password ends the other sessions =====================
+{
+  no warnings qw(redefine once);
+  my ($pw, $hash) = ('pw', crypt('adminpw', '$6$testsalt$'));
+  my $orig = \&Mojo::Transaction::remote_address;
+  local *Mojo::Transaction::remote_address = sub { my $tx = shift; @_ ? $tx->$orig(@_) : '192.0.2.50' };
+  local *EasyNAS::Controller::Login::read_admin_credential = sub { ('admin', $hash) };
+  local *EasyNAS::Controller::Login::nas_user_ok = sub ($u, $p) { $p eq $pw ? 1 : 0 };
+  local *EasyNAS::Controller::Users::set_admin_password = sub ($p) { $hash = crypt($p, '$6$testsalt$'); '' };
+  local $EasyNAS::Controller::Login::MARKS = "$stub/marks.json";
+  my $st = 0;
+  local *EasyNAS::Controller::Users::root_feed = sub { $pw = $_[0] =~ s/\n//r; wantarray ? ($st ? 0 : 1, $st) : !$st };
+  get '/still' => sub ($c) { $c->render(text => EasyNAS::Controller::Login::still_signed_in($c) ? 'in' : 'out') };
+  get '/old-session' => sub ($c) { $c->session(is_auth => 1, role => 'user', user => $c->param('user')); delete @{$c->session}{qw(account mark)}; $c->render(text => 'ok') };
+  my $in = sub ($u, $p) { my $b = Test::Mojo->new; $b->post_ok('/login' => form => { action => 'login', user => $u, pass => $p })->status_is(302); $b };
+  my $is = sub ($b, $what, $why) { $b->get_ok('/still')->content_is($what, $why) };
+
+  my ($here, $there, $alice, $admin) = ($in->('bob', 'pw'), $in->('bob', 'pw'), $in->('alice', 'pw'), $in->('admin', 'adminpw'));
+  $is->($_, 'in', 'signed in') for $here, $there, $alice, $admin;
+  $here->post_ok('/profile' => form => { action => 'changepassword', current => 'pw', password1 => 'new', password2 => 'new' })->content_like(qr/you are signed out/);
+  $is->($here, 'in', 'a new password: where it was set goes on');
+  $is->($there, 'out', '...another browser is signed out');
+  $is->($_, 'in', '...nobody else') for $alice, $admin;
+  $is->($in->('bob', 'new'), 'in', '...and they can sign in with the new one');
+  is sprintf('%o', (stat $EasyNAS::Controller::Login::MARKS)[2] & 07777), '600', 'the file is private';
+
+  # set by an administrator
+  $admin->post_ok('/users' => form => { action => 'changepassword', username => 'bob', password1 => 'x1', password2 => 'x1' });
+  $is->($here, 'out', 'an administrator sets it: signed out');
+  $is->($admin, 'in', '...not the administrator');
+  $st = 3; my $b = $in->('bob', 'x1');
+  $admin->post_ok('/users' => form => { action => 'changepassword', username => 'bob', password1 => 'x2', password2 => 'x2' });
+  $is->($b, 'out', 'only Samba\'s was not set: signed out too');
+  $st = 1; $pw = 'x2'; $b = $in->('bob', 'x2');
+  $admin->post_ok('/users' => form => { action => 'changepassword', username => 'bob', password1 => 'x3', password2 => 'x3' });
+  $is->($b, 'in', 'it was not changed: they stay');
+  $st = 0; $pw = 'x2';
+
+  # the web administrator's, here and on the console
+  my $admin2 = $in->('admin', 'adminpw');
+  $admin->post_ok('/users' => form => { action => 'changepassword', username => 'admin', password1 => 'a2', password2 => 'a2' });
+  $is->($admin, 'in', 'admin\'s: where it was set goes on');
+  $is->($admin2, 'out', '...the other is signed out');
+  $hash = crypt('a3', '$6$other$');
+  $is->($admin, 'out', 'set on the console: everywhere');
+
+  # a domain user, with the domain out of reach
+  { my $d = $in->('alice', 'x2');
+    local *EasyNAS::Controller::Twofactor::account = sub { undef };
+    $is->($d, 'in', 'an account that can\'t be looked up now stays signed in'); }
+
+  # a deleted account; one from before the update; a file that can't be read
+  $admin = $in->('admin', 'a3'); $b = $in->('bob', 'x2');
+  $admin->post_ok('/users' => form => { action => 'deleteuser', username => 'bob' })->content_like(qr/User deleted/);
+  $is->($b, 'out', 'a deleted account: signed out');
+  my $old = Test::Mojo->new;
+  $old->get_ok('/old-session?user=alice');
+  $is->($old, 'in', 'a session from before the update goes on');
+  $pw = 'x4';
+  $admin->post_ok('/users' => form => { action => 'changepassword', username => 'alice', password1 => 'x4', password2 => 'x4' });
+  $is->($old, 'out', '...and ends like the others');
+  $is->($alice, 'out', '...');
+  $alice = $in->('alice', 'x4');
+  put_file("$stub/marks.json", 'not json');
+  $is->($alice, 'out', 'the file can\'t be read: signed out');
+  $is->($in->('alice', 'x4'), 'in', '...but can sign in again');
+  $is->($admin, 'in', '...and admin stays');
 }
 
 # ===================== two-factor sign-in =====================
@@ -1110,6 +1180,7 @@ my $L = 'EasyNAS::Controller::Login';
   $ta->app->log->level('fatal');
   $ta->app->routes->get('/t_signin_user/:user' => sub ($c) {
     $c->session(is_auth => 1, role => 'user', nas_admin => undef, user => $c->param('user'));
+    delete @{$c->session}{qw(account mark)};     # (as signing in would)
     $c->render(text => 'ok');
   });
   $ta->app->routes->get('/t_signin/:user' => sub ($c) {

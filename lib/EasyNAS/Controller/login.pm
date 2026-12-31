@@ -2,6 +2,8 @@ package EasyNAS::Controller::Login;
 use lib "/easynas/lib/EasyNAS/Controller";
 use Mojo::Base 'Mojolicious::Controller', -signatures;
 use easynas;
+use Digest::SHA qw(sha256_hex);
+use JSON::PP ();
 
 my $msg;
 my $result;
@@ -163,6 +165,7 @@ sub sign_in ($self, $user) {
   delete @{$self->session}{qw(two_user two_at)};
   $self->session(is_auth => 1);
   $self->session(user => $user);
+  mark_session($self);
   clear_failures($self->tx->remote_address // '?', $user);
   if ($user eq (admin_name() // '')) {
     $self->session(role => 'admin');
@@ -185,6 +188,68 @@ sub sign_in ($self, $user) {
     $self->redirect_to(user_home());
   }
   return;
+}
+
+# ---- which sessions still count ----
+# A session has the mark its account had when it signed in. A new password
+# gives the account another mark, so every session from before it ends on its
+# next request, whoever has it. The web administrator's is made from the hash
+# in admin.conf (the console sets that too); a NAS account's is a random word in
+# $MARKS, { "uid:<n>": "<mark>" }, with none until the password is first set.
+our $MARKS = '/etc/easynas/sessions.json';   # tests point it elsewhere
+
+sub marks {
+  return {} unless -e $MARKS;
+  open(my $fh, '<', $MARKS) or return undef;
+  local $/;
+  my $all = eval { JSON::PP->new->utf8->decode(scalar <$fh>) };
+  return ref $all eq 'HASH' ? $all : undef;
+}
+
+# The mark of the account $id ("admin", "uid:<n>": see twofactor.pm) now.
+sub mark ($id) {
+  return substr(sha256_hex('session ' . ((read_admin_credential())[1] // '')), 0, 32) if $id eq 'admin';
+  my $all = marks() // return 'unreadable';     # (what signed in before it was, ends)
+  return $all->{$id} // '';
+}
+
+# Give this session the mark of its account. The account's number is kept with
+# it: a domain user's can't be looked up while the domain can't be reached.
+sub mark_session ($self) {
+  my $id = EasyNAS::Controller::Twofactor::account($self->session('user'));
+  $self->session(account => $id, mark => defined $id ? mark($id) : undef);
+}
+
+# End the sessions of the account $id ("uid:<n>", see twofactor.pm).
+sub end_sessions ($id) {
+  return 1 if !defined $id || $id eq 'admin';
+  my $all = marks() // {};
+  $all->{$id} = unpack 'H*', EasyNAS::Controller::Twofactor::random_bytes(16);
+  my $tmp = "$MARKS.new.$$";
+  my $old = umask 0077;
+  my $ok = open(my $out, '>', $tmp);
+  umask $old;
+  if ($ok) {
+    $ok = print $out JSON::PP->new->utf8->canonical->pretty->encode($all);
+    $ok = close($out) && $ok;
+    $ok &&= rename $tmp, $MARKS;
+  }
+  unless ($ok) { unlink $tmp; write_log("login","ERROR","the sessions of $id were not ended: $MARKS could not be written: $!"); return 0 }
+  return 1;
+}
+
+# $user has a new password: the session that set it goes on, if it is theirs.
+sub keep_session ($self, $user) {
+  mark_session($self) if defined $user && $user eq ($self->session('user') // '');
+}
+
+# 1 while the session is one its account still has.
+sub still_signed_in ($self) {
+  my ($id, $mark) = ($self->session('account'), $self->session('mark'));
+  # One from before 2.4.4 has none. It gets it now, so that an update doesn't
+  # sign out who started it.
+  if (!defined $id || !defined $mark) { mark_session($self); return 1 }
+  return ct_eq(mark($id), $mark) ? 1 : 0;
 }
 
 # Seconds $ip is still locked out for; 0 when it may try.

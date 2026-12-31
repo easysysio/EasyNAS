@@ -158,6 +158,7 @@ sub change_password ($self, $user, $web_admin) {
 
   my $err = $web_admin ? EasyNAS::Controller::Users::set_admin_password($new)
                        : EasyNAS::Controller::Users::set_passwords($user, $new);
+  EasyNAS::Controller::Login::keep_session($self, $user);     # the others end
   return ('fail', $TEXT{'profile_failed'} || 'The password could not be changed.') if $err;
 
   write_log("profile", "INFO", "$user changed their own password");

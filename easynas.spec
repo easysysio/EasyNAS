@@ -87,8 +87,9 @@ Provides:       easynas(antivirus-helper) = 1
 # a volume, as POSIX ACLs) and the lines in smb.conf that go with it, and
 # user describe (a user's own full name); 21: register (with the portal,
 # my.easynas.org); 22: startup/tftp-start.sh, and whether a service can read a
-# folder (users_can_read in easynas.pm)
-Provides:       easynas(root-helper) = 22
+# folder (users_can_read in easynas.pm); 23: fs mount-start, and rsyncd (the
+# passwords of rsync shares, and the lines in rsyncd.conf that go with them)
+Provides:       easynas(root-helper) = 23
 # The core only lets GETs show things (POST for changes, see lib/EasyNAS.pm),
 # and its sudoers rule names the root helpers instead of ALL, so an add-on
 # that ran sudo itself would stop working. Add-ons older than this version
@@ -1061,7 +1062,7 @@ fi
 #### lxc ####
 %package        srv-lxc
 Version:        %{version}
-Release:        22
+Release:        23
 Summary:        Virtualization addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
@@ -1659,11 +1660,11 @@ fi
 #### RSync ####
 %package        fs-rsyncd
 Version:        %{version}
-Release:        13
+Release:        14
 Summary:        RSyncd addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
-Requires:       easynas(root-helper) >= 3
+Requires:       easynas(root-helper) >= 23
 Requires:       rsync
 
 %description fs-rsyncd

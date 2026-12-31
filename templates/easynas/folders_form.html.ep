@@ -88,6 +88,10 @@
    </tbody></table></div>
   <p class="help-block"><%= $TEXT->{'folders_people_help'} %></p>
 % }
+% if (!$new && @$away) {
+  <p class="text-warning" id="away"><%= sprintf($TEXT->{'folders_away'}, scalar @$away) %></p>
+  <div class="checkbox"><label><input type="checkbox" name="forget" value="1"> <%= $TEXT->{'folders_away_forget'} %></label></div>
+% }
 % if (!$new && @$gone) {
   <p class="text-warning" id="gone"><%= sprintf($TEXT->{'folders_gone_people'}, scalar @$gone) %></p>
 % }

@@ -47,6 +47,10 @@ the web interface and reach the same page, with or without the
 [File Manager](sharing.md#file-manager-web). Wrong current
 passwords count towards the same lockout as wrong sign-ins.
 
+From EasyNAS 2.4.4, a new password signs that account out of the web interface
+everywhere else: on other computers, and for anyone who got in with the old one.
+The same happens when an administrator sets it, and when the account is deleted.
+
 ### Two-factor sign-in (2FA)
 
 From EasyNAS 2.4.2, any account can ask for a second step at sign-in: a

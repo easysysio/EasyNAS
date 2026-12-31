@@ -378,6 +378,8 @@ sub ws ($self) {
   $self->on(message => sub ($c, $msg) {
     my $m = eval { from_json($msg) };
     return unless ref $m eq 'HASH' && defined $m->{t};
+    # (The page's ping comes here too: open or not used, it ends within 30 seconds.)
+    return $c->finish unless EasyNAS::Controller::Login::still_signed_in($c);
     if ($m->{t} eq 'i' && defined $m->{d} && !ref $m->{d}) { $stream->write(encode('UTF-8', $m->{d})) }
     elsif ($m->{t} eq 'r') { resize($fh, $m->{r}, $m->{c}) }
   });

@@ -149,7 +149,31 @@ for my $bad ("/mnt/data/vol *(rw,sync,no_subtree_check,no_root_squash)", "/ *(rw
 ($rc, $err) = feed("#### bk ####\n[bk]\npath = /mnt/data/vol\nread only = yes\ncomment = bk\n",
                    qw(file append /etc/easynas/rsyncd/rsyncd.conf));
 is $rc, 0, 'rsyncd.conf: a module as rsyncd.pm writes it' or diag $err;
-for my $bad ("pre-xfer exec = /bin/sh", "uid = root", "path = /", "[global]", "post-xfer exec = /x") {
+($rc, $err) = feed("#### pw ####\n[pw]\npath = /mnt/data/vol\nread only = no\nauth users = pw\nsecrets file = /etc/easynas/rsyncd/rsyncd.secrets\ncomment = pw\n",
+                   qw(file append /etc/easynas/rsyncd/rsyncd.conf));
+is $rc, 0, '...one with a password' or diag $err;
+SKIP: { my @p; while (my @u = getpwent) { @p = @u if $u[2] >= 1000 && $u[2] <= 60000 && $u[0] =~ /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/ && $u[0] ne 'easynas' } endpwent;
+  skip 'no NAS-range account here', 1 unless @p;
+  is +(feed("uid = $p[0]\ngid = *\n", qw(file append /etc/easynas/rsyncd/rsyncd.conf)))[0], 0, '...and a NAS user\'s access'; }
+{
+  my $f = "$r/etc/easynas/rsyncd/rsyncd.secrets";
+  unlink $f;
+  is +(feed("pass w0rd:#\n", qw(rsyncd password pw)))[0], 0, 'the password of a share';
+  is +(feed("other\n", qw(rsyncd password pw2)))[0], 0;
+  is slurp($f), "pw:pass w0rd:#\npw2:other\n", '...kept as rsync reads it';
+  is sprintf('%o', (stat $f)[2] & 07777), '600', '...for root alone';
+  chmod 0644, $f;
+  is +(feed("new\n", qw(rsyncd password pw)))[0], 0;
+  is slurp($f), "pw2:other\npw:new\n", 'another one in its place';
+  is sprintf('%o', (stat $f)[2] & 07777), '600', '...private again';
+  is +(feed('', qw(rsyncd no-password pw)))[0], 0;
+  is slurp($f), "pw2:other\n", 'taken away, that one only';
+  is +(feed("x\n", @$_))[0], 2, "refused: @$_" for [qw(rsyncd password a:b)], [qw(rsyncd password)], [qw(rsyncd read pw)], [qw(rsyncd password pw pw2)];
+  is +(feed("\n", qw(rsyncd password pw)))[0], 2, 'refused: an empty password';
+  unlink $f;
+}
+for my $bad ("uid = daemon", "uid = 0", "uid = nosuchuser", "gid = root", "auth users = *", "auth users = a b", "secrets file = /etc/shadow",
+             "pre-xfer exec = /bin/sh", "uid = root", "path = /", "[global]", "post-xfer exec = /x") {
   ($rc) = feed("$bad\n", qw(file append /etc/easynas/rsyncd/rsyncd.conf));
   is $rc, 2, "rsyncd.conf refuses: $bad";
 }
@@ -2196,6 +2220,16 @@ is $rc, 4, '...a second time: added already';
     ($rc, $calls) = run(qw(vol access data acl), @$bad);
     is $rc, 2, "refused: vol access @$bad";
     unlike $calls, qr/setfacl|systemd-run/, '...nothing changed';
+  }
+  # a domain user the domain can't name now stays on the list they are on
+  put("$d/acl", "# owner: 0\n# group: 0\nuser::rwx\nuser:1011999:r-x\nuser:1005:rwx\ngroup::---\nmask::rwx\nother::---\n");
+  ($rc, $calls) = run(qw(vol access data acl user:alice:rw user:1011999:ro));
+  is $rc, 0, 'an account on the list, by its number: kept';
+  like $calls, qr/^setfacl --set \S*,u:1011448:rwx,u:1011999:r-x,d:u/m, '...with the others';
+  for my $bad ('user:1011998:rw', 'user:1005:rw', 'group:1011999:rw', 'user:0:rw') {
+    ($rc, $calls) = run(qw(vol access data acl user:alice:rw), $bad);
+    is $rc, 2, "refused: $bad (not on it, or no domain user)";
+    unlike $calls, qr/setfacl/, '...nothing changed';
   }
   ($rc, $calls) = run(qw(vol access data lnk user:alice:rw));
   is $rc, 2, 'a link is no volume';

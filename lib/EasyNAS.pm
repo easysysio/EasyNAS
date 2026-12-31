@@ -66,6 +66,11 @@ sub startup ($self) {
       write_log("login","INFO","signed ".($c->session('user') // '?')." out: no longer an administrator");
       $c->session(expires => 1);
     }
+    # Nor does a session go on that was signed in with an older password.
+    elsif ($c->session('is_auth') && !EasyNAS::Controller::Login::still_signed_in($c)) {
+      write_log("login","INFO","signed ".($c->session('user') // '?')." out: the password was changed, or the account is gone");
+      $c->session(expires => 1);
+    }
     elsif ($c->session('is_auth')) { return 1; }
     $c->redirect_to('login');
     return undef;

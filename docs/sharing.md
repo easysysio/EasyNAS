@@ -23,6 +23,10 @@ itself, so Samba, the file manager, SSH and FTP all follow it, and new files
 get it too. **NFS is different**: it asks for no password and trusts the user
 numbers the client computer sends.
 
+While the domain can't be reached, its users show as a number on that page. From
+EasyNAS 2.4.4 they stay on the list when you save. To take them off, tick **Take
+them off the list**.
+
 **Read only** covers the files that are there already, whoever made them: they
 are given to the NAS's administrator (root) when you save the list. Someone you
 take out of a group that may change files keeps write access to the ones they
@@ -134,3 +138,26 @@ download, upload, copy, move, rename and delete, with no client to set up.
 | DLNA | `mm-dlna` | media players/TVs |
 
 See [Add-ons](addons.md) for installation.
+
+### rsync
+
+From EasyNAS 2.4.4, a share of the *RSyncd* add-on can ask for a password, and
+use the access of a NAS user:
+
+- **Ask for a password**: the user name to connect with is the name of the share.
+  The password is only for this share, so don't use the password of a NAS user.
+- **Uses the access of**: choose a NAS user who can open the folder. The files
+  copied to it belong to that user. Without one, rsync can't open the folders made
+  on the Shared folders page. This needs a password.
+
+A share made before stays as it was. The list shows which ones have no password:
+click the cog to set one.
+
+To copy a folder to the share `backup`, from another computer:
+
+```bash
+rsync -av /home/me/photos/ rsync://backup@<nas-address>/backup/
+```
+
+rsync doesn't encrypt what it sends. Outside your own network, use it over SSH or
+a VPN.

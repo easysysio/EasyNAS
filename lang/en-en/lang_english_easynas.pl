@@ -351,7 +351,7 @@ $TEXT{'profile_empty'} = "Enter a new password.";
 $TEXT{'profile_mismatch'} = "The new passwords don't match.";
 $TEXT{'profile_wrong_current'} = "The current password is not right.";
 $TEXT{'profile_failed'} = "The password could not be changed.";
-$TEXT{'profile_changed'} = "Your password has been changed.";
+$TEXT{'profile_changed'} = "Your password has been changed. Anywhere else you were signed in to EasyNAS, you are signed out.";
 $TEXT{'two_title'} = "Two-factor sign-in (2FA)";
 $TEXT{'two_on'} = "On";
 $TEXT{'two_help'} = "Optional. After your password, EasyNAS also asks for a six-digit code from an authenticator app on your phone, so nobody can sign in here with only your password.";
@@ -380,7 +380,7 @@ $TEXT{'two_forgotten'} = "No browser is trusted any more. Each one is asked for 
 $TEXT{'two_unreadable'} = "The two-factor settings could not be read.";
 $TEXT{'users_two_help'} = "If they lost their phone and their recovery codes, turn it off. Their password is enough then, and they can set it up again in their User Profile.";
 $TEXT{'users_two_off_done'} = "Two-factor sign-in is off for %s.";
-$TEXT{'profile_changed_shares'} = "Your password has been changed. It is your password for the file shares (Samba, SSH, FTP) too.";
+$TEXT{'profile_changed_shares'} = "Your password has been changed. It is your password for the file shares (Samba, SSH, FTP) too. Anywhere else you were signed in to EasyNAS, you are signed out.";
 
 
 #### Backup ####
@@ -1048,7 +1048,7 @@ $TEXT{'users_delete_self'} = "You can't delete the account you are signed in wit
 $TEXT{'users_unadmin_self'} = "You can't take away the Administrator rights of the account you are signed in with.";
 $TEXT{'users_change_password'} = "Change Password";
 $TEXT{'users_save_password'} = "Save Password";
-$TEXT{'users_password_changed'} = "Password Changed Successfully";
+$TEXT{'users_password_changed'} = "The password has been changed. Whoever was signed in to EasyNAS with the old one is signed out.";
 $TEXT{'users_save'} = "Save";
 $TEXT{'users_settings_failed_to_save'} = "Settings failed to be saved";
 $TEXT{'users_settings_saved'} = "Settings Saved Successfully";
@@ -1338,6 +1338,9 @@ $TEXT{'folders_may_ro'} = "Read only";
 $TEXT{'folders_may_no'} = "No access";
 $TEXT{'folders_people_help'} = "A person's own setting comes before their groups'. No access keeps a person out even when a group of theirs is let in.";
 $TEXT{'folders_gone_people'} = "Accounts on the list that can't be found now: %d. If you change who can open the folder, they are taken off it.";
+$TEXT{'folders_away'} = "Domain users on the list that can't be found now: %d. They keep their access, also when you save. This happens when the domain can't be reached.";
+$TEXT{'folders_away_forget'} = "Take them off the list";
+$TEXT{'folders_access_kept'} = "Who can open it could not be changed. Check the list, and save again.";
 $TEXT{'folders_guest'} = "This folder is shared without a password now. Once you choose who can open it, a password is needed.";
 $TEXT{'folders_reach'} = "How people reach it";
 $TEXT{'folders_smb'} = "Windows and Mac";

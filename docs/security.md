@@ -48,7 +48,8 @@ you trust every device:
 | | What to know |
 |---|---|
 | **NFS** | No password: it trusts what the other computer says, and every computer in the network can connect |
-| **rsync, TFTP, DLNA** | No password |
+| **rsync** | A share can ask for a password (from EasyNAS 2.4.4). The files travel unencrypted |
+| **TFTP, DLNA** | No password |
 | **FTP** | Passwords and files travel unencrypted. Use Samba or SFTP instead |
 
 ## Be ready for a bad day
@@ -68,7 +69,8 @@ you trust every device:
 
 1. Unplug the NAS's network cable. Don't delete anything yet.
 2. From a computer you trust, connected to the NAS only, change the `admin`
-   password and those of all administrators. Then restart the NAS.
+   password and those of all administrators. That also signs them out everywhere
+   else. (Before EasyNAS 2.4.4: restart the NAS afterwards.)
 3. Look in **Users** for accounts you don't know, and in
    [Logs](administration.md#logs) for sign-ins that weren't yours.
 4. If you aren't sure that it's clean, install EasyNAS again and get your files

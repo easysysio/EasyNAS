@@ -174,7 +174,7 @@ sub form ($self) {
   # (what only a folder that is there has: the template names them all)
   $self->stash(apps => []);
   $self->stash($_ => undef) for qw(access who only_root guest smb_on nfs_on size quota counted host path joined owned);
-  $self->stash(gone => [], shares => [], snapshots => [], keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX);
+  $self->stash(gone => [], away => [], shares => [], snapshots => [], keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX);
   $self->stash(new => 1, f => \%f, places => \@places, people(chosen($self)), smb_ready => smb_ready(), nfs_ready => nfs_ready());
   $self->render(template => 'easynas/folders_form');
 }
@@ -195,7 +195,7 @@ sub folder ($self, $fs, $vol, $info) {
   $self->stash(apps => [map { $TEXT{"folders_app_$_"} // $_ } @{ $access ? $access->{apps} // [] : [] }]);
   $self->stash(new => 0, f => \%f, places => [], people(%has), smb_ready => smb_ready(), nfs_ready => nfs_ready(),
                access => $access, who => who_text($access), only_root => closed($access),
-               gone => [grep { /:\d+\z/ } sort keys %has],
+               gone => [grep { my $k = $_; $k =~ /:\d+\z/ && !grep { /\A\Q$k\E:/ } away($access) } sort keys %has], away => [away($access)],
                shares => \@smb, snapshots => [EasyNAS::Controller::Volume::snapshots_of($fs, $vol)],
                keep_max => \%EasyNAS::Controller::Volume::KEEP_MAX, owned => owned($fs, $vol, $access),
                quota => $quota, counted => $quota ? size_text($quota->[0]) : '', size => $info->[3] // '',
@@ -265,6 +265,14 @@ sub wanted ($self) {
   my @e = map { "$_:$h{$_}" } sort keys %h;
   return ["$all:ro", @e] if $who eq 'read';
   return (grep { !/:no\z/ } @e) ? \@e : [];
+}
+
+# The domain users on the list that can't be found now, as vol access takes
+# them. The form can't show them, so it doesn't say they are off it: while the
+# domain can't be reached, that would be all of them.
+sub away ($a) {
+  return () unless $a && $a->{list} && directory_joined();
+  return map { "user:$_->[1]:$_->[2]" } grep { $_->[0] eq 'user' && $_->[1] =~ /\A\d+\z/ && $_->[1] >= 1000000 } @{ $a->{who} };
 }
 
 sub private ($self) { return ($self->param('who') // '') eq 'none' ? 1 : 0 }
@@ -361,7 +369,10 @@ sub save ($self) {
   my $k = "$fs/$vol";
   my %vols = vol_info();
   return ('fail', $TEXT{'folders_gone'}) unless $vols{$k};
+  my $a = folder_access($fs, $vol);
   my $who = wanted($self);
+  # (Everyone may do everything: no list of people.)
+  push @$who, away($a) if $who && ($self->param('who') // '') ne 'all' && !$self->param('forget');
   return ('fail', $TEXT{'folders_nobody'}) if $who && !@$who;
   my ($limit, $unit) = map { $self->param($_) } qw(limit unit);
   return ('fail', $TEXT{'vol_limit_bad'}) if defined $limit && !defined EasyNAS::Controller::Volume::limit_bytes($limit, $unit // 'GB');
@@ -371,7 +382,6 @@ sub save ($self) {
   return ('fail', $TEXT{'vol_snap_bad'}) unless defined $keep[0];
 
   my (@bad, $changed);
-  my $a = folder_access($fs, $vol);
   if (private($self) && !closed($a)) {
     my ($res, $msg) = volume_do($self, 'savevol', fs => $fs, vol => $vol, user => 'root', group => 'root',
                                 user_perm => 'read&write', group_perm => 'deny', others_perm => 'deny');
@@ -379,13 +389,13 @@ sub save ($self) {
     push @bad, $msg unless $changed;
   }
   elsif ($who) {
-    # (An account that can't be found is a number there and isn't on the form.
-    # While the domain can't be reached that is every domain user's: nobody
-    # loses access by a change of something else.)
-    my $now = $a && $a->{list} ? join(' ', sort map { join ':', @$_ } grep { $_->[1] !~ /\A\d+\z/ } @{ $a->{who} }) : '';
+    # (A deleted account is a number there and isn't on the form: it goes when
+    # the list is changed, and is no reason to.)
+    my %away = map { $_ => 1 } away($a);
+    my $now = $a && $a->{list} ? join(' ', sort grep { $away{$_} || !/\A\w+:\d+:/ } map { join ':', @$_ } @{ $a->{who} }) : '';
     if ($now ne join(' ', sort @$who)) {
       $changed = set_access($fs, $vol, $who);
-      push @bad, $TEXT{'folders_access_failed'} unless $changed;
+      push @bad, $TEXT{'folders_access_kept'} unless $changed;
     }
   }
   push @bad, reach($self, $k, $changed);

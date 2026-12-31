@@ -149,6 +149,8 @@ sub set_passwords {
  my ($name,$password)=@_;
  return 'users_failed_to_change_password' if !defined $password || $password =~ /[\x00\r\n]/;
  my ($ok,$st)=root_feed("$password\n",'user','password',$name);
+ # (3: only Samba's was not set) Whoever signed in with the old one is out.
+ EasyNAS::Controller::Login::end_sessions(EasyNAS::Controller::Twofactor::account($name)) if $ok || $st == 3;
  return '' if $ok;
  return $st == 3 ? 'users_failed_to_add_samba_user' : 'users_failed_to_change_password';
 }
@@ -333,7 +335,7 @@ sub deleteuser($self) {
      return;
     }
 
-    # Its two-factor sign-in goes with it: that is kept by the account's
+    # Its two-factor sign-in and its sessions go with it: they are kept by the account's
     # number, which a later account can get. Looked up while there is one.
     my $two=EasyNAS::Controller::Twofactor::account($username);
 
@@ -349,6 +351,7 @@ sub deleteuser($self) {
       return;
      }
      EasyNAS::Controller::Twofactor::forget($two);
+     EasyNAS::Controller::Login::end_sessions($two);
      write_log("users","INFO","domain user $username removed from EasyNAS");
      $result="success";
      $msg=$TEXT{'users_domain_removed'};
@@ -365,6 +368,7 @@ sub deleteuser($self) {
      return;
     }
     EasyNAS::Controller::Twofactor::forget($two);
+    EasyNAS::Controller::Login::end_sessions($two);
     write_log("users","INFO","user $username deleted");
     $result="success";
     $msg=$TEXT{'users_deleted'};
@@ -419,6 +423,7 @@ sub changepassword($self) {
          $msg=$TEXT{$err};
          return;
         }
+     EasyNAS::Controller::Login::keep_session($self,$name) unless $self->session('nas_admin');
      $result="success";
      $msg=$TEXT{'users_password_changed'};
      return;
@@ -437,7 +442,9 @@ sub changepassword($self) {
      $msg=$TEXT{'users_domain_password'};
      return;
     }
- if (my $err=set_passwords($name,$password1))
+ my $err=set_passwords($name,$password1);
+ EasyNAS::Controller::Login::keep_session($self,$name);
+ if ($err)
     {
      $result="fail";
      $msg=$TEXT{$err};

@@ -3,6 +3,9 @@
 % if ($result eq "fail") {
 <div class="alert alert-danger alert-dismissable">
 <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
+% } elsif ($result eq "success") {
+<div class="alert alert-success alert-dismissable">
+<button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button><%= $msg %></div>
 % }
 <div class="row">
  <div class="col-lg-8">
@@ -12,7 +15,7 @@
     <p class="text-muted"><%= $TEXT->{'about_rsyncd'} %></p>
 <table class="table table-bordered table-striped">
  <thead>
-  <tr><th><%= ($TEXT->{'rsyncd_share_name'} || 'Module') %></th><th><%= ($TEXT->{'rsyncd_path'} || 'Path') %></th><th><%= ($TEXT->{'rsyncd_readonly'} || 'Read only') %></th><th><%= ($TEXT->{'rsyncd_actions'} || 'Actions') %></th></tr>
+  <tr><th><%= ($TEXT->{'rsyncd_share_name'} || 'Module') %></th><th><%= ($TEXT->{'rsyncd_path'} || 'Path') %></th><th><%= ($TEXT->{'rsyncd_readonly'} || 'Read only') %></th><th><%= $TEXT->{'rsyncd_password'} %></th><th><%= $TEXT->{'rsyncd_as'} %></th><th><%= ($TEXT->{'rsyncd_actions'} || 'Actions') %></th></tr>
  </thead>
  <tbody>
 % foreach my $share (@$shares) {
@@ -20,7 +23,10 @@
    <td><%= $share->{name} %></td>
    <td><%= $share->{path} %></td>
    <td><%= $share->{readonly} %></td>
-   <td><a data-post onclick="return confirm('<%= ($TEXT->{'rsyncd_delete'} || 'Delete module?') %>')" href="?action=delete&share=<%= $share->{name} %>&vol=<%= $share->{vol} %>"><i class="fa fa-trash"></i></a></td>
+   <td class="rsync-password"><% if ($share->{password}) { %><%= $TEXT->{'rsyncd_yes'} %><br><small class="text-muted"><%= $TEXT->{'rsyncd_username'} %>: <%= $share->{name} %></small><% } else { %><span class="label label-warning"><%= $TEXT->{'rsyncd_none'} %></span><% } %></td>
+   <td><%= $share->{uid} ne '' ? $share->{uid} : $TEXT->{'rsyncd_nobody'} %><% if ($share->{closed}) { %><br><small class="text-danger rsync-closed"><%= $TEXT->{'rsyncd_closed'} %></small><% } %></td>
+   <td><a href="?action=editmenu&share=<%= $share->{name} %>" title="<%= $TEXT->{'rsyncd_settings'} %>"><i class="fa fa-cog"></i></a>
+    <a data-post onclick="return confirm('<%= ($TEXT->{'rsyncd_delete'} || 'Delete module?') %>')" href="?action=delete&share=<%= $share->{name} %>&vol=<%= $share->{vol} %>"><i class="fa fa-trash"></i></a></td>
   </tr>
 % }
  </tbody>

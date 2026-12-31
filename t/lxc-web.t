@@ -42,6 +42,8 @@ BEGIN {
   *CORE::GLOBAL::readpipe = sub { my ($cmd) = @_; for (sort keys %PIPE) { return wantarray ? (map {"$_\n"} split /\n/, $PIPE{$_}) : $PIPE{$_} if index($cmd, $_) >= 0 } return wantarray ? () : '' };
 }
 require "$root/lib/EasyNAS/Controller/lxc.pm";
+our $IN = 1;   # whether the session is one the account still has (login.pm)
+{ no warnings 'once'; *EasyNAS::Controller::Login::still_signed_in = sub { $IN }; }
 
 my $state = $stub->child('state')->make_path;
 my $fstab = $stub->child('fstab');
@@ -250,6 +252,14 @@ is $typed, "ls \xc3\xa9\r", 'what is typed reaches the shell (UTF-8); a resize, 
 close $theirs;
 $t->finished_ok(1005, 'the shell ended: the connection closes');
 ok((grep { $_->[2] eq 'Terminal to container web closed' } @easynas::LOG), 'logged');
+
+{
+  local $main::IN = 0;
+  $t->websocket_ok('/lxc/ws?name=web' => {Origin => $origin})->send_ok({json => {t => 'p'}});
+  $t->finished_ok(1005, 'the password was changed meanwhile: the next ping ends it');
+  $settle->();
+  is sysread($theirs, my $none, 10), 0, '...and the shell';
+}
 
 $t->websocket_ok('/lxc/ws?name=web' => {Origin => $origin});
 $t->finish_ok;
