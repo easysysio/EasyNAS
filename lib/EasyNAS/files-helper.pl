@@ -201,38 +201,43 @@ sub run {
   return ($? >> 8 || ($? ? 1 : 0), $err);                  # (killed: not done either)
 }
 
-# Has the held folder $dir a list of who may open what is made in it?
+# Has the held folder $dir a list of who may open what is made in it? Then what
+# everyone else may do there, 0 to 7 (0: nothing, as EasyNAS sets it); else undef.
 my $GETFACL = '/usr/bin/getfacl';
 sub has_list {
   my ($dir) = @_;
-  return 0 unless -x $GETFACL;
-  open(my $fh, '-|', $GETFACL, '-d', '-c', '-p', '-n', '--', $dir) or return 0;
-  my $some = grep { /^(?:user|group):\d+:/ } <$fh>;
+  return undef unless -x $GETFACL;
+  open(my $fh, '-|', $GETFACL, '-d', '-c', '-p', '-n', '--', $dir) or return undef;
+  my @acl = <$fh>;
   close $fh;
-  return $some ? 1 : 0;
+  return undef unless grep { /^(?:user|group):\d+:/ } @acl;
+  my ($others) = map { /^other::([r-])([w-])([x-])/ ? ($1 eq 'r') * 4 + ($2 eq 'w') * 2 + ($3 eq 'x') : () } @acl;
+  return $others // 0;
 }
 
 # What was copied into such a folder has the list, but cut down to the rights
 # the file had where it was: with a list, a file's group rights are the most
 # anyone on it gets. So those are given back, as if it had been made here; a
-# program stays one. Others may write there too, and swap things while this
-# runs as root: only what was opened is changed, and no link is followed.
+# program stays one. Everyone else gets what the folder says ($others): cp can
+# bring along what they had where it was. Someone may swap things while this runs
+# as root: only what was opened is changed, and no link is followed.
 sub open_list {
-  my ($p) = @_;
+  my ($p, $others) = @_;
   my @l = lstat($p) or return;
   return unless S_ISDIR($l[2]) || S_ISREG($l[2]);
   sysopen(my $h, $p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK) or return;
   my @s = stat($h);
   if (S_ISREG($s[2])) {
-    chmod(($s[2] & 0707) | ($s[2] & 0100 ? 0770 : 0660), $h) if $s[3] == 1;
+    my $most = $s[2] & 0100 ? 07 : 06;
+    chmod(($s[2] & 0700) | $most << 3 | ($others & $most), $h) if $s[3] == 1;
   }
   elsif (S_ISDIR($s[2])) {
-    chmod(($s[2] & 02707) | 0770, $h);
+    chmod(($s[2] & 02000) | 0770 | $others, $h);
     my $at = '/proc/self/fd/' . fileno($h);
     opendir(my $dh, $at) or return;
     my @in = grep { $_ ne '.' && $_ ne '..' } readdir($dh);
     closedir $dh;
-    open_list("$at/$_") for @in;
+    open_list("$at/$_", $others) for @in;
   }
 }
 
@@ -668,15 +673,16 @@ if ($op eq 'move' || $op eq 'copy') {
     # (set-user-ID) would run as root in a copy that is root's.
     my $own = $> == 0 ? ',ownership' : '';
     # (--no-preserve=mode would take the list off again: only without one.)
-    my $list = $far && has_list($into);
-    my @as_there = ($list ? () : '--no-preserve=mode', "--preserve=timestamps$own");
+    my $list = $far ? has_list($into) : undef;
+    my @as_there = (defined $list ? () : '--no-preserve=mode', "--preserve=timestamps$own");
     my ($rc, $err);
     if ($op eq 'move') {
-      if (rename($from, $target)) { push @done, $text; next; }
-      # Across volumes rename() can't do it: copied, then removed.
+      # To another volume it is copied, then removed. (Between subvolumes
+      # rename() can't do it; where it could, the old access would come along.)
+      if (!$far && rename($from, $target)) { push @done, $text; next; }
       if ($far) {
         ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto', @as_there, '--', $from, $target);
-        open_list($target) if $rc == 0 && $list;
+        open_list($target, $list) if $rc == 0 && defined $list;
         ($rc, $err) = run('/bin/rm', '-rf', '--one-file-system', '--', $from) if $rc == 0;
       } else {
         ($rc, $err) = run('/bin/mv', '--', $from, $target);
@@ -686,7 +692,7 @@ if ($op eq 'move' || $op eq 'copy') {
       # copy where the filesystem supports it (btrfs), a plain one elsewhere.
       ($rc, $err) = run('/bin/cp', '-R', '-P', '--reflink=auto',
                         ($far ? @as_there : "--preserve=mode,timestamps$own"), '--', $from, $target);
-      open_list($target) if $rc == 0 && $list;
+      open_list($target, $list) if $rc == 0 && defined $list;
     }
     if ($rc != 0) {
       my $code = $err =~ /denied|not permitted/i ? 'denied'

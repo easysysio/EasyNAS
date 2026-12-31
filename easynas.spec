@@ -1228,7 +1228,7 @@ fi
 # download its CRCs.
 %package        fs-files
 Version:        %{version}
-Release:        11
+Release:        12
 Summary:        File Manager addon for EasyNAS
 Group:          easynas/addon
 Requires:       easynas >= %{version}
