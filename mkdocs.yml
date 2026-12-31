@@ -30,6 +30,7 @@ nav:
       - Sharing: sharing.md
       - Add-ons: addons.md
       - Administration: administration.md
+      - Keep your NAS safe: security.md
       - Active Directory: active-directory.md
   # the portal: accounts and registered NASes
   - My EasyNAS: https://my.easynas.org

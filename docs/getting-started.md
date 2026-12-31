@@ -43,7 +43,7 @@ See [Storage](storage.md) for concepts and options.
     EasyNAS does its best to keep your files safe: RAID, monthly checks, disk health.
     But disks, power, software and people can all fail, and a RAID copies a deleted or
     overwritten file's loss to every disk at once. Keep a copy of what you can't lose
-    somewhere else. EasyNAS is free software and comes without any warranty.
+    somewhere else ([Keep your NAS safe](security.md)). EasyNAS is free software and comes without any warranty.
 
 ## 5. Share it
 
